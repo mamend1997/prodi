@@ -657,6 +657,21 @@
     let pendingConfirmAction = null;
     let filterStatus = 'ALL';
     let searchQuery = '';
+    let currentPersuratanSlug = null;
+    let suratMonitoring = [];
+
+    const persuratanSlugs = {
+      'sk-sempro': { title: 'SK Seminar Proposal', description: 'Submit dan monitoring SK Seminar Proposal mahasiswa.', nomor: '046/UN.TI/SK/XII/2026', icon: 'stamp' },
+      'sk-semhas': { title: 'SK Seminar Hasil', description: 'Submit dan monitoring SK Seminar Hasil mahasiswa.', nomor: '047/UN.TI/SK/XII/2026', icon: 'stamp' },
+      'sk-pergantian': { title: 'SK Pergantian Pembimbing', description: 'Submit dan monitoring SK pergantian dosen pembimbing.', nomor: '048/UN.TI/SK/XII/2026', icon: 'contact-round' },
+      'jadwal-sempro': { title: 'Jadwal Seminar Proposal', description: 'Submit dan monitoring jadwal Seminar Proposal.', nomor: '049/UN.TI/JD/XII/2026', icon: 'calendar-days' },
+      'sk-sidang': { title: 'SK Sidang Akhir', description: 'Submit dan monitoring SK Sidang Akhir mahasiswa.', nomor: '050/UN.TI/SK/XII/2026', icon: 'stamp' },
+      'sk-perpanjangan': { title: 'SK Perpanjangan Studi', description: 'Submit dan monitoring SK perpanjangan masa studi.', nomor: '051/UN.TI/SK/XII/2026', icon: 'file-clock' },
+      'jadwal-semhas': { title: 'Jadwal Seminar Hasil', description: 'Submit dan monitoring jadwal Seminar Hasil.', nomor: '052/UN.TI/JD/XII/2026', icon: 'calendar-days' },
+      'jadwal-sidang': { title: 'Jadwal Sidang Akhir', description: 'Submit dan monitoring jadwal Sidang Akhir.', nomor: '053/UN.TI/JD/XII/2026', icon: 'calendar-days' },
+      'surat-aktif': { title: 'Surat Keterangan Aktif Kuliah', description: 'Submit dan monitoring Surat Keterangan Aktif Kuliah.', nomor: '041/UN.TI/KM/XII/2026', icon: 'file-check-2' },
+      'surat-ppl': { title: 'Surat Pengantar Permohonan PPL / Magang', description: 'Submit dan monitoring surat pengantar PPL atau magang.', nomor: '042/UN.TI/AK/XII/2026', icon: 'briefcase' }
+    };
 
     let activeProfile = {
       name: 'Dr. Hendra Wijaya, M.Kom.',
@@ -704,6 +719,23 @@
       } catch (error) {
         showToast(error.message, 'error');
       }
+    }
+
+    async function loadSuratMonitoring() {
+      try {
+        const stored = await apiRequest('/api/app-state/persuratan-monitoring');
+        suratMonitoring = Array.isArray(stored) ? stored : [];
+        if (currentView === 'persuratan') renderCurrentView(false);
+      } catch (error) {
+        suratMonitoring = [];
+      }
+    }
+
+    async function saveSuratMonitoring() {
+      await apiRequest('/api/app-state/persuratan-monitoring', {
+        method: 'PUT',
+        body: JSON.stringify(suratMonitoring)
+      });
     }
 
     function applyProdiFavicon(logoUrl) {
@@ -1824,6 +1856,12 @@
     function applyRoute(view, animate = true) {
       if (!routeMap[view]) view = 'dashboard';
       currentView = view;
+      if (view === 'persuratan') {
+        const slugMatch = window.location.pathname.toLowerCase().match(/^\/persuratan\/([^/]+)\/?$/);
+        currentPersuratanSlug = slugMatch ? slugMatch[1] : null;
+      } else {
+        currentPersuratanSlug = null;
+      }
       filterStatus = 'ALL';
       searchQuery = '';
 
@@ -1905,6 +1943,20 @@
       const pathname = window.location.pathname.toLowerCase();
       if (routeToView[pathname]) {
         applyRoute(routeToView[pathname], !initial);
+        return;
+      }
+
+      const persuratanSlugMatch = pathname.match(/^\/persuratan\/([^/]+)\/?$/);
+      if (persuratanSlugMatch) {
+        const slug = persuratanSlugMatch[1];
+        if (persuratanSlugs[slug]) {
+          currentPersuratanSlug = slug;
+          applyRoute('persuratan', !initial);
+          return;
+        }
+        window.history.replaceState(null, '', routeMap.persuratan);
+        applyRoute('persuratan', false);
+        showToast('Jenis persuratan tidak ditemukan. Kembali ke daftar Persuratan.', 'warning');
         return;
       }
 
@@ -2076,8 +2128,13 @@
         headerTitle.textContent = 'Sidang Akhir';
         container.innerHTML = renderModuleTableView('sidangAkhir', 'Pendaftaran & Penjadwalan Sidang Akhir');
       } else if (currentView === 'persuratan') {
-        headerTitle.textContent = 'Persuratan';
-        container.innerHTML = renderPersuratanView();
+        if (currentPersuratanSlug && persuratanSlugs[currentPersuratanSlug]) {
+          headerTitle.textContent = persuratanSlugs[currentPersuratanSlug].title;
+          container.innerHTML = renderPersuratanDetailView(currentPersuratanSlug);
+        } else {
+          headerTitle.textContent = 'Persuratan';
+          container.innerHTML = renderPersuratanView();
+        }
       } else if (currentView === 'laporan') {
         headerTitle.textContent = 'Laporan';
         container.innerHTML = renderLaporanView();
@@ -2862,12 +2919,7 @@
     // VIEW 8: PERSURATAN
     // -------------------------------------------------------------------------
     function renderPersuratanView() {
-      const suratTemplates = [
-        { id: 'SURAT-AKTIF', title: 'Surat Keterangan Aktif Kuliah', nomor: '041/UN.TI/KM/XII/2026', icon: 'file-check-2' },
-        { id: 'SURAT-PPL', title: 'Surat Pengantar Permohonan PPL / Magang', nomor: '042/UN.TI/AK/XII/2026', icon: 'briefcase' },
-        { id: 'SK-PEMBIMBING', title: 'SK Penetapan Dosen Pembimbing Skripsi', nomor: '043/UN.TI/SK/XII/2026', icon: 'stamp' },
-        { id: 'BA-SIDANG', title: 'Undangan & Berita Acara Sempro / Sidang', nomor: '044/UN.TI/BA/XII/2026', icon: 'clipboard-list' }
-      ];
+      const suratTemplates = Object.entries(persuratanSlugs).map(([slug, item]) => ({ ...item, slug }));
 
       return `
         <div class="space-y-6">
@@ -2892,9 +2944,9 @@
                     </div>
                   </div>
                   <div class="flex justify-end pt-2 border-t border-slate-200/70">
-                    <button onclick="openSuratGeneratorModal('${s.id}', '${s.title}', '${s.nomor}')" class="btn-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white text-xs font-semibold shadow-xs">
-                      <i data-lucide="printer" class="w-3.5 h-3.5"></i>
-                      <span>Buat & Pratinjau Surat</span>
+                    <button onclick="navigatePersuratanSlug('${s.slug}')" class="btn-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white text-xs font-semibold shadow-xs">
+                      <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+                      <span>Buat & Monitoring</span>
                     </button>
                   </div>
                 </div>
@@ -2907,6 +2959,41 @@
           </div>
         </div>
       `;
+    }
+
+    function navigatePersuratanSlug(slug) {
+      const route = `/persuratan/${slug}`;
+      window.history.pushState({ view: 'persuratan', slug }, '', route);
+      currentPersuratanSlug = slug;
+      applyRoute('persuratan', true);
+    }
+
+    function renderPersuratanDetailView(slug) {
+      const config = persuratanSlugs[slug];
+      if (!config) return renderPersuratanView();
+      const records = suratMonitoring.filter(item => item.slug === slug);
+      return `
+        <div class="space-y-5">
+          <div class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-6">
+            <button onclick="navigate('persuratan')" class="btn-press inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 hover:text-emerald-900 mb-4"><i data-lucide="arrow-left" class="w-4 h-4"></i>Kembali ke Persuratan</button>
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div class="flex items-start gap-3.5">
+                <div class="w-11 h-11 rounded-xl bg-emerald-100/80 text-emerald-800 flex items-center justify-center shrink-0"><i data-lucide="${config.icon}" class="w-5 h-5"></i></div>
+                <div><h2 class="font-display text-lg font-bold text-slate-900">${config.title}</h2><p class="text-sm text-slate-500 mt-1">${config.description}</p></div>
+              </div>
+              <button onclick="openSuratGeneratorModal('${slug.toUpperCase()}', '${config.title}', '${config.nomor}')" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm shrink-0"><i data-lucide="printer" class="w-4 h-4"></i>Buat & Pratinjau</button>
+            </div>
+          </div>
+
+          <div class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3"><h3 class="font-display text-sm font-bold text-slate-900">Tabel Monitoring</h3><span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-100 text-xs font-semibold">${records.length} Dokumen</span></div>
+            <div class="overflow-x-auto"><table class="w-full min-w-[800px] text-xs"><thead class="bg-[#f9fbfa] border-b border-slate-200 text-slate-600"><tr><th class="px-4 py-3 text-left">No</th><th class="px-3 py-3 text-left">Nama / NIM / Mahasiswa</th><th class="px-3 py-3 text-left">Nomor Agenda / Dokumen</th><th class="px-3 py-3 text-left">Tanggal / Jadwal</th><th class="px-3 py-3 text-left">Status Monitoring</th><th class="px-3 py-3 text-center">Aksi</th></tr></thead>
+              <tbody class="divide-y divide-slate-100">
+                ${records.length ? records.map((item, idx) => `<tr class="hover:bg-emerald-50/30"><td class="px-4 py-3 text-slate-600">${idx + 1}</td><td class="px-3 py-3"><p class="font-bold text-slate-800">${item.nama}</p><p class="font-mono text-slate-500 mt-0.5">${item.nim}</p></td><td class="px-3 py-3 font-mono text-slate-700">${item.nomor}</td><td class="px-3 py-3 text-slate-700">${item.tanggal}</td><td class="px-3 py-3"><select onchange="updateSuratMonitoringStatus('${item.id}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800"><option ${item.status === 'Draft' ? 'selected' : ''}>Draft</option><option ${item.status === 'Diproses' ? 'selected' : ''}>Diproses</option><option ${item.status === 'Terbit' ? 'selected' : ''}>Terbit</option><option ${item.status === 'Selesai' ? 'selected' : ''}>Selesai</option></select></td><td class="px-3 py-3"><div class="flex justify-center"><button onclick="openSuratGeneratorModal('${slug.toUpperCase()}', '${config.title}', '${item.nomor}', '${item.nama}', '${item.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Lihat pratinjau"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('') : `<tr><td colspan="6" class="px-4 py-10 text-center"><p class="font-semibold text-slate-700">Belum ada dokumen monitoring</p><p class="text-xs text-slate-400 mt-1">Buat dan pratinjau dokumen untuk menambah data tabel.</p></td></tr>`}
+              </tbody>
+            </table></div>
+          </div>
+        </div>`;
     }
 
     // -------------------------------------------------------------------------
@@ -3006,7 +3093,6 @@
           <div><label for="form-mhs-status" class="block text-xs font-semibold text-slate-600 mb-1.5">Status</label><select id="form-mhs-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(d.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></div>
           <div><label for="form-mhs-angkatan" class="block text-xs font-semibold text-slate-600 mb-1.5">Angkatan</label><input id="form-mhs-angkatan" value="${d.angkatan}" placeholder="Contoh: 2024" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
           <div><label for="form-mhs-sistem" class="block text-xs font-semibold text-slate-600 mb-1.5">Sistem Kuliah</label><select id="form-mhs-sistem" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none"><option ${d.sistemKuliah === 'Reguler' ? 'selected' : ''}>Reguler</option><option ${d.sistemKuliah === 'Karyawan' ? 'selected' : ''}>Karyawan</option><option ${d.sistemKuliah === 'Ekstensi' ? 'selected' : ''}>Ekstensi</option></select></div>
-          <div><label for="form-mhs-ipk" class="block text-xs font-semibold text-slate-600 mb-1.5">IPK</label><input id="form-mhs-ipk" type="number" step="0.01" min="0" max="4" value="${d.ipk}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
         </div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveMahasiswaForm(${existing ? 'true' : 'false'})" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">${existing ? 'Simpan Perubahan' : 'Tambah Mahasiswa'}</button>`;
       showModalElement();
@@ -3029,7 +3115,7 @@
         gelombang: 'Gelombang 1',
         kurikulum: 'Kurikulum OBE 2024',
         kelasPerkuliahan: 'TI-A Pagi',
-        ipk: parseFloat(document.getElementById('form-mhs-ipk')?.value) || 0,
+        ipk: appData.mahasiswaAktif.find(m => m.nim === nim)?.ipk ?? 0,
         periodeMasuk: '2024/2025 Ganjil',
         periodeKeluar: appData.mahasiswaAktif.find(m => m.nim === nim)?.periodeKeluar || 'Belum Lulus'
       };
@@ -3096,11 +3182,16 @@
     }
 
     function renderMahasiswaAktifView() {
-      const list = appData.mahasiswaAktif;
+      const q = searchQuery.trim().toLowerCase();
+      const list = appData.mahasiswaAktif.filter(m => !q || String(m.nama || '').toLowerCase().includes(q) || String(m.nim || '').toLowerCase().includes(q));
       return `
         <div class="space-y-5">
-          <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/90 shadow-soft flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <h2 class="font-display text-lg font-bold text-slate-900">Database Mahasiswa Aktif Program Studi</h2>
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-soft flex items-center justify-between gap-3 flex-wrap">
+            <div class="relative w-full lg:max-w-sm">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="mhs-search-input" oninput="handleMhsSearch(this.value)" value="${searchQuery}" placeholder="Cari nama mahasiswa..." class="w-full pl-9 ${searchQuery ? 'pr-10' : 'pr-3.5'} py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-emerald-500">
+              ${searchQuery ? `<button onclick="handleMhsSearch('')" class="btn-press absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50" title="Hapus pencarian"><i data-lucide="x" class="w-4 h-4"></i></button>` : ''}
+            </div>
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
               <button onclick="openBulkDeleteMahasiswaConfirm()" ${selectedMahasiswaIds.size ? '' : 'disabled'} class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-semibold ${selectedMahasiswaIds.size ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100' : 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'}"><i data-lucide="trash-2" class="w-4 h-4"></i><span>Hapus Terpilih${selectedMahasiswaIds.size ? ` (${selectedMahasiswaIds.size})` : ''}</span></button>
               <button onclick="openImportExcelModal()" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 text-xs font-semibold"><i data-lucide="file-up" class="w-4 h-4"></i><span>Import Excel</span></button>
@@ -3108,7 +3199,7 @@
             </div>
           </div>
           <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
-            <div class="overflow-x-auto"><table class="w-full min-w-[780px] text-left border-collapse"><thead><tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500"><th class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectAllMahasiswa(this.checked)" ${list.length && list.every(m => selectedMahasiswaIds.has(m.nim)) ? 'checked' : ''} class="accent-emerald-700"></th><th class="py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-xs">${list.length === 0 ? `<tr><td colspan="6" class="py-12 text-center text-slate-500">Belum ada data mahasiswa.</td></tr>` : list.map((m, idx) => `<tr class="hover:bg-emerald-50/40 transition-colors"><td class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectedMahasiswa('${m.nim}', this.checked)" ${selectedMahasiswaIds.has(m.nim) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-3.5 px-3 text-slate-600">${idx + 1}</td><td class="py-3.5 px-3 font-bold text-slate-900">${m.nama}</td><td class="py-3.5 px-3 font-mono text-slate-700">${m.nim}</td><td class="py-3.5 px-3"><select title="Ganti Status" onchange="updateMahasiswaStatus('${m.nim}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800 outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(m.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td class="py-3.5 px-5"><div class="flex justify-end gap-1.5"><button onclick="openMahasiswaFormModal('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteMahasiswaConfirm('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('')}</tbody></table></div>
+            <div class="overflow-x-auto"><table class="w-full min-w-[780px] text-left border-collapse"><thead><tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500"><th class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectAllMahasiswa(this.checked)" ${list.length && list.every(m => selectedMahasiswaIds.has(m.nim)) ? 'checked' : ''} class="accent-emerald-700"></th><th class="py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-xs">${list.length === 0 ? `<tr><td colspan="6" class="py-12 text-center"><p class="font-semibold text-slate-700">${q ? 'Nama mahasiswa tidak ditemukan.' : 'Belum ada data mahasiswa.'}</p>${q ? '<p class="text-xs text-slate-400 mt-1">Coba kata kunci atau NIM lain.</p>' : ''}</td></tr>` : list.map((m, idx) => `<tr class="hover:bg-emerald-50/40 transition-colors"><td class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectedMahasiswa('${m.nim}', this.checked)" ${selectedMahasiswaIds.has(m.nim) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-3.5 px-3 text-slate-600">${idx + 1}</td><td class="py-3.5 px-3 font-bold text-slate-900">${m.nama}</td><td class="py-3.5 px-3 font-mono text-slate-700">${m.nim}</td><td class="py-3.5 px-3"><select title="Ganti Status" onchange="updateMahasiswaStatus('${m.nim}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800 outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(m.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td class="py-3.5 px-5"><div class="flex justify-end gap-1.5"><button onclick="openMahasiswaFormModal('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteMahasiswaConfirm('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('')}</tbody></table></div>
           </div>
         </div>`;
     }
@@ -3690,19 +3781,14 @@
           </div>
 
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">8. IPK Kumulatif</label>
-            <input type="number" step="0.01" min="0" max="4" id="form-mhs-ipk" value="${d.ipk}" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-emerald-500 outline-none">
-          </div>
-
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">9. Periode Masuk</label>
+            <label class="block font-semibold text-slate-700 mb-1">8. Periode Masuk</label>
             <select id="form-mhs-masuk" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
               ${['2024/2025 Ganjil', '2023/2024 Ganjil', '2022/2023 Ganjil', '2022/2023 Genap', '2021/2022 Ganjil'].map(v => `<option value="${v}" ${d.periodeMasuk === v ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
           </div>
 
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">10. Periode Keluar</label>
+            <label class="block font-semibold text-slate-700 mb-1">9. Periode Keluar</label>
             <select id="form-mhs-keluar" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
               ${['Belum Lulus', '2026/2027 Ganjil', '2026/2027 Genap', '2025/2026 Genap'].map(v => `<option value="${v}" ${d.periodeKeluar === v ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
@@ -3740,7 +3826,7 @@
         gelombang: document.getElementById('form-mhs-gelombang').value,
         kurikulum: document.getElementById('form-mhs-kurikulum').value,
         kelasPerkuliahan: document.getElementById('form-mhs-kelas').value,
-        ipk: parseFloat(document.getElementById('form-mhs-ipk').value) || 0,
+        ipk: appData.mahasiswaAktif.find(m => m.nim === nim)?.ipk ?? 0,
         periodeMasuk: document.getElementById('form-mhs-masuk').value,
         periodeKeluar: document.getElementById('form-mhs-keluar').value
       };
@@ -4050,7 +4136,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Pilih Mahasiswa</label>
-              <select onchange="updateSuratPreview(this.value)" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white outline-none focus:border-emerald-500">
+              <select id="surat-monitoring-mahasiswa" onchange="updateSuratPreview(this.value)" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white outline-none focus:border-emerald-500">
                 ${appData.mahasiswaAktif.map(m => `<option value="${m.nim}|${m.nama}|${m.angkatan}" ${m.nim === defaultNim ? 'selected' : ''}>${m.nim} — ${m.nama}</option>`).join('')}
               </select>
             </div>
@@ -4101,13 +4187,51 @@
 
       modalFooter.innerHTML = `
         <button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70">Tutup</button>
-        <button onclick="window.print()" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5">
+        <button onclick="submitSuratMonitoring('${templateId}', '${title.replace(/'/g, "\\'")}', '${nomorSurat}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5">
+          <i data-lucide="send" class="w-4 h-4"></i>
+          <span>Terbitkan & Monitoring</span>
+        </button>
+        <button onclick="window.print()" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center gap-1.5">
           <i data-lucide="printer" class="w-4 h-4"></i>
           <span>Cetak / Simpan PDF</span>
         </button>
       `;
 
       showModalElement();
+    }
+
+    async function submitSuratMonitoring(templateId, title, nomor) {
+      const select = document.getElementById('surat-monitoring-mahasiswa');
+      const parts = (select?.value || '230101014|Nadia Putri Maharani').split('|');
+      const nim = parts[0];
+      const nama = parts[1];
+      const slug = templateId.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const resolvedSlug = persuratanSlugs[slug] ? slug : (currentPersuratanSlug || 'surat-aktif');
+      const today = new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+      suratMonitoring.unshift({ id: `${Date.now()}-${nim}`, slug: resolvedSlug, nama, nim, nomor, tanggal: today, status: 'Terbit' });
+      try {
+        await saveSuratMonitoring();
+        closeModal();
+        currentPersuratanSlug = resolvedSlug;
+        window.history.pushState({ view: 'persuratan', slug: resolvedSlug }, '', `/persuratan/${resolvedSlug}`);
+        applyRoute('persuratan', true);
+        showToast('Dokumen diterbitkan dan ditambahkan ke tabel monitoring.', 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    async function updateSuratMonitoringStatus(id, status) {
+      const item = suratMonitoring.find(record => record.id === id);
+      if (!item) return;
+      item.status = status;
+      try {
+        await saveSuratMonitoring();
+        renderCurrentView(false);
+        showToast(`Status monitoring diperbarui menjadi ${status}.`, 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
     }
 
     function updateSuratPreview(val) {
@@ -4327,6 +4451,7 @@
       loadLecturersFromDatabase();
       loadIdentitiesFromDatabase();
       loadMahasiswaFromDatabase();
+      loadSuratMonitoring();
       syncRouteFromUrl(true);
       applySidebarMinimizeState();
       updateActiveProfileUI();
