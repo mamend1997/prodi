@@ -78,6 +78,45 @@ async function initializeDatabase() {
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
 
+  await run(`CREATE TABLE IF NOT EXISTS campus_identity (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    name TEXT NOT NULL DEFAULT '',
+    abbreviation TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
+    website TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+
+  await run(`CREATE TABLE IF NOT EXISTS prodi_identity (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    name TEXT NOT NULL DEFAULT '',
+    degree TEXT NOT NULL DEFAULT '',
+    faculty TEXT NOT NULL DEFAULT '',
+    code TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    logo_url TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+
+  await run(`CREATE TABLE IF NOT EXISTS lecturers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nip TEXT,
+    name TEXT NOT NULL,
+    gender TEXT NOT NULL DEFAULT '',
+    nidn TEXT,
+    nuptk TEXT,
+    phone TEXT,
+    email TEXT,
+    status_code TEXT NOT NULL DEFAULT 'AA',
+    status_description TEXT NOT NULL DEFAULT 'Aktif',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+
   await run(`CREATE TABLE IF NOT EXISTS mahasiswa (
     nim TEXT PRIMARY KEY,
     name TEXT,
@@ -85,6 +124,11 @@ async function initializeDatabase() {
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
+
+  await run(`INSERT OR IGNORE INTO campus_identity (id, name, abbreviation, address, website, phone, email)
+    VALUES (1, 'Universitas Pundak Prodi', 'UPP', '', '', '', '')`);
+  await run(`INSERT OR IGNORE INTO prodi_identity (id, name, degree, faculty, code, address, phone, email, logo_url)
+    VALUES (1, 'Teknik Informatika', 'S1', 'Fakultas Teknik', '', '', '', '', '')`);
 
   const count = await get('SELECT COUNT(*) AS total FROM accounts');
   const adminUsername = String(process.env.ADMIN_USERNAME || 'operator').trim().toLowerCase();
@@ -245,6 +289,180 @@ app.delete('/api/accounts/:id', async (req, res) => {
   if (account.status === 'Sesi aktif') return res.status(409).json({ message: 'Akun yang sedang digunakan tidak dapat dihapus.' });
   await run('DELETE FROM accounts WHERE id = ?', [id]);
   res.json({ ok: true });
+});
+
+const lecturerStatusMap = {
+  AA: 'Aktif', CL: 'Cuti Luar Tanggungan', KH: 'Kontrak Habis', M: 'Meninggal Dunia',
+  M5: 'Mangkir 5 Kali Berturut-turut', MD: 'Mengundurkan diri', PD: 'Pensiun Dini',
+  PH: 'PHK', PL: 'Pelanggaran', PN: 'Pensiun Normal', PS: 'Pernikahan Sesama Karyawan',
+  SB: 'Kesalahan Berat', SP: 'Sakit Berkepanjangan', TA: 'Tidak Aktif', TB: 'Tugas Belajar',
+  TW: 'Ditahan Pihak Berwajib'
+};
+
+app.get('/api/campus-identity', async (req, res) => {
+  try {
+    const row = await get('SELECT * FROM campus_identity WHERE id = 1');
+    res.json(row || { name: '', abbreviation: '', address: '', website: '', phone: '', email: '' });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memuat identitas kampus.', error: error.message });
+  }
+});
+
+app.put('/api/campus-identity', async (req, res) => {
+  const allowed = ['name', 'abbreviation', 'address', 'website', 'phone', 'email'];
+  const values = allowed.map(key => String(req.body[key] || '').trim());
+  try {
+    await run(`UPDATE campus_identity SET name=?, abbreviation=?, address=?, website=?, phone=?, email=?, updated_at=CURRENT_TIMESTAMP WHERE id=1`, values);
+    const row = await get('SELECT * FROM campus_identity WHERE id = 1');
+    res.json(row);
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal menyimpan identitas kampus.', error: error.message });
+  }
+});
+
+app.get('/api/prodi-identity', async (req, res) => {
+  try {
+    const row = await get('SELECT * FROM prodi_identity WHERE id = 1');
+    res.json(row ? {
+      name: row.name,
+      degree: row.degree,
+      faculty: row.faculty,
+      code: row.code,
+      address: row.address,
+      phone: row.phone,
+      email: row.email,
+      logoUrl: row.logo_url || ''
+    } : { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '' });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memuat identitas prodi.', error: error.message });
+  }
+});
+
+app.put('/api/prodi-identity', async (req, res) => {
+  const allowed = ['name', 'degree', 'faculty', 'code', 'address', 'phone', 'email', 'logoUrl'];
+  const values = allowed.map(key => String(req.body[key] || '').trim());
+  const logoUrl = values.pop();
+  const [name, degree, faculty, code, address, phone, email] = values;
+  try {
+    await run(`UPDATE prodi_identity SET name=?, degree=?, faculty=?, code=?, address=?, phone=?, email=?, logo_url=?, updated_at=CURRENT_TIMESTAMP WHERE id=1`,
+      [name, degree, faculty, code, address, phone, email, logoUrl]);
+    const row = await get('SELECT * FROM prodi_identity WHERE id = 1');
+    res.json({
+      name: row.name,
+      degree: row.degree,
+      faculty: row.faculty,
+      code: row.code,
+      address: row.address,
+      phone: row.phone,
+      email: row.email,
+      logoUrl: row.logo_url || ''
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal menyimpan identitas prodi.', error: error.message });
+  }
+});
+
+app.get('/api/lecturers/statuses', (req, res) => res.json(lecturerStatusMap));
+
+app.get('/api/lecturers', async (req, res) => {
+  try {
+    const rows = await all('SELECT * FROM lecturers ORDER BY name ASC, id ASC');
+    res.json(rows.map(row => ({
+      id: row.id,
+      nip: row.nip || '',
+      name: row.name,
+      gender: row.gender || '',
+      nidn: row.nidn || '',
+      nuptk: row.nuptk || '',
+      phone: row.phone || '',
+      email: row.email || '',
+      statusCode: row.status_code,
+      statusDescription: row.status_description
+    })));
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memuat data dosen.', error: error.message });
+  }
+});
+
+function normalizeLecturer(body) {
+  const statusCode = String(body.statusCode || body.status_code || 'AA').trim().toUpperCase();
+  if (!lecturerStatusMap[statusCode]) throw new Error(`Kode status ${statusCode || '-'} tidak valid.`);
+  const name = String(body.name || '').trim();
+  if (!name) throw new Error('Nama dosen wajib diisi.');
+  return {
+    nip: String(body.nip || '').trim(),
+    name,
+    gender: String(body.gender || body.lp || '').trim().toUpperCase(),
+    nidn: String(body.nidn || '').trim(),
+    nuptk: String(body.nuptk || '').trim(),
+    phone: String(body.phone || '').trim(),
+    email: String(body.email || '').trim(),
+    statusCode,
+    statusDescription: lecturerStatusMap[statusCode]
+  };
+}
+
+app.post('/api/lecturers', async (req, res) => {
+  try {
+    const lecturer = normalizeLecturer(req.body);
+    const result = await run(`INSERT INTO lecturers (nip, name, gender, nidn, nuptk, phone, email, status_code, status_description)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [lecturer.nip, lecturer.name, lecturer.gender, lecturer.nidn, lecturer.nuptk, lecturer.phone, lecturer.email, lecturer.statusCode, lecturer.statusDescription]);
+    const row = await get('SELECT * FROM lecturers WHERE id = ?', [result.id]);
+    res.status(201).json({ id: row.id, ...lecturer });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+app.put('/api/lecturers/:id', async (req, res) => {
+  try {
+    const lecturer = normalizeLecturer(req.body);
+    const id = Number(req.params.id);
+    const current = await get('SELECT id FROM lecturers WHERE id = ?', [id]);
+    if (!current) return res.status(404).json({ message: 'Data dosen tidak ditemukan.' });
+    await run(`UPDATE lecturers SET nip=?, name=?, gender=?, nidn=?, nuptk=?, phone=?, email=?, status_code=?, status_description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
+      [lecturer.nip, lecturer.name, lecturer.gender, lecturer.nidn, lecturer.nuptk, lecturer.phone, lecturer.email, lecturer.statusCode, lecturer.statusDescription, id]);
+    res.json({ id, ...lecturer });
+  } catch (error) {
+    res.status(error.message.includes('tidak valid') ? 400 : 400).json({ message: error.message });
+  }
+});
+
+app.patch('/api/lecturers/:id/status', async (req, res) => {
+  const id = Number(req.params.id);
+  const statusCode = String(req.body.statusCode || '').trim().toUpperCase();
+  if (!lecturerStatusMap[statusCode]) return res.status(400).json({ message: 'Kode status dosen tidak valid.' });
+  const current = await get('SELECT id FROM lecturers WHERE id = ?', [id]);
+  if (!current) return res.status(404).json({ message: 'Data dosen tidak ditemukan.' });
+  await run('UPDATE lecturers SET status_code=?, status_description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [statusCode, lecturerStatusMap[statusCode], id]);
+  res.json({ id, statusCode, statusDescription: lecturerStatusMap[statusCode] });
+});
+
+app.delete('/api/lecturers/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const current = await get('SELECT id FROM lecturers WHERE id = ?', [id]);
+  if (!current) return res.status(404).json({ message: 'Data dosen tidak ditemukan.' });
+  await run('DELETE FROM lecturers WHERE id=?', [id]);
+  res.json({ ok: true });
+});
+
+app.post('/api/lecturers/import', async (req, res) => {
+  const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
+  if (!rows.length) return res.status(400).json({ message: 'Tidak ada baris dosen untuk diimpor.' });
+
+  let imported = 0;
+  const errors = [];
+  for (let index = 0; index < rows.length; index++) {
+    try {
+      const lecturer = normalizeLecturer(rows[index]);
+      await run(`INSERT INTO lecturers (nip, name, gender, nidn, nuptk, phone, email, status_code, status_description)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [lecturer.nip, lecturer.name, lecturer.gender, lecturer.nidn, lecturer.nuptk, lecturer.phone, lecturer.email, lecturer.statusCode, lecturer.statusDescription]);
+      imported++;
+    } catch (error) {
+      errors.push({ row: index + 2, message: error.message });
+    }
+  }
+  res.json({ imported, rejected: errors.length, errors });
 });
 
 app.get('/api/app-state/:key', async (req, res) => {

@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PundakProdi — Sistem Layanan & Operasional Program Studi</title>
+  <link id="dynamic-app-favicon" rel="icon" type="image/png" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23065f46'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='32' fill='white' font-family='Arial'%3EP%3C/text%3E%3C/svg%3E">
   <!-- Tailwind CSS Play CDN (versi pin untuk konsistensi prototipe) -->
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <!-- Google Fonts: Plus Jakarta Sans & Inter -->
@@ -12,6 +13,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <!-- SheetJS untuk import Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   
   <script>
     tailwind.config = {
@@ -392,7 +395,15 @@
           </div>
         </button>
 
-        <!-- 10. Pengaturan -->
+        <!-- 10. Data Dosen -->
+        <button onclick="navigate('dosen')" id="nav-dosen" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
+          <div class="flex items-center gap-3">
+            <i data-lucide="contact-round" class="w-4 h-4"></i>
+            <span class="sidebar-label">Data Dosen</span>
+          </div>
+        </button>
+
+        <!-- 11. Pengaturan -->
         <button onclick="navigate('pengaturan')" id="nav-pengaturan" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="settings" class="w-4 h-4"></i>
@@ -555,6 +566,19 @@
     let currentView = 'dashboard';
     let isSidebarMinimized = localStorage.getItem('pundakprodi-sidebar-minimized') === 'true';
     let isAuthenticated = false;
+    let lecturers = [];
+    let campusIdentity = { name: '', abbreviation: '', address: '', website: '', phone: '', email: '' };
+    let prodiIdentity = { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '' };
+    let settingsTab = 'account';
+    let selectedLecturerIds = new Set();
+
+    const lecturerStatusMap = {
+      AA: 'Aktif', CL: 'Cuti Luar Tanggungan', KH: 'Kontrak Habis', M: 'Meninggal Dunia',
+      M5: 'Mangkir 5 Kali Berturut-turut', MD: 'Mengundurkan diri', PD: 'Pensiun Dini',
+      PH: 'PHK', PL: 'Pelanggaran', PN: 'Pensiun Normal', PS: 'Pernikahan Sesama Karyawan',
+      SB: 'Kesalahan Berat', SP: 'Sakit Berkepanjangan', TA: 'Tidak Aktif', TB: 'Tugas Belajar',
+      TW: 'Ditahan Pihak Berwajib'
+    };
 
     function getStoredSession() {
       try {
@@ -610,6 +634,7 @@
       persuratan: '/persuratan',
       laporan: '/laporan',
       mahasiswa: '/data-mahasiswa',
+      dosen: '/data-dosen',
       pengaturan: '/pengaturan'
     };
 
@@ -643,6 +668,35 @@
       return data;
     }
 
+    async function loadLecturersFromDatabase() {
+      try {
+        lecturers = await apiRequest('/api/lecturers');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    async function loadIdentitiesFromDatabase() {
+      try {
+        campusIdentity = await apiRequest('/api/campus-identity');
+        prodiIdentity = await apiRequest('/api/prodi-identity');
+        prodiIdentity.logoUrl = prodiIdentity.logoUrl || prodiIdentity.logo_url || '';
+        applyProdiFavicon(prodiIdentity.logoUrl);
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    function applyProdiFavicon(logoUrl) {
+      const favicon = document.getElementById('dynamic-app-favicon');
+      if (!favicon) return;
+      if (logoUrl) {
+        favicon.setAttribute('href', logoUrl);
+      } else {
+        favicon.setAttribute('href', "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23065f46'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='32' fill='white' font-family='Arial'%3EP%3C/text%3E%3C/svg%3E");
+      }
+    }
+
     async function loadAccountsFromDatabase() {
       try {
         const accounts = await apiRequest('/api/accounts');
@@ -661,7 +715,7 @@
       }
     }
 
-    const roleMenuNames = ['Dashboard', 'PPL', 'KKN', 'Uji Komprehensif', 'Pengajuan Judul', 'Sempro', 'Sidang Akhir', 'Persuratan', 'Laporan', 'Data Mahasiswa', 'Pengaturan'];
+    const roleMenuNames = ['Dashboard', 'PPL', 'KKN', 'Uji Komprehensif', 'Pengajuan Judul', 'Sempro', 'Sidang Akhir', 'Persuratan', 'Laporan', 'Data Mahasiswa', 'Data Dosen', 'Pengaturan'];
     let currentAccessRole = 'Kaprodi';
     let roleAccessState = {
       'Kaprodi': {},
@@ -1891,6 +1945,7 @@
         'nav-persuratan': 'Persuratan',
         'nav-laporan': 'Laporan',
         'nav-mahasiswa': 'Data Mahasiswa',
+        'nav-dosen': 'Data Dosen',
         'nav-pengaturan': 'Pengaturan'
       };
 
@@ -2010,9 +2065,20 @@
       } else if (currentView === 'mahasiswa') {
         headerTitle.textContent = 'Data Mahasiswa';
         container.innerHTML = renderMahasiswaAktifView();
+      } else if (currentView === 'dosen') {
+        headerTitle.textContent = 'Data Dosen';
+        container.innerHTML = renderDataDosenView();
+        loadLecturersFromDatabase().then(() => {
+          if (currentView === 'dosen') container.innerHTML = renderDataDosenView();
+          refreshIcons();
+        });
       } else if (currentView === 'pengaturan') {
         headerTitle.textContent = 'Pengaturan';
         container.innerHTML = renderPengaturanView();
+        loadIdentitiesFromDatabase().then(() => {
+          if (currentView === 'pengaturan') container.innerHTML = renderPengaturanView();
+          refreshIcons();
+        });
       }
 
       refreshIcons();
@@ -2022,79 +2088,372 @@
     // VIEW: PENGATURAN
     // -------------------------------------------------------------------------
     function renderPengaturanView() {
+      const tabClass = tab => `btn-press px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold ${settingsTab === tab ? 'bg-gradient-to-r from-emerald-700 to-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:text-emerald-700 hover:bg-emerald-50'}`;
+
+      const accountTab = `
+        <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
+          <div class="px-5 sm:px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 class="font-display text-base sm:text-lg font-bold text-slate-900">Manajemen Akun</h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="openTambahAkunModal()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs sm:text-sm font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Akun</button>
+              <button onclick="openRoleSettingsModal()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs sm:text-sm font-semibold"><i data-lucide="shield-check" class="w-4 h-4"></i>Pengaturan Role</button>
+            </div>
+          </div>
+          <div class="divide-y divide-slate-100">
+            ${accountProfiles.map(account => `
+              <div class="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-11 h-11 rounded-full ${account.role === 'kaprodi' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-700 border border-slate-200'} flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
+                    ${account.photoUrl ? `<img src="${account.photoUrl}" alt="Foto ${account.name}" class="w-full h-full object-cover">` : (account.initials || account.name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase())}
+                  </div>
+                  <div class="min-w-0"><p class="text-sm font-bold text-slate-900 truncate">${account.name}</p><p class="text-xs text-slate-500 truncate mt-0.5">${account.position}</p><p class="text-[11px] font-semibold text-emerald-700 mt-1">${account.roleLabel || account.role}</p></div>
+                </div>
+                <div class="flex items-center justify-end flex-wrap gap-2 shrink-0">
+                  <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${account.status === 'Sesi aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">${account.status}</span>
+                  <button onclick="openEditAccountModal('${account.username}')" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button>
+                  <button onclick="openAccountStatusConfirm('${account.username}')" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border ${account.status === 'Sesi aktif' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'} text-xs font-semibold"><i data-lucide="${account.status === 'Sesi aktif' ? 'circle-pause' : 'circle-play'}" class="w-3.5 h-3.5"></i>${account.status === 'Sesi aktif' ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                  <button onclick="openDeleteAccountConfirm('${account.username}')" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+        <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100"><h3 class="font-display text-sm font-bold text-slate-900">Log Aktivitas</h3></div>
+          <div class="p-4 space-y-3 max-h-72 overflow-y-auto">
+            ${activityLog.slice(0, 6).map((log, index) => `
+              <div class="flex items-start gap-3"><div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="activity" class="w-4 h-4"></i></div><div class="min-w-0 flex-1"><p class="text-xs text-slate-700 leading-snug">${log.text}</p><p class="text-[11px] text-slate-400 mt-1">${log.actor} • ${log.time}</p></div><button onclick="openDeleteActivityConfirm(${index})" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-rose-100 bg-white text-rose-600 text-[11px] font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Hapus Riwayat</span></button></div>
+            `).join('')}
+          </div>
+        </section>`;
+
+      const campusTab = `
+        <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-6">
+          <h2 class="font-display text-base sm:text-lg font-bold text-slate-900 mb-5">Identitas Kampus</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            ${[['campus-name','Nama Kampus',campusIdentity.name],['campus-abbreviation','Singkatan',campusIdentity.abbreviation],['campus-address','Alamat',campusIdentity.address],['campus-website','Website',campusIdentity.website],['campus-phone','Kontak',campusIdentity.phone],['campus-email','Email',campusIdentity.email]].map(([id,label,value]) => `<div class="${id === 'campus-address' ? 'sm:col-span-2' : ''}"><label for="${id}" class="block text-xs font-semibold text-slate-600 mb-1.5">${label}</label><input id="${id}" value="${value || ''}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>`).join('')}
+          </div>
+          <div class="flex justify-end mt-5"><button onclick="saveCampusIdentity()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="save" class="w-4 h-4"></i>Simpan Identitas Kampus</button></div>
+        </section>`;
+
+      const prodiTab = `
+        <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-6">
+          <h2 class="font-display text-base sm:text-lg font-bold text-slate-900 mb-5">Identitas Prodi</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            ${[['prodi-name','Nama Prodi',prodiIdentity.name],['prodi-degree','Jenjang',prodiIdentity.degree],['prodi-faculty','Fakultas/Jurusan',prodiIdentity.faculty],['prodi-code','Kode Prodi',prodiIdentity.code],['prodi-address','Alamat',prodiIdentity.address],['prodi-phone','Kontak',prodiIdentity.phone],['prodi-email','Email',prodiIdentity.email]].map(([id,label,value]) => `<div class="${id === 'prodi-address' ? 'sm:col-span-2' : ''}"><label for="${id}" class="block text-xs font-semibold text-slate-600 mb-1.5">${label}</label><input id="${id}" value="${value || ''}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>`).join('')}
+            <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-2">Logo Prodi</label><div class="flex items-center gap-4 p-4 rounded-2xl border border-slate-200 bg-[#f9fbfa]"><div id="prodi-logo-preview" class="w-20 h-20 rounded-2xl border border-emerald-200 bg-white flex items-center justify-center overflow-hidden shrink-0">${prodiIdentity.logoUrl ? `<img src="${prodiIdentity.logoUrl}" alt="Logo Prodi" class="w-full h-full object-contain p-2">` : '<i data-lucide="image" class="w-7 h-7 text-slate-300"></i>'}</div><div class="min-w-0 flex-1"><input id="prodi-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="previewProdiLogo(this)" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"><button type="button" onclick="resetProdiLogo()" class="mt-2 text-xs font-semibold text-rose-600">Hapus/Reset Logo</button></div></div></div>
+          </div>
+          <div class="flex justify-end mt-5"><button onclick="saveProdiIdentity()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="save" class="w-4 h-4"></i>Simpan Identitas Prodi</button></div>
+        </section>`;
+
       return `
         <div class="space-y-6">
-          <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
-            <div class="px-5 sm:px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 class="font-display text-base sm:text-lg font-bold text-slate-900">Manajemen Akun</h2>
-              <div class="flex flex-wrap items-center gap-2">
-                <button onclick="openTambahAkunModal()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs sm:text-sm font-semibold shadow-sm">
-                  <i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Akun
-                </button>
-                <button onclick="openRoleSettingsModal()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs sm:text-sm font-semibold">
-                  <i data-lucide="shield-check" class="w-4 h-4"></i>Pengaturan Role
-                </button>
-              </div>
-            </div>
+          <div class="flex gap-2 p-1.5 rounded-2xl bg-white border border-slate-200/90 w-full sm:w-fit overflow-x-auto">
+            <button onclick="switchSettingsTab('account')" class="${tabClass('account')} whitespace-nowrap">Manajemen Akun</button>
+            <button onclick="switchSettingsTab('campus')" class="${tabClass('campus')} whitespace-nowrap">Identitas Kampus</button>
+            <button onclick="switchSettingsTab('prodi')" class="${tabClass('prodi')} whitespace-nowrap">Identitas Prodi</button>
+          </div>
+          ${settingsTab === 'account' ? `<div class="space-y-6">${accountTab}</div>` : settingsTab === 'campus' ? campusTab : prodiTab}
+        </div>`;
+    }
 
-            <div class="divide-y divide-slate-100">
-              ${accountProfiles.map(account => `
-                <div class="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-11 h-11 rounded-full ${account.role === 'kaprodi' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : account.role === 'staf' ? 'bg-teal-50 text-teal-800 border border-teal-200' : 'bg-slate-100 text-slate-700 border border-slate-200'} flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
-                      ${account.photoUrl ? `<img src="${account.photoUrl}" alt="Foto ${account.name}" class="w-full h-full object-cover">` : (account.initials || account.name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase())}
-                    </div>
-                    <div class="min-w-0">
-                      <p class="text-sm font-bold text-slate-900 truncate">${account.name}</p>
-                      <p class="text-xs text-slate-500 truncate mt-0.5">${account.position}</p>
-                      <p class="text-[11px] font-semibold text-emerald-700 mt-1">${account.roleLabel || account.role}</p>
-                    </div>
-                  </div>
-                  <div class="flex items-center justify-end flex-wrap gap-2 shrink-0">
-                    <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${account.status === 'Sesi aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">
-                      ${account.status}
-                    </span>
-                    <button onclick="openEditAccountModal('${account.username}')" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:border-emerald-300 hover:bg-emerald-50">
-                      <i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit
-                    </button>
-                    <button onclick="openAccountStatusConfirm('${account.username}')" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border ${account.status === 'Sesi aktif' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'} text-xs font-semibold">
-                      <i data-lucide="${account.status === 'Sesi aktif' ? 'circle-pause' : 'circle-play'}" class="w-3.5 h-3.5"></i>${account.status === 'Sesi aktif' ? 'Nonaktifkan' : 'Aktifkan'}
-                    </button>
-                    <button onclick="openDeleteAccountConfirm('${account.username}')" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100">
-                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus
-                    </button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </section>
+    async function saveCampusIdentity() {
+      const payload = {
+        name: document.getElementById('campus-name')?.value.trim() || '',
+        abbreviation: document.getElementById('campus-abbreviation')?.value.trim() || '',
+        address: document.getElementById('campus-address')?.value.trim() || '',
+        website: document.getElementById('campus-website')?.value.trim() || '',
+        phone: document.getElementById('campus-phone')?.value.trim() || '',
+        email: document.getElementById('campus-email')?.value.trim() || ''
+      };
+      try {
+        campusIdentity = await apiRequest('/api/campus-identity', { method: 'PUT', body: JSON.stringify(payload) });
+        showToast('Identitas kampus berhasil disimpan.', 'success');
+        renderCurrentView(false);
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
 
-          <section class="grid grid-cols-1 gap-6">
-            <div class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
-              <div class="px-5 py-4 border-b border-slate-100">
-                <h3 class="font-display text-sm font-bold text-slate-900">Log Aktivitas</h3>
-              </div>
-              <div class="p-4 space-y-3 max-h-72 overflow-y-auto">
-                ${activityLog.slice(0, 6).map((log, index) => `
-                  <div class="flex items-start gap-3">
-                    <div class="w-8 h-8 rounded-lg ${log.type === 'warning' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'} flex items-center justify-center shrink-0">
-                      <i data-lucide="${log.type === 'warning' ? 'alert-triangle' : 'activity'}" class="w-4 h-4"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                      <p class="text-xs text-slate-700 leading-snug">${log.text}</p>
-                      <p class="text-[11px] text-slate-400 mt-1">${log.actor} • ${log.time}</p>
-                    </div>
-                    <button onclick="openDeleteActivityConfirm(${index})" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-rose-100 bg-white text-rose-600 text-[11px] font-semibold hover:border-rose-200 hover:bg-rose-50 shrink-0" aria-label="Hapus Riwayat">
-                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                      <span class="hidden sm:inline">Hapus Riwayat</span>
-                    </button>
-                  </div>
-                `).join('')}
-              </div>
+    function previewProdiLogo(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (!['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'].includes(file.type)) {
+        showToast('Logo harus berupa PNG, JPG, WEBP, atau SVG.', 'error');
+        input.value = '';
+        return;
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        showToast('Ukuran logo maksimal 2 MB.', 'error');
+        input.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = event => {
+        prodiIdentity.logoUrl = event.target.result;
+        applyProdiFavicon(event.target.result);
+        const preview = document.getElementById('prodi-logo-preview');
+        if (preview) preview.innerHTML = `<img src="${event.target.result}" alt="Preview Logo Prodi" class="w-full h-full object-contain p-2">`;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetProdiLogo() {
+      prodiIdentity.logoUrl = '';
+      applyProdiFavicon('');
+      const preview = document.getElementById('prodi-logo-preview');
+      const input = document.getElementById('prodi-logo-file');
+      if (preview) preview.innerHTML = '<i data-lucide="image" class="w-7 h-7 text-slate-300"></i>';
+      if (input) input.value = '';
+      refreshIcons();
+    }
+
+    async function saveProdiIdentity() {
+      const payload = {
+        name: document.getElementById('prodi-name')?.value.trim() || '',
+        degree: document.getElementById('prodi-degree')?.value.trim() || '',
+        faculty: document.getElementById('prodi-faculty')?.value.trim() || '',
+        code: document.getElementById('prodi-code')?.value.trim() || '',
+        address: document.getElementById('prodi-address')?.value.trim() || '',
+        phone: document.getElementById('prodi-phone')?.value.trim() || '',
+        email: document.getElementById('prodi-email')?.value.trim() || '',
+        logoUrl: prodiIdentity.logoUrl || ''
+      };
+      try {
+        prodiIdentity = await apiRequest('/api/prodi-identity', { method: 'PUT', body: JSON.stringify(payload) });
+        applyProdiFavicon(prodiIdentity.logoUrl);
+        showToast('Identitas prodi dan logo berhasil disimpan.', 'success');
+        renderCurrentView(false);
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    function switchSettingsTab(tab) {
+      settingsTab = tab;
+      renderCurrentView(false);
+    }
+
+    function toggleLecturerSelection(id, checked) {
+      if (checked) selectedLecturerIds.add(id);
+      else selectedLecturerIds.delete(id);
+    }
+
+    function toggleSelectAllLecturers(checked) {
+      lecturers.forEach(d => checked ? selectedLecturerIds.add(d.id) : selectedLecturerIds.delete(d.id));
+      renderCurrentView(false);
+    }
+
+    async function updateLecturerStatus(id, statusCode) {
+      try {
+        await apiRequest(`/api/lecturers/${id}/status`, { method: 'PATCH', body: JSON.stringify({ statusCode }) });
+        await loadLecturersFromDatabase();
+        renderCurrentView(false);
+        showToast(`Status dosen diperbarui menjadi ${statusCode} - ${lecturerStatusMap[statusCode]}.`, 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    function dosenFormBody(dosen = null) {
+      return `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label for="dosen-nip" class="block text-xs font-semibold text-slate-600 mb-1.5">NIP</label><input id="dosen-nip" value="${dosen?.nip || ''}" placeholder="Masukkan NIP" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+          <div><label for="dosen-name" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="dosen-name" value="${dosen?.name || ''}" placeholder="Masukkan nama dosen" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+          <div><label for="dosen-gender" class="block text-xs font-semibold text-slate-600 mb-1.5">L/P</label><select id="dosen-gender" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500"><option value="L" ${dosen?.gender === 'L' ? 'selected' : ''}>L</option><option value="P" ${dosen?.gender === 'P' ? 'selected' : ''}>P</option></select></div>
+          <div><label for="dosen-nidn" class="block text-xs font-semibold text-slate-600 mb-1.5">NIDN</label><input id="dosen-nidn" value="${dosen?.nidn || ''}" placeholder="Masukkan NIDN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+          <div><label for="dosen-nuptk" class="block text-xs font-semibold text-slate-600 mb-1.5">NUPTK</label><input id="dosen-nuptk" value="${dosen?.nuptk || ''}" placeholder="Masukkan NUPTK" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+          <div><label for="dosen-phone" class="block text-xs font-semibold text-slate-600 mb-1.5">No. Telp</label><input id="dosen-phone" value="${dosen?.phone || ''}" placeholder="Masukkan nomor telepon" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+          <div><label for="dosen-email" class="block text-xs font-semibold text-slate-600 mb-1.5">Email</label><input id="dosen-email" type="email" value="${dosen?.email || ''}" placeholder="nama@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+          <div><label for="dosen-status" class="block text-xs font-semibold text-slate-600 mb-1.5">Status</label><select id="dosen-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500">${Object.entries(lecturerStatusMap).map(([code,label]) => `<option value="${code}" ${dosen?.statusCode === code || (!dosen && code === 'AA') ? 'selected' : ''}>${code} - ${label}</option>`).join('')}</select></div>
+        </div>`;
+    }
+
+    function openDosenFormModal(id = null) {
+      const dosen = id ? lecturers.find(item => item.id === id) : null;
+      document.getElementById('modal-title').textContent = dosen ? 'Edit Dosen' : 'Tambah Dosen';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="contact-round" class="w-5 h-5"></i>';
+      document.getElementById('modal-body').innerHTML = dosenFormBody(dosen);
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveDosen(${dosen ? dosen.id : 'null'})" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">${dosen ? 'Simpan Perubahan' : 'Tambah Dosen'}</button>`;
+      showModalElement();
+    }
+
+    async function saveDosen(id = null) {
+      const payload = {
+        nip: document.getElementById('dosen-nip')?.value.trim() || '',
+        name: document.getElementById('dosen-name')?.value.trim() || '',
+        gender: document.getElementById('dosen-gender')?.value || '',
+        nidn: document.getElementById('dosen-nidn')?.value.trim() || '',
+        nuptk: document.getElementById('dosen-nuptk')?.value.trim() || '',
+        phone: document.getElementById('dosen-phone')?.value.trim() || '',
+        email: document.getElementById('dosen-email')?.value.trim() || '',
+        statusCode: document.getElementById('dosen-status')?.value || 'AA'
+      };
+      if (!payload.name) { showToast('Nama dosen wajib diisi.', 'error'); return; }
+      if (payload.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) { showToast('Format email dosen tidak valid.', 'error'); return; }
+
+      try {
+        await apiRequest(id ? `/api/lecturers/${id}` : '/api/lecturers', { method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+        await loadLecturersFromDatabase();
+        closeModal();
+        renderCurrentView(false);
+        showToast(id ? 'Data dosen berhasil diperbarui.' : 'Data dosen berhasil ditambahkan.', 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    function openDeleteDosenConfirm(id) {
+      const dosen = lecturers.find(item => item.id === id);
+      if (!dosen) return;
+      openConfirmModal('Hapus Dosen', `Hapus dosen ${dosen.name} secara permanen?`, 'Hapus', () => deleteDosen(id));
+    }
+
+    async function deleteDosen(id) {
+      try {
+        await apiRequest(`/api/lecturers/${id}`, { method: 'DELETE' });
+        await loadLecturersFromDatabase();
+        renderCurrentView(false);
+        showToast('Data dosen berhasil dihapus.', 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    function downloadLecturerTemplate() {
+      const headers = ['NIP','Nama','L/P','NIDN','NUPTK','No. Telp','Email','Status'];
+      const example = ['198001012010011001','Contoh Nama Dosen','L','0012345678','123456789012345','081234567890','dosen@example.com','AA'];
+      if (window.XLSX) {
+        const sheet = XLSX.utils.aoa_to_sheet([headers, example]);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, sheet, 'Data Dosen');
+        XLSX.writeFile(workbook, 'template_data_dosen.xlsx');
+      } else {
+        const csv = '\uFEFF' + [headers.join(','), example.join(',')].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'template_data_dosen.csv';
+        link.click();
+        URL.revokeObjectURL(link.href);
+      }
+      showToast('Template data dosen berhasil diunduh.', 'success');
+    }
+
+    function openDosenImportModal() {
+      document.getElementById('modal-title').textContent = 'Import Data Dosen';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="file-up" class="w-5 h-5"></i>';
+      document.getElementById('modal-body').innerHTML = `
+        <div class="space-y-4">
+          <button onclick="downloadLecturerTemplate()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="download" class="w-4 h-4"></i>Download Template Excel</button>
+          <div><label for="dosen-import-file" class="block text-xs font-semibold text-slate-600 mb-1.5">Upload File Excel/CSV</label><input id="dosen-import-file" type="file" accept=".xlsx,.xls,.csv" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"></div>
+          <div id="dosen-import-summary" class="text-xs text-slate-500"></div>
+        </div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="processDosenImport()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Proses Import</button>`;
+      showModalElement();
+    }
+
+    async function processDosenImport() {
+      const input = document.getElementById('dosen-import-file');
+      const file = input?.files?.[0];
+      if (!file) { showToast('Pilih file Excel atau CSV terlebih dahulu.', 'error'); return; }
+
+      try {
+        let rows = [];
+        if (file.name.toLowerCase().endsWith('.csv')) {
+          const text = await file.text();
+          if (window.XLSX) {
+            const workbook = XLSX.read(text, { type: 'string' });
+            rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '', raw: false });
+          } else {
+            const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+            const headers = lines.shift()?.split(',') || [];
+            rows = lines.map(line => Object.fromEntries(headers.map((header, index) => [header, (line.split(',')[index] || '').trim()])));
+          }
+        } else {
+          if (!window.XLSX) throw new Error('Pembaca Excel belum tersedia. Gunakan file CSV atau muat ulang halaman.');
+          const buffer = await file.arrayBuffer();
+          const workbook = XLSX.read(buffer, { type: 'array' });
+          rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '', raw: false });
+        }
+
+        const normalized = rows.map(row => ({
+          nip: String(row.NIP || row.nip || '').trim(),
+          name: String(row.Nama || row.name || '').trim(),
+          gender: String(row['L/P'] || row.gender || '').trim().toUpperCase(),
+          nidn: String(row.NIDN || row.nidn || '').trim(),
+          nuptk: String(row.NUPTK || row.nuptk || '').trim(),
+          phone: String(row['No. Telp'] || row.phone || '').trim(),
+          email: String(row.Email || row.email || '').trim(),
+          statusCode: String(row.Status || row.statusCode || 'AA').trim().toUpperCase()
+        })).filter(row => row.name);
+
+        if (!normalized.length) throw new Error('File tidak memiliki baris data dosen yang valid.');
+        const result = await apiRequest('/api/lecturers/import', { method: 'POST', body: JSON.stringify({ rows: normalized }) });
+        await loadLecturersFromDatabase();
+        document.getElementById('dosen-import-summary').innerHTML = `<span class="text-emerald-700 font-semibold">Berhasil: ${result.imported}</span>${result.rejected ? ` • <span class="text-rose-600 font-semibold">Ditolak: ${result.rejected}</span>` : ''}`;
+        renderCurrentView(false);
+        showToast(`Import selesai: ${result.imported} dosen ditambahkan.`, result.rejected ? 'warning' : 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    function renderDataDosenView() {
+      const filtered = lecturers.filter(d => {
+        const q = searchQuery.toLowerCase();
+        return !q || [d.nip, d.name, d.nidn, d.nuptk, d.email, d.phone].some(value => String(value || '').toLowerCase().includes(q));
+      });
+
+      return `
+        <div class="space-y-5">
+          <div class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 class="font-display text-lg font-bold text-slate-900">Data Dosen</h2>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="openDosenImportModal()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs sm:text-sm font-semibold"><i data-lucide="file-up" class="w-4 h-4"></i>Import</button>
+              <button onclick="openDosenFormModal()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs sm:text-sm font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Dosen</button>
             </div>
-          </section>
-        </div>
-      `;
+          </div>
+          <div class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
+            <div class="p-4 border-b border-slate-100">
+              <div class="relative max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i><input oninput="searchQuery=this.value;renderCurrentView(false)" value="${searchQuery}" placeholder="Cari NIP, nama, NIDN..." class="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-emerald-500"></div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[1180px] text-xs">
+                <thead class="bg-[#f9fbfa] border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th class="w-12 px-4 py-3 text-center"><input type="checkbox" onchange="toggleSelectAllLecturers(this.checked)" ${filtered.length && filtered.every(d => selectedLecturerIds.has(d.id)) ? 'checked' : ''} class="accent-emerald-700"></th>
+                    <th class="px-3 py-3 text-left font-semibold">NIP</th>
+                    <th class="px-3 py-3 text-left font-semibold">Nama</th>
+                    <th class="px-3 py-3 text-left font-semibold">L/P</th>
+                    <th class="px-3 py-3 text-left font-semibold">NIDN</th>
+                    <th class="px-3 py-3 text-left font-semibold">NUPTK</th>
+                    <th class="px-3 py-3 text-left font-semibold">No. Telp</th>
+                    <th class="px-3 py-3 text-left font-semibold">Email</th>
+                    <th class="px-3 py-3 text-left font-semibold">Status</th>
+                    <th class="px-3 py-3 text-center font-semibold">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${filtered.map(d => `
+                    <tr class="hover:bg-emerald-50/30">
+                      <td class="px-4 py-3 text-center"><input type="checkbox" onchange="toggleLecturerSelection(${d.id}, this.checked)" ${selectedLecturerIds.has(d.id) ? 'checked' : ''} class="accent-emerald-700"></td>
+                      <td class="px-3 py-3 text-slate-700 font-mono">${d.nip || '-'}</td>
+                      <td class="px-3 py-3 font-semibold text-slate-800">${d.name}</td>
+                      <td class="px-3 py-3 text-slate-700">${d.gender || '-'}</td>
+                      <td class="px-3 py-3 text-slate-700 font-mono">${d.nidn || '-'}</td>
+                      <td class="px-3 py-3 text-slate-700 font-mono">${d.nuptk || '-'}</td>
+                      <td class="px-3 py-3 text-slate-700">${d.phone || '-'}</td>
+                      <td class="px-3 py-3 text-slate-700">${d.email || '-'}</td>
+                      <td class="px-3 py-3"><select title="${d.statusDescription || lecturerStatusMap[d.statusCode]}" onchange="updateLecturerStatus(${d.id}, this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-emerald-800 focus:border-emerald-500 outline-none">${Object.entries(lecturerStatusMap).map(([code, label]) => `<option value="${code}" ${d.statusCode === code ? 'selected' : ''}>${code} - ${label}</option>`).join('')}</select></td>
+                      <td class="px-3 py-3"><div class="flex justify-center gap-1.5"><button onclick="openDosenFormModal(${d.id})" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteDosenConfirm(${d.id})" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td>
+                    </tr>
+                  `).join('') || `<tr><td colspan="10" class="px-4 py-10 text-center text-slate-400">Belum ada data dosen.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>`;
     }
 
     // -------------------------------------------------------------------------
@@ -3803,6 +4162,8 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       loadAccountsFromDatabase();
+      loadLecturersFromDatabase();
+      loadIdentitiesFromDatabase();
       syncRouteFromUrl(true);
       applySidebarMinimizeState();
       updateActiveProfileUI();
