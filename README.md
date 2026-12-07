@@ -71,6 +71,8 @@ Password disimpan sebagai bcrypt hash. Data akun CRUD menggunakan tabel SQLite `
 - Identitas Kampus dan Identitas Prodi tersimpan pada tabel SQLite `campus_identity` dan `prodi_identity`.
 - Logo Prodi disimpan sebagai Data URL pada SQLite dan dipasang otomatis sebagai favicon aplikasi.
 - Data Dosen tersimpan pada tabel SQLite `lecturers` dengan kode status AA–TW.
+- Data Mahasiswa tersimpan pada tabel SQLite `mahasiswa` dengan status dropdown termasuk Aktif, Lulus, Mutasi, Wafat, dan opsi status lain.
+- Halaman Data Mahasiswa tidak memiliki panel filter kategori; tabel hanya menampilkan checkbox, nomor urut, nama, NIM, status, dan aksi.
 - Import CSV/XLS/XLSX menggunakan library SheetJS yang dimuat dari CDN; template Excel dapat diunduh langsung dari modal Import.
 
 Root `/` dialihkan ke `/dashboard`. Route tidak dikenal juga dialihkan ke `/dashboard`.

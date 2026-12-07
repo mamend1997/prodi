@@ -571,6 +571,13 @@
     let prodiIdentity = { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '' };
     let settingsTab = 'account';
     let selectedLecturerIds = new Set();
+    let selectedMahasiswaIds = new Set();
+
+    const mahasiswaStatusOptions = [
+      'Aktif', 'Drop Out / Dikeluarkan', 'Alih Fungsi', 'Sedang Double Degree', 'Hilang',
+      'Mengundurkan Diri / Keluar', 'Kampus Merdeka', 'Lulus', 'Lainnya', 'Mutasi',
+      'Putus Sekolah', 'Pensiun', 'Transfer', 'Menunggu Ukom', 'Wafat'
+    ];
 
     const lecturerStatusMap = {
       AA: 'Aktif', CL: 'Cuti Luar Tanggungan', KH: 'Kontrak Habis', M: 'Meninggal Dunia',
@@ -2065,6 +2072,10 @@
       } else if (currentView === 'mahasiswa') {
         headerTitle.textContent = 'Data Mahasiswa';
         container.innerHTML = renderMahasiswaAktifView();
+        loadMahasiswaFromDatabase().then(() => {
+          if (currentView === 'mahasiswa') container.innerHTML = renderMahasiswaAktifView();
+          refreshIcons();
+        });
       } else if (currentView === 'dosen') {
         headerTitle.textContent = 'Data Dosen';
         container.innerHTML = renderDataDosenView();
@@ -2651,16 +2662,8 @@
             </div>
           </div>
 
-          <!-- Filter Tabs & Search Bar -->
-          <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-1.5">
-              ${renderFilterPill('ALL', `Semua (${countAll})`)}
-              ${renderFilterPill('MENUNGGU_STAF', `Verifikasi Staf (${countStaf})`)}
-              ${renderFilterPill('MENUNGGU_KAPRODI', `Menunggu ACC (${countKaprodi})`)}
-              ${renderFilterPill('DISETUJUI', `Disetujui (${countDone})`)}
-              ${renderFilterPill('REVISI', `Revisi`)}
-            </div>
-
+          <!-- Search Bar -->
+          <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex items-center justify-end">
             <div class="relative w-full lg:w-72">
               <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
               <input 
@@ -2946,7 +2949,133 @@
     // -------------------------------------------------------------------------
     // VIEW 9: DATA MASTER -> DATA MAHASISWA AKTIF (IMPORT EXCEL + 10 KATEGORI)
     // -------------------------------------------------------------------------
+    async function loadMahasiswaFromDatabase() {
+      try {
+        const rows = await apiRequest('/api/students');
+        if (Array.isArray(rows)) {
+          appData.mahasiswaAktif = rows;
+          appData.mahasiswaAktif.forEach(m => {
+            if (!m.status) m.status = 'Aktif';
+          });
+        }
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    function toggleSelectedMahasiswa(nim, checked) {
+      if (checked) selectedMahasiswaIds.add(nim);
+      else selectedMahasiswaIds.delete(nim);
+    }
+
+    function toggleSelectAllMahasiswa(checked) {
+      appData.mahasiswaAktif.forEach(m => checked ? selectedMahasiswaIds.add(m.nim) : selectedMahasiswaIds.delete(m.nim));
+      renderCurrentView(false);
+    }
+
+    async function updateMahasiswaStatus(nim, status) {
+      try {
+        await apiRequest(`/api/students/${encodeURIComponent(nim)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+        await loadMahasiswaFromDatabase();
+        renderCurrentView(false);
+        showToast(`Status mahasiswa diperbarui menjadi ${status}.`, 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    function openMahasiswaFormModal(editNim = null) {
+      const existing = editNim ? appData.mahasiswaAktif.find(m => m.nim === editNim) : null;
+      const d = existing || { nim: '', nama: '', status: 'Aktif', angkatan: '2024', sistemKuliah: 'Reguler', jenisPendaftaran: 'Peserta Didik Baru', jalurPendaftaran: 'SNBP', gelombang: 'Gelombang 1', kurikulum: 'Kurikulum OBE 2024', kelasPerkuliahan: 'TI-A Pagi', ipk: 0, periodeMasuk: '2024/2025 Ganjil', periodeKeluar: 'Belum Lulus' };
+
+      document.getElementById('modal-title').textContent = existing ? 'Edit Mahasiswa' : 'Tambah Mahasiswa';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="graduation-cap" class="w-5 h-5"></i>';
+      document.getElementById('modal-body').innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label for="form-mhs-nama" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="form-mhs-nama" value="${d.nama}" placeholder="Nama lengkap mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+          <div><label for="form-mhs-nim" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="form-mhs-nim" value="${d.nim}" ${existing ? 'readonly' : ''} placeholder="Nomor induk mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500 ${existing ? 'bg-slate-100' : ''}"></div>
+          <div><label for="form-mhs-status" class="block text-xs font-semibold text-slate-600 mb-1.5">Status</label><select id="form-mhs-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(d.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></div>
+          <div><label for="form-mhs-angkatan" class="block text-xs font-semibold text-slate-600 mb-1.5">Angkatan</label><input id="form-mhs-angkatan" value="${d.angkatan}" placeholder="Contoh: 2024" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+          <div><label for="form-mhs-sistem" class="block text-xs font-semibold text-slate-600 mb-1.5">Sistem Kuliah</label><select id="form-mhs-sistem" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none"><option ${d.sistemKuliah === 'Reguler' ? 'selected' : ''}>Reguler</option><option ${d.sistemKuliah === 'Karyawan' ? 'selected' : ''}>Karyawan</option><option ${d.sistemKuliah === 'Ekstensi' ? 'selected' : ''}>Ekstensi</option></select></div>
+          <div><label for="form-mhs-ipk" class="block text-xs font-semibold text-slate-600 mb-1.5">IPK</label><input id="form-mhs-ipk" type="number" step="0.01" min="0" max="4" value="${d.ipk}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+        </div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveMahasiswaForm(${existing ? 'true' : 'false'})" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">${existing ? 'Simpan Perubahan' : 'Tambah Mahasiswa'}</button>`;
+      showModalElement();
+    }
+
+    async function saveMahasiswaForm(isEdit) {
+      const nim = document.getElementById('form-mhs-nim')?.value.trim();
+      const nama = document.getElementById('form-mhs-nama')?.value.trim();
+      const status = document.getElementById('form-mhs-status')?.value || 'Aktif';
+      if (!nim || !nama) { showToast('NIM dan Nama wajib diisi.', 'error'); return; }
+
+      const payload = {
+        nim,
+        nama,
+        status,
+        angkatan: document.getElementById('form-mhs-angkatan')?.value.trim() || '',
+        sistemKuliah: document.getElementById('form-mhs-sistem')?.value || 'Reguler',
+        jenisPendaftaran: 'Peserta Didik Baru',
+        jalurPendaftaran: 'Mandiri',
+        gelombang: 'Gelombang 1',
+        kurikulum: 'Kurikulum OBE 2024',
+        kelasPerkuliahan: 'TI-A Pagi',
+        ipk: parseFloat(document.getElementById('form-mhs-ipk')?.value) || 0,
+        periodeMasuk: '2024/2025 Ganjil',
+        periodeKeluar: status === 'Aktif' || status === 'Menunggu Ukom' ? 'Belum Lulus' : status
+      };
+
+      try {
+        await apiRequest(isEdit ? `/api/students/${encodeURIComponent(nim)}` : '/api/students', {
+          method: isEdit ? 'PUT' : 'POST',
+          body: JSON.stringify(payload)
+        });
+        await loadMahasiswaFromDatabase();
+        closeModal();
+        renderCurrentView(false);
+        showToast(isEdit ? 'Data mahasiswa berhasil diperbarui.' : 'Mahasiswa berhasil ditambahkan.', 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    function openDeleteMahasiswaConfirm(nim) {
+      const mahasiswa = appData.mahasiswaAktif.find(m => m.nim === nim);
+      if (!mahasiswa) return;
+      openConfirmModal('Hapus Mahasiswa', `Hapus mahasiswa ${mahasiswa.nama} secara permanen?`, 'Hapus', () => deleteMahasiswa(nim));
+    }
+
+    async function deleteMahasiswa(nim) {
+      try {
+        await apiRequest(`/api/students/${encodeURIComponent(nim)}`, { method: 'DELETE' });
+        await loadMahasiswaFromDatabase();
+        selectedMahasiswaIds.delete(nim);
+        renderCurrentView(false);
+        showToast('Data mahasiswa berhasil dihapus.', 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
     function renderMahasiswaAktifView() {
+      const list = appData.mahasiswaAktif;
+      return `
+        <div class="space-y-5">
+          <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/90 shadow-soft flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <h2 class="font-display text-lg font-bold text-slate-900">Database Mahasiswa Aktif Program Studi</h2>
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button onclick="downloadTemplateExcel()" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold"><i data-lucide="file-down" class="w-4 h-4"></i><span>Template Excel</span></button>
+              <button onclick="openImportExcelModal()" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 text-xs font-semibold"><i data-lucide="file-up" class="w-4 h-4"></i><span>Import Excel</span></button>
+              <button onclick="openMahasiswaFormModal()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i><span>Tambah Mahasiswa</span></button>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+            <div class="overflow-x-auto"><table class="w-full min-w-[780px] text-left border-collapse"><thead><tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500"><th class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectAllMahasiswa(this.checked)" ${list.length && list.every(m => selectedMahasiswaIds.has(m.nim)) ? 'checked' : ''} class="accent-emerald-700"></th><th class="py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-xs">${list.length === 0 ? `<tr><td colspan="6" class="py-12 text-center text-slate-500">Belum ada data mahasiswa.</td></tr>` : list.map((m, idx) => `<tr class="hover:bg-emerald-50/40 transition-colors"><td class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectedMahasiswa('${m.nim}', this.checked)" ${selectedMahasiswaIds.has(m.nim) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-3.5 px-3 text-slate-600">${idx + 1}</td><td class="py-3.5 px-3 font-bold text-slate-900">${m.nama}</td><td class="py-3.5 px-3 font-mono text-slate-700">${m.nim}</td><td class="py-3.5 px-3"><select title="Ganti Status" onchange="updateMahasiswaStatus('${m.nim}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800 outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(m.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td class="py-3.5 px-5"><div class="flex justify-end gap-1.5"><button onclick="openMahasiswaFormModal('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteMahasiswaConfirm('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('')}</tbody></table></div>
+          </div>
+        </div>`;
+    }
+
+    function renderMahasiswaAktifViewLegacy() {
       const list = appData.mahasiswaAktif;
 
       // Filter multi-kriteria sesuai 10 isian kategori yang diminta
@@ -3444,7 +3573,7 @@
       showToast('2 data mahasiswa berhasil diimpor ke Data Master.', 'success');
     }
 
-    function openMahasiswaFormModal(editNim = null) {
+    function openMahasiswaFormModalLegacy(editNim = null) {
       const existing = editNim ? appData.mahasiswaAktif.find(m => m.nim === editNim) : null;
       const modalTitle = document.getElementById('modal-title');
       const modalBody = document.getElementById('modal-body');
@@ -3559,7 +3688,7 @@
       showModalElement();
     }
 
-    function saveMahasiswaForm(isEdit) {
+    function saveMahasiswaFormLegacy(isEdit) {
       const nim = document.getElementById('form-mhs-nim').value.trim();
       const nama = document.getElementById('form-mhs-nama').value.trim();
 
@@ -4164,6 +4293,7 @@
       loadAccountsFromDatabase();
       loadLecturersFromDatabase();
       loadIdentitiesFromDatabase();
+      loadMahasiswaFromDatabase();
       syncRouteFromUrl(true);
       applySidebarMinimizeState();
       updateActiveProfileUI();

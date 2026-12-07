@@ -125,6 +125,18 @@ async function initializeDatabase() {
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
 
+  const studentCount = await get('SELECT COUNT(*) AS total FROM mahasiswa');
+  if (studentCount.total === 0) {
+    const seedStudents = [
+      ['230101014','Nadia Putri Maharani','2023','Aktif'],['230101029','Rizky Ramadhan Pratama','2023','Aktif'],
+      ['220101003','Anisa Nurul Hidayah','2022','Aktif'],['220101017','Maya Sari Dewi','2022','Aktif'],
+      ['240101007','Zahra Khairunnisa','2024','Aktif'],['210101018','Dedi Setiawan','2021','Aktif']
+    ];
+    for (const [nim, nama, angkatan, status] of seedStudents) {
+      await run('INSERT OR IGNORE INTO mahasiswa (nim, name, data_json) VALUES (?, ?, ?)', [nim, nama, JSON.stringify({ nim, nama, status, angkatan, sistemKuliah: 'Reguler', jenisPendaftaran: 'Peserta Didik Baru', jalurPendaftaran: 'Mandiri', gelombang: 'Gelombang 1', kurikulum: 'Kurikulum OBE 2024', kelasPerkuliahan: 'TI-A Pagi', ipk: 3.5, periodeMasuk: '2023/2024 Ganjil', periodeKeluar: 'Belum Lulus' })]);
+    }
+  }
+
   await run(`INSERT OR IGNORE INTO campus_identity (id, name, abbreviation, address, website, phone, email)
     VALUES (1, 'Universitas Pundak Prodi', 'UPP', '', '', '', '')`);
   await run(`INSERT OR IGNORE INTO prodi_identity (id, name, degree, faculty, code, address, phone, email, logo_url)
@@ -288,6 +300,79 @@ app.delete('/api/accounts/:id', async (req, res) => {
   if (!account) return res.status(404).json({ message: 'Akun tidak ditemukan.' });
   if (account.status === 'Sesi aktif') return res.status(409).json({ message: 'Akun yang sedang digunakan tidak dapat dihapus.' });
   await run('DELETE FROM accounts WHERE id = ?', [id]);
+  res.json({ ok: true });
+});
+
+const mahasiswaStatuses = ['Aktif','Drop Out / Dikeluarkan','Alih Fungsi','Sedang Double Degree','Hilang','Mengundurkan Diri / Keluar','Kampus Merdeka','Lulus','Lainnya','Mutasi','Putus Sekolah','Pensiun','Transfer','Menunggu Ukom','Wafat'];
+
+app.get('/api/students', async (req, res) => {
+  try {
+    const rows = await all('SELECT nim, name, data_json FROM mahasiswa ORDER BY name ASC, nim ASC');
+    const students = rows.map(row => {
+      let data = {};
+      try { data = JSON.parse(row.data_json || '{}'); } catch {}
+      return { nim: row.nim, nama: row.name || data.nama || '', status: data.status || 'Aktif', ...data, nim: row.nim, nama: row.name || data.nama || '' };
+    });
+    res.json(students);
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memuat data mahasiswa.', error: error.message });
+  }
+});
+
+app.post('/api/students', async (req, res) => {
+  const nim = String(req.body.nim || '').trim();
+  const nama = String(req.body.nama || '').trim();
+  const status = String(req.body.status || 'Aktif').trim();
+  if (!nim || !nama) return res.status(400).json({ message: 'NIM dan Nama wajib diisi.' });
+  if (!mahasiswaStatuses.includes(status)) return res.status(400).json({ message: 'Status mahasiswa tidak valid.' });
+  try {
+    const existing = await get('SELECT nim FROM mahasiswa WHERE nim = ?', [nim]);
+    if (existing) return res.status(409).json({ message: 'NIM tersebut sudah terdaftar.' });
+    await run('INSERT INTO mahasiswa (nim, name, data_json) VALUES (?, ?, ?)', [nim, nama, JSON.stringify({ ...req.body, nim, nama, status })]);
+    res.status(201).json({ nim, nama, status, ...req.body });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal menambah mahasiswa.', error: error.message });
+  }
+});
+
+app.put('/api/students/:nim', async (req, res) => {
+  const nim = String(req.params.nim || '').trim();
+  const nama = String(req.body.nama || '').trim();
+  const status = String(req.body.status || 'Aktif').trim();
+  if (!nama) return res.status(400).json({ message: 'Nama wajib diisi.' });
+  if (!mahasiswaStatuses.includes(status)) return res.status(400).json({ message: 'Status mahasiswa tidak valid.' });
+  try {
+    const current = await get('SELECT nim FROM mahasiswa WHERE nim = ?', [nim]);
+    if (!current) return res.status(404).json({ message: 'Mahasiswa tidak ditemukan.' });
+    await run('UPDATE mahasiswa SET name=?, data_json=?, updated_at=CURRENT_TIMESTAMP WHERE nim=?', [nama, JSON.stringify({ ...req.body, nim, nama, status }), nim]);
+    res.json({ nim, nama, status, ...req.body });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memperbarui mahasiswa.', error: error.message });
+  }
+});
+
+app.patch('/api/students/:nim/status', async (req, res) => {
+  const nim = String(req.params.nim || '').trim();
+  const status = String(req.body.status || '').trim();
+  if (!mahasiswaStatuses.includes(status)) return res.status(400).json({ message: 'Status mahasiswa tidak valid.' });
+  try {
+    const row = await get('SELECT nim, name, data_json FROM mahasiswa WHERE nim = ?', [nim]);
+    if (!row) return res.status(404).json({ message: 'Mahasiswa tidak ditemukan.' });
+    let data = {};
+    try { data = JSON.parse(row.data_json || '{}'); } catch {}
+    data = { ...data, nim, nama: row.name, status };
+    await run('UPDATE mahasiswa SET data_json=?, updated_at=CURRENT_TIMESTAMP WHERE nim=?', [JSON.stringify(data), nim]);
+    res.json({ nim, nama: row.name, status });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memperbarui status mahasiswa.', error: error.message });
+  }
+});
+
+app.delete('/api/students/:nim', async (req, res) => {
+  const nim = String(req.params.nim || '').trim();
+  const current = await get('SELECT nim FROM mahasiswa WHERE nim = ?', [nim]);
+  if (!current) return res.status(404).json({ message: 'Mahasiswa tidak ditemukan.' });
+  await run('DELETE FROM mahasiswa WHERE nim=?', [nim]);
   res.json({ ok: true });
 });
 
