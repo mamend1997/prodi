@@ -231,6 +231,41 @@
       overflow: hidden;
     }
 
+    #sidebar.sidebar-minimized {
+      width: 5.25rem;
+    }
+    #sidebar.sidebar-minimized #sidebar-brand {
+      justify-content: center;
+      padding-left: 0.75rem;
+      padding-right: 0.75rem;
+    }
+    #sidebar.sidebar-minimized #sidebar-brand-content {
+      display: none;
+    }
+    #sidebar.sidebar-minimized #sidebar-nav {
+      padding-left: 0.75rem;
+      padding-right: 0.75rem;
+    }
+    #sidebar.sidebar-minimized .nav-item {
+      justify-content: center;
+      padding-left: 0.75rem;
+      padding-right: 0.75rem;
+    }
+    #sidebar.sidebar-minimized .nav-item > div {
+      justify-content: center;
+      gap: 0;
+    }
+    #sidebar.sidebar-minimized .nav-item span,
+    #sidebar.sidebar-minimized .nav-item > span {
+      display: none;
+    }
+    #sidebar.sidebar-minimized .nav-item i,
+    #sidebar.sidebar-minimized .nav-item svg {
+      width: 1.5rem;
+      height: 1.5rem;
+      transition: width 0.3s ease-in-out, height 0.3s ease-in-out;
+    }
+
     /* Print Styling untuk Dokumen Surat */
     @media print {
       body * { visibility: hidden; }
@@ -254,31 +289,34 @@
     <div id="sidebar-backdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-emerald-950/45 backdrop-blur-xs z-30 hidden lg:hidden transition-opacity duration-300"></div>
 
     <!-- SIDEBAR NAVIGASI (HIJAU GRADASI) -->
-    <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-72 bg-gradient-to-b from-[#043927] via-[#064e3b] to-[#053b2d] text-emerald-50 transform -translate-x-full lg:translate-x-0 lg:static lg:inset-auto flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-2xl lg:shadow-none border-r border-emerald-900/60 shrink-0">
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-72 bg-gradient-to-b from-[#043927] via-[#064e3b] to-[#053b2d] text-emerald-50 transform -translate-x-full lg:translate-x-0 lg:static lg:inset-auto flex flex-col transition-all duration-300 ease-in-out shadow-2xl lg:shadow-none border-r border-emerald-900/60 shrink-0 overflow-hidden">
       
       <!-- Brand Header -->
-      <div class="h-18 py-4 flex items-center justify-between px-6 border-b border-emerald-800/60">
-        <div class="flex items-center gap-3.5">
+      <div id="sidebar-brand" class="h-18 py-4 flex items-center justify-between px-6 border-b border-emerald-800/60 transition-all duration-300">
+        <div id="sidebar-brand-content" class="flex items-center gap-3.5 min-w-0">
           <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-950/50 ring-1 ring-white/25">
             <i data-lucide="graduation-cap" class="w-5 h-5"></i>
           </div>
-          <div>
-            <span class="font-display font-bold text-white tracking-tight text-lg block leading-none">PundakProdi</span>
+          <div id="sidebar-brand-name" class="sidebar-label min-w-0 transition-opacity duration-200">
+            <span class="font-display font-bold text-white tracking-tight text-lg block leading-none whitespace-nowrap">PundakProdi</span>
           </div>
         </div>
+        <button id="sidebar-collapse-trigger" onclick="toggleSidebarMinimize()" class="hidden lg:flex w-9 h-9 shrink-0 items-center justify-center rounded-xl border border-emerald-700/60 text-emerald-100 bg-emerald-950/20 hover:bg-white/10 hover:text-white transition-all duration-200" aria-label="Minimize sidebar" title="Minimize sidebar">
+          <i id="sidebar-collapse-icon" data-lucide="panel-left-close" class="w-5 h-5 transition-all duration-300"></i>
+        </button>
         <button onclick="toggleMobileSidebar()" class="lg:hidden text-emerald-200 hover:text-white p-1.5 rounded-lg transition-colors">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
       <!-- URUTAN MENU SESUAI PERMINTAAN -->
-      <nav class="flex-1 px-3.5 py-2 space-y-1 overflow-y-auto">
+      <nav id="sidebar-nav" class="flex-1 px-3.5 py-2 space-y-1 overflow-y-auto overflow-x-hidden transition-all duration-300">
         
         <!-- 1. Dashboard -->
         <button onclick="navigate('dashboard')" id="nav-dashboard" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 bg-white text-emerald-950 shadow-md">
           <div class="flex items-center gap-3">
             <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
-            <span>Dashboard</span>
+            <span class="sidebar-label">Dashboard</span>
           </div>
         </button>
 
@@ -286,7 +324,7 @@
         <button onclick="navigate('ppl')" id="nav-ppl" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="briefcase" class="w-4 h-4"></i>
-            <span>PPL</span>
+            <span class="sidebar-label">PPL</span>
           </div>
         </button>
 
@@ -294,7 +332,7 @@
         <button onclick="navigate('kkn')" id="nav-kkn" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="users" class="w-4 h-4"></i>
-            <span>KKN</span>
+            <span class="sidebar-label">KKN</span>
           </div>
         </button>
 
@@ -302,7 +340,7 @@
         <button onclick="navigate('ujikom')" id="nav-ujikom" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="award" class="w-4 h-4"></i>
-            <span>Uji Komprehensif</span>
+            <span class="sidebar-label">Uji Komprehensif</span>
           </div>
         </button>
 
@@ -310,7 +348,7 @@
         <button onclick="navigate('skripsi-judul')" id="nav-skripsi-judul" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="file-text" class="w-4 h-4"></i>
-            <span>Pengajuan Judul</span>
+            <span class="sidebar-label">Pengajuan Judul</span>
           </div>
         </button>
 
@@ -318,7 +356,7 @@
         <button onclick="navigate('skripsi-sempro')" id="nav-skripsi-sempro" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="presentation" class="w-4 h-4"></i>
-            <span>Sempro</span>
+            <span class="sidebar-label">Sempro</span>
           </div>
         </button>
 
@@ -326,7 +364,7 @@
         <button onclick="navigate('sidang-akhir')" id="nav-sidang-akhir" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="shield-check" class="w-4 h-4"></i>
-            <span>Sidang Akhir</span>
+            <span class="sidebar-label">Sidang Akhir</span>
           </div>
         </button>
 
@@ -334,7 +372,7 @@
         <button onclick="navigate('persuratan')" id="nav-persuratan" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="mail" class="w-4 h-4"></i>
-            <span>Persuratan</span>
+            <span class="sidebar-label">Persuratan</span>
           </div>
         </button>
 
@@ -342,7 +380,7 @@
         <button onclick="navigate('laporan')" id="nav-laporan" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i>
-            <span>Laporan</span>
+            <span class="sidebar-label">Laporan</span>
           </div>
         </button>
 
@@ -350,7 +388,7 @@
         <button onclick="navigate('mahasiswa')" id="nav-mahasiswa" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="users-round" class="w-4 h-4"></i>
-            <span>Data Mahasiswa</span>
+            <span class="sidebar-label">Data Mahasiswa</span>
           </div>
         </button>
 
@@ -358,7 +396,7 @@
         <button onclick="navigate('pengaturan')" id="nav-pengaturan" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="settings" class="w-4 h-4"></i>
-            <span>Pengaturan</span>
+            <span class="sidebar-label">Pengaturan</span>
           </div>
         </button>
 
@@ -515,6 +553,7 @@
 
     let currentRole = 'kaprodi'; // 'kaprodi' | 'staf'
     let currentView = 'dashboard';
+    let isSidebarMinimized = localStorage.getItem('pundakprodi-sidebar-minimized') === 'true';
 
     const routeMap = {
       dashboard: '/dashboard',
@@ -1632,6 +1671,65 @@
       }
 
       applyRoute(view, !initial);
+    }
+
+    function toggleSidebarMinimize() {
+      if (window.innerWidth < 1024) return;
+      isSidebarMinimized = !isSidebarMinimized;
+      localStorage.setItem('pundakprodi-sidebar-minimized', String(isSidebarMinimized));
+      applySidebarMinimizeState();
+    }
+
+    function applySidebarMinimizeState() {
+      const sidebar = document.getElementById('sidebar');
+      const trigger = document.getElementById('sidebar-collapse-trigger');
+      const icon = document.getElementById('sidebar-collapse-icon');
+      if (!sidebar) return;
+
+      if (window.innerWidth < 1024) {
+        sidebar.classList.remove('sidebar-minimized');
+        sidebar.style.width = '288px';
+        sidebar.querySelectorAll('.sidebar-label').forEach(label => { label.style.display = ''; });
+        return;
+      }
+
+      sidebar.classList.toggle('sidebar-minimized', isSidebarMinimized);
+      sidebar.style.width = isSidebarMinimized ? '84px' : '288px';
+      sidebar.querySelectorAll('.sidebar-label').forEach(label => {
+        label.style.display = isSidebarMinimized ? 'none' : '';
+      });
+      const sidebarMenuLabels = {
+        'nav-dashboard': 'Dashboard',
+        'nav-ppl': 'PPL',
+        'nav-kkn': 'KKN',
+        'nav-ujikom': 'Uji Komprehensif',
+        'nav-skripsi-judul': 'Pengajuan Judul',
+        'nav-skripsi-sempro': 'Sempro',
+        'nav-sidang-akhir': 'Sidang Akhir',
+        'nav-persuratan': 'Persuratan',
+        'nav-laporan': 'Laporan',
+        'nav-mahasiswa': 'Data Mahasiswa',
+        'nav-pengaturan': 'Pengaturan'
+      };
+
+      document.querySelectorAll('.nav-item').forEach(item => {
+        const label = sidebarMenuLabels[item.id] || item.innerText.trim();
+        if (isSidebarMinimized) {
+          item.setAttribute('title', label);
+          item.setAttribute('aria-label', label);
+        } else {
+          item.removeAttribute('title');
+        }
+      });
+
+      if (trigger) {
+        trigger.setAttribute('aria-label', isSidebarMinimized ? 'Expand sidebar' : 'Minimize sidebar');
+        trigger.setAttribute('title', isSidebarMinimized ? 'Expand sidebar' : 'Minimize sidebar');
+      }
+      if (icon) {
+        icon.setAttribute('data-lucide', isSidebarMinimized ? 'panel-left-open' : 'panel-left-close');
+        refreshIcons();
+      }
     }
 
     function toggleMobileSidebar() {
@@ -3523,7 +3621,16 @@
     window.addEventListener('hashchange', () => syncRouteFromUrl(false));
     window.addEventListener('popstate', () => syncRouteFromUrl(false));
 
+    window.addEventListener('resize', () => {
+      if (window.innerWidth < 1024) {
+        applySidebarMinimizeState();
+      } else {
+        applySidebarMinimizeState();
+      }
+    });
+
     window.addEventListener('DOMContentLoaded', () => {
+      applySidebarMinimizeState();
       updateActiveProfileUI();
       updateSidebarBadges();
       syncRouteFromUrl(true);
