@@ -554,6 +554,50 @@
     let currentRole = 'kaprodi'; // 'kaprodi' | 'staf'
     let currentView = 'dashboard';
     let isSidebarMinimized = localStorage.getItem('pundakprodi-sidebar-minimized') === 'true';
+    let isAuthenticated = false;
+
+    function getStoredSession() {
+      try {
+        return JSON.parse(sessionStorage.getItem('pundakprodi-session') || 'null');
+      } catch {
+        return null;
+      }
+    }
+
+    function setStoredSession(account) {
+      sessionStorage.setItem('pundakprodi-session', JSON.stringify({
+        id: account.id,
+        username: account.username,
+        role: account.role,
+        roleLabel: account.roleLabel
+      }));
+    }
+
+    function clearStoredSession() {
+      sessionStorage.removeItem('pundakprodi-session');
+      isAuthenticated = false;
+    }
+
+    async function restoreSession() {
+      const session = getStoredSession();
+      if (!session) return false;
+
+      try {
+        const accounts = await apiRequest('/api/accounts');
+        accountProfiles = Array.isArray(accounts) ? accounts : [];
+        const account = accountProfiles.find(item => item.id === session.id || item.username === session.username);
+        if (!account || account.status !== 'Sesi aktif') return false;
+
+        activeProfile = { ...activeProfile, ...account, status: 'Sesi aktif' };
+        currentRole = account.role;
+        isAuthenticated = true;
+        setStoredSession(account);
+        updateActiveProfileUI();
+        return true;
+      } catch {
+        return false;
+      }
+    }
 
     const routeMap = {
       dashboard: '/dashboard',
@@ -1589,7 +1633,24 @@
     }
 
     function openLogoutConfirmModal() {
-      openConfirmModal('Keluar dari Aplikasi', 'Anda akan mengakhiri sesi aktif akun PundakProdi saat ini.', 'Keluar', showLoginScreen);
+      openConfirmModal('Keluar dari Aplikasi', 'Anda akan mengakhiri sesi aktif akun PundakProdi saat ini.', 'Keluar', logoutFromApplication);
+    }
+
+    async function logoutFromApplication() {
+      const session = getStoredSession();
+      if (session?.id) {
+        try {
+          await apiRequest('/api/auth/logout', {
+            method: 'POST',
+            body: JSON.stringify({ id: session.id })
+          });
+        } catch {
+          // Sesi lokal tetap dibersihkan meskipun API logout tidak tersedia.
+        }
+      }
+      clearStoredSession();
+      showLoginScreen();
+      window.history.replaceState(null, '', '/');
     }
 
     function openRevisionConfirmModal(dataKey, itemId) {
@@ -1634,12 +1695,12 @@
       accountProfiles.forEach(item => item.status = item === account ? 'Sesi aktif' : 'Tidak aktif');
       currentRole = account.role;
       activeProfile = { ...account, status: 'Sesi aktif' };
-      currentView = 'dashboard';
+      isAuthenticated = true;
+      setStoredSession(account);
       document.getElementById('login-screen').classList.add('hidden');
       updateActiveProfileUI();
       activityLog.unshift({ time: 'Baru saja', actor: account.roleLabel || 'Pengguna Prodi', text: 'Berhasil masuk ke aplikasi PundakProdi', type: 'success' });
-      navigate('dashboard');
-      showToast(`Masuk sebagai ${account.roleLabel || 'Pengguna Prodi'}`, 'success');
+      showLoginSuccessProgress(account);
     }
 
     function quickLogin(role) {
@@ -1714,7 +1775,60 @@
       renderCurrentView(animate);
     }
 
-    function syncRouteFromUrl(initial = false) {
+    function showLoginSuccessProgress(account) {
+      document.getElementById('modal-title').textContent = 'Login Berhasil';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="circle-check-big" class="w-5 h-5"></i>';
+      document.getElementById('modal-body').innerHTML = `
+        <div class="space-y-4 py-1">
+          <div class="text-center">
+            <p class="text-sm font-semibold text-slate-800">Selamat datang, ${account.name}</p>
+            <p class="text-xs text-slate-500 mt-1">${account.roleLabel || 'Pengguna Prodi'} • Menyiapkan Dashboard</p>
+          </div>
+          <div>
+            <div class="flex items-center justify-between text-xs font-semibold mb-2">
+              <span class="text-emerald-700">Memuat aplikasi</span>
+              <span id="login-progress-percent" class="text-slate-700">0%</span>
+            </div>
+            <div class="w-full h-3 rounded-full bg-slate-100 border border-slate-200 overflow-hidden">
+              <div id="login-progress-bar" class="h-full w-0 rounded-full bg-gradient-to-r from-emerald-700 via-emerald-500 to-teal-500 transition-[width] duration-[1400ms] ease-in-out"></div>
+            </div>
+          </div>
+        </div>
+      `;
+      document.getElementById('modal-footer').innerHTML = '';
+      showModalElement();
+
+      requestAnimationFrame(() => {
+        const bar = document.getElementById('login-progress-bar');
+        const percent = document.getElementById('login-progress-percent');
+        if (bar) bar.style.width = '100%';
+        let value = 0;
+        const interval = setInterval(() => {
+          value = Math.min(100, value + 5);
+          if (percent) percent.textContent = `${value}%`;
+          if (value >= 100) {
+            clearInterval(interval);
+            setTimeout(() => {
+              closeModal();
+              setTimeout(() => {
+                isAuthenticated = true;
+                navigate('dashboard');
+              }, 240);
+            }, 180);
+          }
+        }, 70);
+      });
+    }
+
+    async function syncRouteFromUrl(initial = false) {
+      if (!isAuthenticated) {
+        const validSession = await restoreSession();
+        if (!validSession) {
+          showLoginScreen();
+          return;
+        }
+      }
+
       const pathname = window.location.pathname.toLowerCase();
       if (routeToView[pathname]) {
         applyRoute(routeToView[pathname], !initial);
@@ -2014,16 +2128,6 @@
                 <div class="min-w-0 space-y-1">
                   <h2 class="font-display text-xl sm:text-2xl font-bold tracking-tight text-white leading-tight">Selamat datang, ${activeProfile.name}</h2>
                 </div>
-              </div>
-              <div class="flex flex-wrap gap-3 shrink-0">
-                <button onclick="navigate('${currentRole === 'kaprodi' ? 'skripsi-judul' : 'ppl'}')" class="btn-press px-4 py-2.5 rounded-xl bg-white text-emerald-950 font-semibold text-xs sm:text-sm hover:bg-emerald-50 shadow-sm flex items-center gap-2">
-                  <span>Proses Antrean</span>
-                  <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                </button>
-                <button onclick="navigate('persuratan')" class="btn-press px-4 py-2.5 rounded-xl bg-white/15 text-white border border-white/25 font-semibold text-xs sm:text-sm hover:bg-white/20 flex items-center gap-2">
-                  <i data-lucide="printer" class="w-4 h-4"></i>
-                  <span>Persuratan</span>
-                </button>
               </div>
             </div>
           </div>
@@ -3699,10 +3803,10 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       loadAccountsFromDatabase();
+      syncRouteFromUrl(true);
       applySidebarMinimizeState();
       updateActiveProfileUI();
       updateSidebarBadges();
-      syncRouteFromUrl(true);
       refreshIcons();
     });
   </script>

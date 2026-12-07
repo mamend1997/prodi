@@ -124,6 +124,17 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+app.post('/api/auth/logout', async (req, res) => {
+  const id = Number(req.body.id);
+  if (!id) return res.status(400).json({ message: 'ID sesi wajib diisi.' });
+  try {
+    await run("UPDATE accounts SET status = 'Aktif', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Sesi aktif'", [id]);
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal keluar.', error: error.message });
+  }
+});
+
 app.get('/api/accounts', async (req, res) => {
   try {
     const rows = await all('SELECT * FROM accounts ORDER BY id ASC');

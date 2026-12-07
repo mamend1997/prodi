@@ -29,6 +29,8 @@ Secara lokal database dibuat di `data/pundakprodi.db`. Pada Railway:
    - `SQLITE_PATH=/data/pundakprodi.db`
 3. Deploy aplikasi. Server akan membuat tabel dan akun seed secara otomatis.
 
+Sesi aplikasi disimpan di `sessionStorage` browser dan divalidasi ulang dari status akun SQLite saat refresh. Logout mengubah status sesi database dan menghapus sesi browser.
+
 Akun awal:
 
 - Kaprodi: `kaprodi` / `123456`
