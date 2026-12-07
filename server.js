@@ -111,11 +111,21 @@ async function initializeDatabase() {
     nuptk TEXT,
     phone TEXT,
     email TEXT,
-    status_code TEXT NOT NULL DEFAULT 'AA',
+    status_code TEXT NOT NULL DEFAULT 'Aktif',
     status_description TEXT NOT NULL DEFAULT 'Aktif',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
+  await run(`UPDATE lecturers SET
+    status_code = CASE
+      WHEN LOWER(TRIM(status_code)) = 'aktif' OR LOWER(TRIM(status_code)) = 'aa' THEN 'Aktif'
+      ELSE 'Nonaktif'
+    END,
+    status_description = CASE
+      WHEN LOWER(TRIM(status_code)) = 'aktif' OR LOWER(TRIM(status_code)) = 'aa' THEN 'Aktif'
+      ELSE 'Nonaktif'
+    END,
+    updated_at = CURRENT_TIMESTAMP`);
 
   await run(`CREATE TABLE IF NOT EXISTS mahasiswa (
     nim TEXT PRIMARY KEY,
@@ -303,7 +313,7 @@ app.delete('/api/accounts/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-const mahasiswaStatuses = ['Aktif','Drop Out / Dikeluarkan','Alih Fungsi','Sedang Double Degree','Hilang','Mengundurkan Diri / Keluar','Kampus Merdeka','Lulus','Lainnya','Mutasi','Putus Sekolah','Pensiun','Transfer','Menunggu Ukom','Wafat'];
+const mahasiswaStatuses = ['Aktif', 'Nonaktif'];
 
 app.get('/api/students', async (req, res) => {
   try {
@@ -377,12 +387,14 @@ app.delete('/api/students/:nim', async (req, res) => {
 });
 
 const lecturerStatusMap = {
-  AA: 'Aktif', CL: 'Cuti Luar Tanggungan', KH: 'Kontrak Habis', M: 'Meninggal Dunia',
-  M5: 'Mangkir 5 Kali Berturut-turut', MD: 'Mengundurkan diri', PD: 'Pensiun Dini',
-  PH: 'PHK', PL: 'Pelanggaran', PN: 'Pensiun Normal', PS: 'Pernikahan Sesama Karyawan',
-  SB: 'Kesalahan Berat', SP: 'Sakit Berkepanjangan', TA: 'Tidak Aktif', TB: 'Tugas Belajar',
-  TW: 'Ditahan Pihak Berwajib'
+  Aktif: 'Aktif',
+  Nonaktif: 'Nonaktif'
 };
+
+function normalizeLecturerStatus(status) {
+  const normalized = String(status || '').trim().toLowerCase();
+  return normalized === 'aktif' || normalized === 'aa' ? 'Aktif' : 'Nonaktif';
+}
 
 app.get('/api/campus-identity', async (req, res) => {
   try {
@@ -470,8 +482,7 @@ app.get('/api/lecturers', async (req, res) => {
 });
 
 function normalizeLecturer(body) {
-  const statusCode = String(body.statusCode || body.status_code || 'AA').trim().toUpperCase();
-  if (!lecturerStatusMap[statusCode]) throw new Error(`Kode status ${statusCode || '-'} tidak valid.`);
+  const statusCode = normalizeLecturerStatus(body.statusCode || body.status_code || body.status || 'Aktif');
   const name = String(body.name || '').trim();
   if (!name) throw new Error('Nama dosen wajib diisi.');
   return {
@@ -515,7 +526,7 @@ app.put('/api/lecturers/:id', async (req, res) => {
 
 app.patch('/api/lecturers/:id/status', async (req, res) => {
   const id = Number(req.params.id);
-  const statusCode = String(req.body.statusCode || '').trim().toUpperCase();
+  const statusCode = normalizeLecturerStatus(req.body.statusCode || req.body.status);
   if (!lecturerStatusMap[statusCode]) return res.status(400).json({ message: 'Kode status dosen tidak valid.' });
   const current = await get('SELECT id FROM lecturers WHERE id = ?', [id]);
   if (!current) return res.status(404).json({ message: 'Data dosen tidak ditemukan.' });
