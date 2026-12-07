@@ -585,9 +585,37 @@
     };
 
     let accountProfiles = [
-      { role: 'kaprodi', roleLabel: 'Kaprodi', name: 'Dr. Hendra Wijaya, M.Kom.', username: 'kaprodi', password: '123456', position: 'Ketua Program Studi', initials: 'HW', photoUrl: '', status: 'Sesi aktif' },
-      { role: 'staf', roleLabel: 'Staf Prodi', name: 'Rian Hidayat, S.Kom.', username: 'operator', password: '123456', position: 'Staf Administrasi / Operator Prodi', initials: 'RH', photoUrl: '', status: 'Tidak aktif' }
+      { role: 'kaprodi', roleLabel: 'Kaprodi', name: 'Dr. Hendra Wijaya, M.Kom.', username: 'kaprodi', position: 'Ketua Program Studi', initials: 'HW', photoUrl: '', status: 'Sesi aktif' },
+      { role: 'staf', roleLabel: 'Staf Prodi', name: 'Rian Hidayat, S.Kom.', username: 'operator', position: 'Staf Administrasi / Operator Prodi', initials: 'RH', photoUrl: '', status: 'Tidak aktif' }
     ];
+
+    async function apiRequest(url, options = {}) {
+      const response = await fetch(url, {
+        ...options,
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || 'Permintaan database gagal.');
+      return data;
+    }
+
+    async function loadAccountsFromDatabase() {
+      try {
+        const accounts = await apiRequest('/api/accounts');
+        if (Array.isArray(accounts) && accounts.length) {
+          accountProfiles = accounts;
+          const active = accounts.find(account => account.status === 'Sesi aktif') || accounts[0];
+          if (active) {
+            activeProfile = { ...activeProfile, ...active };
+            currentRole = active.role;
+            updateActiveProfileUI();
+          }
+          if (currentView === 'pengaturan') renderCurrentView(false);
+        }
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
 
     const roleMenuNames = ['Dashboard', 'PPL', 'KKN', 'Uji Komprehensif', 'Pengajuan Judul', 'Sempro', 'Sidang Akhir', 'Persuratan', 'Laporan', 'Data Mahasiswa', 'Pengaturan'];
     let currentAccessRole = 'Kaprodi';
@@ -1196,7 +1224,7 @@
       showModalElement();
     }
 
-    function saveEditedAccount(originalUsername) {
+    async function saveEditedAccount(originalUsername) {
       const account = accountProfiles.find(item => item.username === originalUsername);
       if (!account) return;
 
@@ -1214,14 +1242,16 @@
         return;
       }
 
-      Object.assign(account, {
-        name,
-        username,
-        position,
-        roleLabel,
-        role: roleLabel === 'Kaprodi' ? 'kaprodi' : roleLabel === 'Staf Prodi' ? 'staf' : 'dosen',
-        initials: name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase()
-      });
+      try {
+        const updated = await apiRequest(`/api/accounts/${account.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ name, username, position, roleLabel, photoUrl: account.photoUrl })
+        });
+        Object.assign(account, updated);
+      } catch (error) {
+        showToast(error.message, 'error');
+        return;
+      }
 
       if (account.status === 'Sesi aktif') {
         activeProfile = { ...activeProfile, ...account };
@@ -1245,10 +1275,16 @@
       openConfirmModal(activating ? 'Aktifkan Akun' : 'Nonaktifkan Akun', `${activating ? 'Aktifkan' : 'Nonaktifkan'} akun ${account.name}?`, activating ? 'Aktifkan' : 'Nonaktifkan', () => toggleAccountStatus(username));
     }
 
-    function toggleAccountStatus(username) {
+    async function toggleAccountStatus(username) {
       const account = accountProfiles.find(item => item.username === username);
       if (!account || account.status === 'Sesi aktif') return;
-      account.status = account.status === 'Aktif' ? 'Tidak aktif' : 'Aktif';
+      try {
+        const updated = await apiRequest(`/api/accounts/${account.id}/status`, { method: 'PATCH' });
+        account.status = updated.status;
+      } catch (error) {
+        showToast(error.message, 'error');
+        return;
+      }
       activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: `${account.status === 'Aktif' ? 'Mengaktifkan' : 'Menonaktifkan'} akun ${account.name}`, type: 'success' });
       renderCurrentView(false);
       showToast(`Akun ${account.name} berhasil ${account.status === 'Aktif' ? 'diaktifkan' : 'dinonaktifkan'}.`, 'success');
@@ -1264,11 +1300,17 @@
       openConfirmModal('Hapus Akun', `Hapus akun ${account.name} secara permanen?`, 'Hapus', () => deleteAccount(username));
     }
 
-    function deleteAccount(username) {
+    async function deleteAccount(username) {
       const index = accountProfiles.findIndex(item => item.username === username);
       if (index < 0) return;
       const account = accountProfiles[index];
       if (account.status === 'Sesi aktif') return;
+      try {
+        await apiRequest(`/api/accounts/${account.id}`, { method: 'DELETE' });
+      } catch (error) {
+        showToast(error.message, 'error');
+        return;
+      }
       accountProfiles.splice(index, 1);
       activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: `Menghapus akun ${account.name}`, type: 'success' });
       renderCurrentView(false);
@@ -1316,7 +1358,7 @@
       showModalElement();
     }
 
-    function saveNewAccount() {
+    async function saveNewAccount() {
       const name = document.getElementById('new-account-name')?.value.trim();
       const username = document.getElementById('new-account-username')?.value.trim().toLowerCase();
       const position = document.getElementById('new-account-position')?.value.trim();
@@ -1336,18 +1378,16 @@
         return;
       }
 
-      const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase();
-      accountProfiles.push({
-        role: roleLabel === 'Kaprodi' ? 'kaprodi' : roleLabel === 'Staf Prodi' ? 'staf' : 'dosen',
-        roleLabel,
-        name,
-        username,
-        password,
-        position,
-        initials,
-        photoUrl: '',
-        status: 'Tidak aktif'
-      });
+      try {
+        await apiRequest('/api/accounts', {
+          method: 'POST',
+          body: JSON.stringify({ name, username, password, position, roleLabel })
+        });
+        await loadAccountsFromDatabase();
+      } catch (error) {
+        showToast(error.message, 'error');
+        return;
+      }
       activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: `Menambahkan akun ${name} dengan role ${roleLabel}`, type: 'success' });
       closeModal();
       renderCurrentView(false);
@@ -1455,7 +1495,7 @@
       refreshIcons();
     }
 
-    function savePasswordChange() {
+    async function savePasswordChange() {
       const oldPassword = document.getElementById('old-password')?.value || '';
       const newPassword = document.getElementById('new-password')?.value || '';
       if (!oldPassword) {
@@ -1470,15 +1510,21 @@
         showToast('Kata sandi baru harus berbeda dari kata sandi lama.', 'error');
         return;
       }
-      activeProfile = { ...activeProfile, password: newPassword };
-      const accountIndex = accountProfiles.findIndex(account => account.role === currentRole);
-      if (accountIndex >= 0) accountProfiles[accountIndex] = { ...accountProfiles[accountIndex], password: newPassword };
+      try {
+        await apiRequest(`/api/accounts/${activeProfile.id}/password`, {
+          method: 'PUT',
+          body: JSON.stringify({ oldPassword, newPassword })
+        });
+      } catch (error) {
+        showToast(error.message, 'error');
+        return;
+      }
       activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: 'Memperbarui kata sandi akun', type: 'success' });
       openEditProfileModal();
       showToast('Kata sandi berhasil diperbarui.', 'success');
     }
 
-    function saveEditProfileModal() {
+    async function saveEditProfileModal() {
       const name = document.getElementById('edit-profile-name')?.value.trim();
       const username = document.getElementById('edit-profile-username')?.value.trim().toLowerCase();
       const position = document.getElementById('edit-profile-position')?.value.trim();
@@ -1492,9 +1538,17 @@
       }
 
       const initials = (activeProfile.initials || name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()).toUpperCase();
-      activeProfile = { ...activeProfile, name, username, position, initials };
-      const accountIndex = accountProfiles.findIndex(account => account.role === currentRole);
-      if (accountIndex >= 0) accountProfiles[accountIndex] = { ...accountProfiles[accountIndex], name, username, position, initials, photoUrl: activeProfile.photoUrl };
+      try {
+        const updated = await apiRequest(`/api/accounts/${activeProfile.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ name, username, position, roleLabel: activeProfile.roleLabel, photoUrl: activeProfile.photoUrl })
+        });
+        activeProfile = { ...activeProfile, ...updated };
+        await loadAccountsFromDatabase();
+      } catch (error) {
+        showToast(error.message, 'error');
+        return;
+      }
       updateActiveProfileUI();
       activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: 'Memperbarui nama, identitas, dan avatar akun', type: 'success' });
       closeModal();
@@ -1556,7 +1610,7 @@
       showToast('Riwayat aktivitas berhasil dihapus.', 'success');
     }
 
-    function loginWithCredentials() {
+    async function loginWithCredentials() {
       const username = document.getElementById('login-username')?.value.trim().toLowerCase();
       const password = document.getElementById('login-password')?.value || '';
 
@@ -1565,9 +1619,15 @@
         return;
       }
 
-      const account = accountProfiles.find(item => item.username?.toLowerCase() === username && item.password === password);
-      if (!account) {
-        showToast('Username atau kata sandi tidak sesuai.', 'error');
+      let account;
+      try {
+        account = await apiRequest('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username, password })
+        });
+        await loadAccountsFromDatabase();
+      } catch (error) {
+        showToast(error.message, 'error');
         return;
       }
 
@@ -1590,7 +1650,7 @@
       loginWithCredentials();
     }
 
-    function saveActiveProfile() {
+    async function saveActiveProfile() {
       const name = document.getElementById('profile-name')?.value.trim();
       const position = document.getElementById('profile-position')?.value.trim();
       if (!name || !position) {
@@ -1598,9 +1658,17 @@
         return;
       }
 
-      activeProfile = { ...activeProfile, name, position };
-      const index = accountProfiles.findIndex(account => account.role === currentRole);
-      if (index >= 0) accountProfiles[index] = { ...accountProfiles[index], name, position, status: 'Sesi aktif' };
+      try {
+        const updated = await apiRequest(`/api/accounts/${activeProfile.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ name, username: activeProfile.username, position, roleLabel: activeProfile.roleLabel, photoUrl: activeProfile.photoUrl })
+        });
+        activeProfile = { ...activeProfile, ...updated };
+        await loadAccountsFromDatabase();
+      } catch (error) {
+        showToast(error.message, 'error');
+        return;
+      }
 
       updateActiveProfileUI();
       activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: 'Memperbarui profil akun aktif', type: 'success' });
@@ -3630,6 +3698,7 @@
     });
 
     window.addEventListener('DOMContentLoaded', () => {
+      loadAccountsFromDatabase();
       applySidebarMinimizeState();
       updateActiveProfileUI();
       updateSidebarBadges();

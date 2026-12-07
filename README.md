@@ -1,10 +1,14 @@
 # PundakProdi
 
-Sistem Layanan & Operasional Program Studi dalam bentuk prototipe frontend single-page.
+Sistem Layanan & Operasional Program Studi berbasis Node.js, Express, dan SQLite.
 
 ## Struktur
 
-- `index.html` - entry aplikasi, markup, styling, data demo, dan logika JavaScript.
+- `index.html` - entry aplikasi, markup, styling, data UI, dan logika JavaScript.
+- `server.js` - server Express, API akun, dan koneksi SQLite.
+- `data/pundakprodi.db` - database lokal yang dibuat otomatis.
+- `railway.json` - konfigurasi deploy Railway.
+- `.env.example` - contoh lokasi database untuk volume `/data`.
 - `.vscode/tasks.json` - task VS Code untuk menjalankan server lokal.
 
 ## Menjalankan Lokal
@@ -13,7 +17,35 @@ Sistem Layanan & Operasional Program Studi dalam bentuk prototipe frontend singl
 2. Tekan `Ctrl+Shift+B` untuk menjalankan task **PundakProdi: Run Local Server**.
 3. Buka `http://127.0.0.1:5500/` di browser.
 
-Task menggunakan `npx serve -s` dan memerlukan Node.js. Mode `-s` memastikan direct URL/refresh tetap dimuat sebagai aplikasi SPA. Jika `npx` diblokir ExecutionPolicy PowerShell, jalankan terminal CMD atau gunakan ekstensi **Live Server** dari VS Code.
+Untuk mode lokal jalankan `npm start`. Server akan membuka port yang ditentukan oleh `PORT` (default `5500`) dan memastikan database tersedia.
+
+## Database SQLite dan Railway
+
+Secara lokal database dibuat di `data/pundakprodi.db`. Pada Railway:
+
+1. Tambahkan Volume dan mount pada `/data`.
+2. Tambahkan variabel:
+   - `SQLITE_DIR=/data`
+   - `SQLITE_PATH=/data/pundakprodi.db`
+3. Deploy aplikasi. Server akan membuat tabel dan akun seed secara otomatis.
+
+Akun awal:
+
+- Kaprodi: `kaprodi` / `123456`
+- Operator: `operator` / `123456`
+
+Password disimpan sebagai bcrypt hash. Data akun CRUD menggunakan tabel SQLite `accounts`.
+
+## API Utama
+
+- `GET /api/health`
+- `POST /api/auth/login`
+- `GET /api/accounts`
+- `POST /api/accounts`
+- `PUT /api/accounts/:id`
+- `PATCH /api/accounts/:id/status`
+- `PUT /api/accounts/:id/password`
+- `DELETE /api/accounts/:id`
 
 ## Route Halaman
 
