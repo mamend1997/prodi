@@ -31,6 +31,8 @@ Secara lokal database dibuat di `data/pundakprodi.db`. Pada Railway:
 
 Sesi aplikasi disimpan di `sessionStorage` browser dan divalidasi ulang dari status akun SQLite saat refresh. Logout mengubah status sesi database dan menghapus sesi browser.
 
+Variabel Railway `ADMIN_USERNAME` dan `ADMIN_PASSWORD` dipakai untuk sinkronisasi akun Operator/Staf saat server mulai. Jika variabel belum ada, gunakan username `operator` dan password `123456`.
+
 Akun awal:
 
 - Kaprodi: `kaprodi` / `123456`

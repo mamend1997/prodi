@@ -87,17 +87,25 @@ async function initializeDatabase() {
   )`);
 
   const count = await get('SELECT COUNT(*) AS total FROM accounts');
+  const adminUsername = String(process.env.ADMIN_USERNAME || 'operator').trim().toLowerCase();
+  const adminPassword = String(process.env.ADMIN_PASSWORD || '123456');
+
   if (count.total === 0) {
     const kaprodiHash = await bcrypt.hash('123456', 12);
-    const stafHash = await bcrypt.hash('123456', 12);
+    const stafHash = await bcrypt.hash(adminPassword, 12);
     await run(`INSERT INTO accounts (role, role_label, name, username, password_hash, position, initials, photo_url, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ['kaprodi', 'Kaprodi', 'Dr. Hendra Wijaya, M.Kom.', 'kaprodi', kaprodiHash, 'Ketua Program Studi', 'HW', '', 'Sesi aktif']);
     await run(`INSERT INTO accounts (role, role_label, name, username, password_hash, position, initials, photo_url, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ['staf', 'Staf Prodi', 'Rian Hidayat, S.Kom.', 'operator', stafHash, 'Staf Administrasi / Operator Prodi', 'RH', '', 'Aktif']);
+      ['staf', 'Staf Prodi', 'Rian Hidayat, S.Kom.', adminUsername, stafHash, 'Staf Administrasi / Operator Prodi', 'RH', '', 'Aktif']);
   } else {
-    await run("UPDATE accounts SET status = 'Aktif', updated_at = CURRENT_TIMESTAMP WHERE lower(username) = 'operator' AND status = 'Tidak aktif'");
+    const operator = await get("SELECT * FROM accounts WHERE role = 'staf' ORDER BY id ASC LIMIT 1");
+    if (operator) {
+      const stafHash = await bcrypt.hash(adminPassword, 12);
+      await run(`UPDATE accounts SET username = ?, password_hash = ?, status = CASE WHEN status = 'Sesi aktif' THEN 'Sesi aktif' ELSE 'Aktif' END, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+        [adminUsername, stafHash, operator.id]);
+    }
   }
 }
 
