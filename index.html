@@ -901,9 +901,9 @@
     let ujikomFiltersOpen = false;
     let ujikomFilters = { gelombang: 'ALL', penguji1: 'ALL', penguji2: 'ALL', status: 'ALL' };
     const defaultUjikomGelombangSettings = {
-      '1': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00' },
-      '2': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00' },
-      '3': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00' }
+      '1': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00', deadlineOffsetDays: -1, deadlineTime: '21:00' },
+      '2': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00', deadlineOffsetDays: -1, deadlineTime: '21:00' },
+      '3': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00', deadlineOffsetDays: -1, deadlineTime: '21:00' }
     };
     let ujikomGelombangSettings = { ...structuredClone(defaultUjikomGelombangSettings), ...(JSON.parse(localStorage.getItem('pundakprodi-ujikom-gelombang') || 'null') || {}) };
     const defaultSemproGelombangSettings = structuredClone(defaultUjikomGelombangSettings);
@@ -5012,17 +5012,7 @@
 
     function isSidangAkhirGelombangPast(value, now = new Date()) {
       const settings = sidangAkhirGelombangSettings[String(value)] || {};
-      const match = String(settings.tanggal || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      if (!match) return false;
-      const [, yearText, monthText, dayText] = match;
-      const year = Number(yearText), month = Number(monthText) - 1, day = Number(dayText);
-      const date = new Date(year, month, day);
-      if (date.getFullYear() !== year || date.getMonth() !== month || date.getDate() !== day) return false;
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      if (date < today) return true;
-      if (date > today) return false;
-      const endTime = String(settings.jamAkhir || '').match(/^((\d{2}):(\d{2}))$/);
-      return endTime ? new Date(year, month, day, Number(endTime[2]), Number(endTime[3])) <= now : false;
+      return isGelombangSubmissionClosed(settings, now);
     }
 
     function getSidangAkhirGelombangLabel(value) {
@@ -5031,7 +5021,9 @@
     }
 
     function renderSidangAkhirGelombangOptions(selectedWave, includeAddOption = true) {
-      const waves = getSidangAkhirGelombangNumbers();
+      const waves = includeAddOption
+        ? getSidangAkhirGelombangNumbers()
+        : getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings);
       if (selectedWave && !waves.includes(String(selectedWave))) waves.push(String(selectedWave));
       const options = waves.map(wave => {
         const isPast = isSidangAkhirGelombangPast(wave);
@@ -5042,7 +5034,9 @@
 
     function renderSidangAkhirGelombangField(prefix, selectedWave = '1', includeAddOption = true) {
       const selected = includeAddOption ? String(selectedWave || '1') : String(selectedWave || '');
-      return `<div><label for="${prefix}-sidang-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-sidang-gelombang" onchange="updateSidangAkhirGelombangDisplay('${prefix}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${renderSidangAkhirGelombangOptions(selected, includeAddOption)}</select><p id="${prefix}-sidang-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(getSidangAkhirGelombangSchedule(selected))}</p></div>`;
+      const activeCount = includeAddOption ? 1 : getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings).length;
+      const emptyNotice = includeAddOption ? '' : (activeCount ? '' : '<p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Tidak ada Gelombang Sidang Akhir yang masih terbuka untuk pengisian.</p>');
+      return `<div><label for="${prefix}-sidang-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-sidang-gelombang" onchange="updateSidangAkhirGelombangDisplay('${prefix}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${renderSidangAkhirGelombangOptions(selected, includeAddOption)}</select><p id="${prefix}-sidang-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(selected ? getSidangAkhirGelombangSchedule(selected) : 'Pilih gelombang untuk melihat jadwal')}</p>${emptyNotice}</div>`;
     }
 
     function updateSidangAkhirGelombangDisplay(prefix) {
@@ -5069,14 +5063,16 @@
     function renderSidangAkhirGelombangSettingsFields() {
       const waveFields = getSidangAkhirGelombangNumbers().map(wave => {
         const settings = sidangAkhirGelombangSettings[wave] || {};
-        return `<div class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f9fbfa] p-4 sm:grid-cols-3"><div class="sm:col-span-3"><h4 class="text-sm font-bold text-emerald-900">Gelombang ${htmlEscape(wave)}</h4></div><label class="text-xs font-semibold text-slate-600">Tanggal Pelaksanaan<input id="sidang-gelombang-${htmlEscape(wave)}-tanggal" type="date" value="${htmlEscape(settings.tanggal || '')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Mulai<input id="sidang-gelombang-${htmlEscape(wave)}-mulai" type="time" value="${htmlEscape(settings.jamMulai || '08:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Akhir<input id="sidang-gelombang-${htmlEscape(wave)}-akhir" type="time" value="${htmlEscape(settings.jamAkhir || '11:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label></div>`;
+        const offset = Number.isInteger(Number(settings.deadlineOffsetDays)) ? Number(settings.deadlineOffsetDays) : -1;
+        const time = /^\d{2}:\d{2}$/.test(settings.deadlineTime || '') ? settings.deadlineTime : '21:00';
+        return `<div class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f9fbfa] p-4 sm:grid-cols-5"><div class="sm:col-span-5"><h4 class="text-sm font-bold text-emerald-900">Gelombang ${htmlEscape(wave)}</h4></div><label class="text-xs font-semibold text-slate-600">Tanggal Pelaksanaan<input id="sidang-gelombang-${htmlEscape(wave)}-tanggal" type="date" value="${htmlEscape(settings.tanggal || '')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Mulai<input id="sidang-gelombang-${htmlEscape(wave)}-mulai" type="time" value="${htmlEscape(settings.jamMulai || '08:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Akhir<input id="sidang-gelombang-${htmlEscape(wave)}-akhir" type="time" value="${htmlEscape(settings.jamAkhir || '11:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Batas Hari<input id="sidang-gelombang-${htmlEscape(wave)}-deadline-offset" type="number" min="-30" max="30" value="${offset}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Batas Pukul (WIB)<input id="sidang-gelombang-${htmlEscape(wave)}-deadline-time" type="time" value="${htmlEscape(time)}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><p class="sm:col-span-5 text-[11px] text-slate-500">${isGelombangSubmissionClosed(settings) ? 'Gelombang sudah ditutup' : 'Gelombang terbuka'} • Batas pengisian: ${htmlEscape(getGelombangDeadlineLabel(settings))}</p></div>`;
       }).join('');
       return `<div class="space-y-3">${waveFields}<button onclick="addSidangAkhirGelombang()" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="plus" class="h-4 w-4"></i>Tambah Gelombang</button></div>`;
     }
 
     function addSidangAkhirGelombang() {
       const nextWave = String(Math.max(...getSidangAkhirGelombangNumbers().map(Number)) + 1);
-      sidangAkhirGelombangSettings[nextWave] = { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00' };
+      sidangAkhirGelombangSettings[nextWave] = { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00', deadlineOffsetDays: -1, deadlineTime: '21:00' };
       document.getElementById('modal-body').innerHTML = renderSidangAkhirGelombangSettingsFields();
       refreshIcons();
     }
@@ -5097,7 +5093,7 @@
         const jamMulai = document.getElementById(`sidang-gelombang-${wave}-mulai`)?.value || '';
         const jamAkhir = document.getElementById(`sidang-gelombang-${wave}-akhir`)?.value || '';
         if (jamMulai && jamAkhir && jamAkhir <= jamMulai) { showToast(`Jam akhir Gelombang ${wave} harus setelah jam mulai.`, 'error'); return; }
-        payload[wave] = { tanggal: document.getElementById(`sidang-gelombang-${wave}-tanggal`)?.value || '', jamMulai, jamAkhir };
+        payload[wave] = { tanggal: document.getElementById(`sidang-gelombang-${wave}-tanggal`)?.value || '', jamMulai, jamAkhir, deadlineOffsetDays: Number(document.getElementById(`sidang-gelombang-${wave}-deadline-offset`)?.value ?? -1), deadlineTime: document.getElementById(`sidang-gelombang-${wave}-deadline-time`)?.value || '21:00' };
       }
       sidangAkhirGelombangSettings = payload;
       localStorage.setItem('pundakprodi-sidang-akhir-gelombang', JSON.stringify(payload));
@@ -5458,6 +5454,55 @@
       });
     }
 
+    function getWibNowParts(now = new Date()) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+      }).formatToParts(now).reduce((acc, part) => { if (part.type !== 'literal') acc[part.type] = part.value; return acc; }, {});
+      return {
+        year: Number(parts.year), month: Number(parts.month), day: Number(parts.day),
+        hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second)
+      };
+    }
+
+    function getGelombangDeadlineInfo(settings, now = new Date()) {
+      const match = String(settings?.tanggal || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!match) return null;
+      const offset = Number.isInteger(Number(settings.deadlineOffsetDays)) ? Number(settings.deadlineOffsetDays) : -1;
+      const time = /^\d{2}:\d{2}$/.test(String(settings.deadlineTime || '')) ? String(settings.deadlineTime) : '21:00';
+      const [hour, minute] = time.split(':').map(Number);
+      const scheduled = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+      scheduled.setUTCDate(scheduled.getUTCDate() + offset);
+      scheduled.setUTCHours(hour, minute, 0, 0);
+      const wibNow = getWibNowParts(now);
+      const nowTimestamp = Date.UTC(wibNow.year, wibNow.month - 1, wibNow.day, wibNow.hour, wibNow.minute, wibNow.second);
+      return { timestamp: scheduled.getTime(), offset, time, nowTimestamp };
+    }
+
+    function isGelombangSubmissionClosed(settings, now = new Date()) {
+      const info = getGelombangDeadlineInfo(settings, now);
+      return info ? info.nowTimestamp > info.timestamp : true;
+    }
+
+    function getGelombangDeadlineLabel(settings) {
+      const info = getGelombangDeadlineInfo(settings);
+      if (!info) return 'Tanggal gelombang belum ditentukan';
+      const date = new Date(info.timestamp);
+      const dateText = new Intl.DateTimeFormat('id-ID', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' }).format(date);
+      return `${dateText} pukul ${info.time} WIB`;
+    }
+
+    function getNearestOpenPublicGelombang(numbers, settingsMap, now = new Date()) {
+      return [...new Set(numbers.map(String).filter(wave => {
+        const settings = settingsMap[String(wave)] || {};
+        if (!settings.tanggal) return false;
+        return !isGelombangSubmissionClosed(settings, now);
+      }))].sort((a, b) => {
+        const dateA = String(settingsMap[a]?.tanggal || '9999-12-31');
+        const dateB = String(settingsMap[b]?.tanggal || '9999-12-31');
+        return dateA.localeCompare(dateB) || Number(a) - Number(b);
+      }).slice(0, 1);
+    }
+
     function getUjikomGelombang(item) {
       return normalizeUjikomRecord(item).gelombang;
     }
@@ -5478,21 +5523,7 @@
 
     function isUjikomGelombangPast(value, now = new Date()) {
       const settings = ujikomGelombangSettings[String(value)] || {};
-      const dateMatch = String(settings.tanggal || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      if (!dateMatch) return false;
-      const [, yearText, monthText, dayText] = dateMatch;
-      const year = Number(yearText);
-      const month = Number(monthText) - 1;
-      const day = Number(dayText);
-      const scheduledDate = new Date(year, month, day);
-      if (scheduledDate.getFullYear() !== year || scheduledDate.getMonth() !== month || scheduledDate.getDate() !== day) return false;
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      if (scheduledDate < today) return true;
-      if (scheduledDate > today) return false;
-      const endTime = String(settings.jamAkhir || '').match(/^(\d{2}):(\d{2})$/);
-      if (!endTime) return false;
-      const endDateTime = new Date(year, month, day, Number(endTime[1]), Number(endTime[2]));
-      return endDateTime <= now;
+      return isGelombangSubmissionClosed(settings, now);
     }
 
     function validateUjikomGelombangSelection(value, existingValue = null) {
@@ -5508,7 +5539,9 @@
     }
 
     function renderUjikomGelombangOptions(selectedWave, includeAddOption = true) {
-      const waves = getUjikomGelombangNumbers();
+      const waves = includeAddOption
+        ? getUjikomGelombangNumbers()
+        : getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings);
       if (selectedWave && !waves.includes(String(selectedWave))) waves.push(String(selectedWave));
       const options = waves.map(wave => {
         const isPast = isUjikomGelombangPast(wave);
@@ -5538,19 +5571,7 @@
 
     function isSemproGelombangPast(value, now = new Date()) {
       const settings = semproGelombangSettings[String(value)] || {};
-      const dateMatch = String(settings.tanggal || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      if (!dateMatch) return false;
-      const [, yearText, monthText, dayText] = dateMatch;
-      const year = Number(yearText);
-      const month = Number(monthText) - 1;
-      const day = Number(dayText);
-      const date = new Date(year, month, day);
-      if (date.getFullYear() !== year || date.getMonth() !== month || date.getDate() !== day) return false;
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      if (date < today) return true;
-      if (date > today) return false;
-      const endTime = String(settings.jamAkhir || '').match(/^(\d{2}):(\d{2})$/);
-      return endTime ? new Date(year, month, day, Number(endTime[1]), Number(endTime[2])) <= now : false;
+      return isGelombangSubmissionClosed(settings, now);
     }
 
     function validateSemproGelombangSelection(value, existingValue = null) {
@@ -5566,7 +5587,9 @@
     }
 
     function renderSemproGelombangOptions(selectedWave, includeAddOption = true) {
-      const waves = getSemproGelombangNumbers();
+      const waves = includeAddOption
+        ? getSemproGelombangNumbers()
+        : getNearestOpenPublicGelombang(getSemproGelombangNumbers(), semproGelombangSettings);
       if (selectedWave && !waves.includes(String(selectedWave))) waves.push(String(selectedWave));
       const options = waves.map(wave => {
         const isPast = isSemproGelombangPast(wave);
@@ -5577,7 +5600,9 @@
 
     function renderSemproGelombangField(prefix, selectedWave = '1', includeAddOption = true) {
       const selected = includeAddOption ? String(selectedWave || '1') : String(selectedWave || '');
-      return `<div><label for="${prefix}-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-gelombang" onchange="${includeAddOption ? `updateSemproGelombangDisplay('${prefix}')` : `updateSemproGelombangDisplay('${prefix}')`} " class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500">${renderSemproGelombangOptions(selected, includeAddOption)}</select><p id="${prefix}-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(getSemproGelombangSchedule(selected))}</p></div>`;
+      const activeCount = includeAddOption ? 1 : getNearestOpenPublicGelombang(getSemproGelombangNumbers(), semproGelombangSettings).length;
+      const emptyNotice = includeAddOption ? '' : (activeCount ? '' : '<p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Tidak ada Gelombang Sempro yang masih terbuka untuk pengisian.</p>');
+      return `<div><label for="${prefix}-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-gelombang" onchange="${includeAddOption ? `updateSemproGelombangDisplay('${prefix}')` : `updateSemproGelombangDisplay('${prefix}')`} " class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500">${renderSemproGelombangOptions(selected, includeAddOption)}</select><p id="${prefix}-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(selected ? getSemproGelombangSchedule(selected) : 'Pilih gelombang untuk melihat jadwal')}</p>${emptyNotice}</div>`;
     }
 
     function updateSemproGelombangDisplay(prefix = 'layanan-sempro') {
@@ -6362,7 +6387,10 @@
     function renderUjikomGelombangSettingsFields() {
       const waveFields = getUjikomGelombangNumbers().map(wave => {
         const settings = ujikomGelombangSettings[wave] || defaultUjikomGelombangSettings[wave];
-        return `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-emerald-100 bg-[#f9fbfa] p-4"><div class="sm:col-span-3"><h4 class="text-sm font-bold text-emerald-900">Gelombang ${wave}</h4></div><label class="text-xs font-semibold text-slate-600">Tanggal Pelaksanaan<input id="ujikom-gelombang-${wave}-tanggal" type="date" value="${htmlEscape(settings.tanggal || '')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Mulai<input id="ujikom-gelombang-${wave}-mulai" type="time" value="${htmlEscape(settings.jamMulai || '08:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Akhir<input id="ujikom-gelombang-${wave}-akhir" type="time" value="${htmlEscape(settings.jamAkhir || '11:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label></div>`;
+        const deadlineOffset = Number.isInteger(Number(settings.deadlineOffsetDays)) ? Number(settings.deadlineOffsetDays) : -1;
+        const deadlineTime = /^ ?/.test(settings.deadlineTime || '') ? (settings.deadlineTime || '21:00') : '21:00';
+        const deadlineLabel = getGelombangDeadlineLabel(settings);
+        return `<div class="grid grid-cols-1 sm:grid-cols-5 gap-3 rounded-xl border border-emerald-100 bg-[#f9fbfa] p-4"><div class="sm:col-span-5"><h4 class="text-sm font-bold text-emerald-900">Gelombang ${wave}</h4></div><label class="text-xs font-semibold text-slate-600">Tanggal Pelaksanaan<input id="ujikom-gelombang-${wave}-tanggal" type="date" value="${htmlEscape(settings.tanggal || '')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Mulai<input id="ujikom-gelombang-${wave}-mulai" type="time" value="${htmlEscape(settings.jamMulai || '08:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Akhir<input id="ujikom-gelombang-${wave}-akhir" type="time" value="${htmlEscape(settings.jamAkhir || '11:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Batas Hari (offset)<input id="ujikom-gelombang-${wave}-deadline-offset" type="number" min="-30" max="30" value="${deadlineOffset}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Batas Pukul (WIB)<input id="ujikom-gelombang-${wave}-deadline-time" type="time" value="${htmlEscape(deadlineTime)}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><p class="sm:col-span-5 text-[11px] text-slate-500">${isGelombangSubmissionClosed(settings) ? 'Gelombang sudah ditutup' : 'Gelombang terbuka'} • Batas pengisian: ${htmlEscape(deadlineLabel)}</p></div>`;
       }).join('');
       return `<div class="space-y-3">${waveFields}<button onclick="addUjikomGelombang()" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="plus" class="w-4 h-4"></i>Tambah Gelombang</button></div>`;
     }
@@ -6372,7 +6400,9 @@
         ujikomGelombangSettings[wave] = {
           tanggal: document.getElementById(`ujikom-gelombang-${wave}-tanggal`)?.value || '',
           jamMulai: document.getElementById(`ujikom-gelombang-${wave}-mulai`)?.value || '',
-          jamAkhir: document.getElementById(`ujikom-gelombang-${wave}-akhir`)?.value || ''
+          jamAkhir: document.getElementById(`ujikom-gelombang-${wave}-akhir`)?.value || '',
+          deadlineOffsetDays: Number(document.getElementById(`ujikom-gelombang-${wave}-deadline-offset`)?.value ?? -1),
+          deadlineTime: document.getElementById(`ujikom-gelombang-${wave}-deadline-time`)?.value || '21:00'
         };
       });
     }
@@ -6380,7 +6410,7 @@
     function addUjikomGelombang() {
       syncUjikomGelombangSettingsFromForm();
       const nextWave = String(Math.max(...getUjikomGelombangNumbers().map(Number)) + 1);
-      ujikomGelombangSettings[nextWave] = { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00' };
+      ujikomGelombangSettings[nextWave] = { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00', deadlineOffsetDays: -1, deadlineTime: '21:00' };
       document.getElementById('modal-body').innerHTML = renderUjikomGelombangSettingsFields();
       refreshIcons();
     }
@@ -6401,7 +6431,7 @@
         const jamMulai = document.getElementById(`ujikom-gelombang-${wave}-mulai`)?.value || '';
         const jamAkhir = document.getElementById(`ujikom-gelombang-${wave}-akhir`)?.value || '';
         if (jamMulai && jamAkhir && jamAkhir <= jamMulai) { showToast(`Jam akhir Gelombang ${wave} harus setelah jam mulai.`, 'error'); return; }
-        payload[wave] = { tanggal: document.getElementById(`ujikom-gelombang-${wave}-tanggal`)?.value || '', jamMulai, jamAkhir };
+        payload[wave] = { tanggal: document.getElementById(`ujikom-gelombang-${wave}-tanggal`)?.value || '', jamMulai, jamAkhir, deadlineOffsetDays: Number(document.getElementById(`ujikom-gelombang-${wave}-deadline-offset`)?.value ?? -1), deadlineTime: document.getElementById(`ujikom-gelombang-${wave}-deadline-time`)?.value || '21:00' };
       }
       ujikomGelombangSettings = payload;
       localStorage.setItem('pundakprodi-ujikom-gelombang', JSON.stringify(payload));
@@ -6429,7 +6459,9 @@
     function renderSemproGelombangSettingsFields() {
       const waveFields = getSemproGelombangNumbers().map(wave => {
         const settings = semproGelombangSettings[wave] || defaultSemproGelombangSettings[wave] || {};
-        return `<div class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f9fbfa] p-4 sm:grid-cols-3"><div class="sm:col-span-3"><h4 class="text-sm font-bold text-emerald-900">Gelombang ${htmlEscape(wave)}</h4></div><label class="text-xs font-semibold text-slate-600">Tanggal Pelaksanaan<input id="sempro-gelombang-${htmlEscape(wave)}-tanggal" type="date" value="${htmlEscape(settings.tanggal || '')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Mulai<input id="sempro-gelombang-${htmlEscape(wave)}-mulai" type="time" value="${htmlEscape(settings.jamMulai || '08:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Akhir<input id="sempro-gelombang-${htmlEscape(wave)}-akhir" type="time" value="${htmlEscape(settings.jamAkhir || '11:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label></div>`;
+        const offset = Number.isInteger(Number(settings.deadlineOffsetDays)) ? Number(settings.deadlineOffsetDays) : -1;
+        const time = /^\d{2}:\d{2}$/.test(settings.deadlineTime || '') ? settings.deadlineTime : '21:00';
+        return `<div class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f9fbfa] p-4 sm:grid-cols-5"><div class="sm:col-span-5"><h4 class="text-sm font-bold text-emerald-900">Gelombang ${htmlEscape(wave)}</h4></div><label class="text-xs font-semibold text-slate-600">Tanggal Pelaksanaan<input id="sempro-gelombang-${htmlEscape(wave)}-tanggal" type="date" value="${htmlEscape(settings.tanggal || '')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Mulai<input id="sempro-gelombang-${htmlEscape(wave)}-mulai" type="time" value="${htmlEscape(settings.jamMulai || '08:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Akhir<input id="sempro-gelombang-${htmlEscape(wave)}-akhir" type="time" value="${htmlEscape(settings.jamAkhir || '11:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Batas Hari<input id="sempro-gelombang-${htmlEscape(wave)}-deadline-offset" type="number" min="-30" max="30" value="${offset}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Batas Pukul (WIB)<input id="sempro-gelombang-${htmlEscape(wave)}-deadline-time" type="time" value="${htmlEscape(time)}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><p class="sm:col-span-5 text-[11px] text-slate-500">${isGelombangSubmissionClosed(settings) ? 'Gelombang sudah ditutup' : 'Gelombang terbuka'} • Batas pengisian: ${htmlEscape(getGelombangDeadlineLabel(settings))}</p></div>`;
       }).join('');
       return `<div class="space-y-3">${waveFields}<button onclick="addSemproGelombang()" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="plus" class="h-4 w-4"></i>Tambah Gelombang</button></div>`;
     }
@@ -6439,7 +6471,9 @@
         semproGelombangSettings[wave] = {
           tanggal: document.getElementById(`sempro-gelombang-${wave}-tanggal`)?.value || '',
           jamMulai: document.getElementById(`sempro-gelombang-${wave}-mulai`)?.value || '',
-          jamAkhir: document.getElementById(`sempro-gelombang-${wave}-akhir`)?.value || ''
+          jamAkhir: document.getElementById(`sempro-gelombang-${wave}-akhir`)?.value || '',
+          deadlineOffsetDays: Number(document.getElementById(`sempro-gelombang-${wave}-deadline-offset`)?.value ?? -1),
+          deadlineTime: document.getElementById(`sempro-gelombang-${wave}-deadline-time`)?.value || '21:00'
         };
       });
     }
@@ -6447,7 +6481,7 @@
     function addSemproGelombang() {
       syncSemproGelombangSettingsFromForm();
       const nextWave = String(Math.max(...getSemproGelombangNumbers().map(Number)) + 1);
-      semproGelombangSettings[nextWave] = { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00' };
+      semproGelombangSettings[nextWave] = { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00', deadlineOffsetDays: -1, deadlineTime: '21:00' };
       document.getElementById('modal-body').innerHTML = renderSemproGelombangSettingsFields();
       refreshIcons();
     }
@@ -6468,7 +6502,7 @@
         const jamMulai = document.getElementById(`sempro-gelombang-${wave}-mulai`)?.value || '';
         const jamAkhir = document.getElementById(`sempro-gelombang-${wave}-akhir`)?.value || '';
         if (jamMulai && jamAkhir && jamAkhir <= jamMulai) { showToast(`Jam akhir Gelombang ${wave} harus setelah jam mulai.`, 'error'); return; }
-        payload[wave] = { tanggal: document.getElementById(`sempro-gelombang-${wave}-tanggal`)?.value || '', jamMulai, jamAkhir };
+        payload[wave] = { tanggal: document.getElementById(`sempro-gelombang-${wave}-tanggal`)?.value || '', jamMulai, jamAkhir, deadlineOffsetDays: Number(document.getElementById(`sempro-gelombang-${wave}-deadline-offset`)?.value ?? -1), deadlineTime: document.getElementById(`sempro-gelombang-${wave}-deadline-time`)?.value || '21:00' };
       }
       semproGelombangSettings = payload;
       localStorage.setItem('pundakprodi-sempro-gelombang', JSON.stringify(payload));
@@ -11308,7 +11342,8 @@
 
     function renderPublicUjikomFields() {
       publicUjikomIjazahFormOpen = false;
-      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required onchange="updateUjikomGelombangDisplay('public')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">${renderUjikomGelombangOptions('', false)}</select></div><div class="sm:col-span-2"><button type="button" onclick="togglePublicUjikomIjazahForm()" class="btn-press inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"><i data-lucide="graduation-cap" class="h-4 w-4"></i>Formulir Permohonan Ijazah</button><div id="public-ujikom-ijazah-form-panel" class="mt-3 hidden rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Nama Lengkap (Sesuai Ijazah Terakhir)</label><input id="public-ijazah-nama" type="text" oninput="this.dataset.userEdited='true'" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">NIM</label><input id="public-ijazah-nim" type="text" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="this.dataset.userEdited='true'; sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Tempat / Tanggal Lahir</label><input id="public-ijazah-tempat-tanggal-lahir" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Program Studi</label><input id="public-ijazah-program-studi" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Fakultas</label><input id="public-ijazah-fakultas" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Nomor HP / WA</label><input id="public-ijazah-nomor-wa" type="tel" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Nomor Induk Kependudukan</label><input id="public-ijazah-nik" type="text" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Nama Ibu Kandung</label><input id="public-ijazah-nama-ibu" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Alamat Sesuai KTP</label><textarea id="public-ijazah-alamat-ktp" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></textarea></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Alamat Domisili</label><textarea id="public-ijazah-alamat-domisili" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></textarea></div></div></div></div>`;
+      const hasOpenWave = getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings).length > 0;
+      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required onchange="updateUjikomGelombangDisplay('public')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">${renderUjikomGelombangOptions('', false)}</select>${hasOpenWave ? '' : '<p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Tidak ada Gelombang Uji Komprehensif yang masih terbuka untuk pengisian.</p>'}</div><div class="sm:col-span-2"><button type="button" onclick="togglePublicUjikomIjazahForm()" class="btn-press inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"><i data-lucide="graduation-cap" class="h-4 w-4"></i>Formulir Permohonan Ijazah</button><div id="public-ujikom-ijazah-form-panel" class="mt-3 hidden rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Nama Lengkap (Sesuai Ijazah Terakhir)</label><input id="public-ijazah-nama" type="text" oninput="this.dataset.userEdited='true'" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">NIM</label><input id="public-ijazah-nim" type="text" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="this.dataset.userEdited='true'; sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Tempat / Tanggal Lahir</label><input id="public-ijazah-tempat-tanggal-lahir" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Program Studi</label><input id="public-ijazah-program-studi" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Fakultas</label><input id="public-ijazah-fakultas" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Nomor HP / WA</label><input id="public-ijazah-nomor-wa" type="tel" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Nomor Induk Kependudukan</label><input id="public-ijazah-nik" type="text" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Nama Ibu Kandung</label><input id="public-ijazah-nama-ibu" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Alamat Sesuai KTP</label><textarea id="public-ijazah-alamat-ktp" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></textarea></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Alamat Domisili</label><textarea id="public-ijazah-alamat-domisili" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></textarea></div></div></div></div>`;
     }
 
     function renderPublicSkripsiJudulFields() {
@@ -11561,7 +11596,10 @@
       if (serviceKey === 'sidangAkhir' && !sidangAkhirEligibility.eligible) { showToast(sidangAkhirEligibility.message, 'warning'); return; }
       if (serviceKey === 'sidangAkhir') {
         const sidangGelombang = String(document.getElementById('public-sidang-sidang-gelombang')?.value || '').trim();
-        if (!sidangGelombang) { showToast('Pilih Gelombang Sidang Akhir terlebih dahulu.', 'error'); return; }
+        const activeWave = getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings)[0] || '';
+        if (!activeWave) { showToast('Tidak ada Gelombang Sidang Akhir yang masih terbuka untuk pengisian.', 'error'); return; }
+        if (!sidangGelombang) { showToast('Pilih Gelombang Sidang Akhir yang tersedia terlebih dahulu.', 'error'); return; }
+        if (sidangGelombang !== activeWave) { showToast('Gelombang yang dipilih bukan gelombang aktif terdekat yang masih terbuka.', 'error'); return; }
         if (isSidangAkhirGelombangPast(sidangGelombang)) { showToast('Gelombang Sidang Akhir yang sudah terlewat tidak dapat dipilih.', 'error'); return; }
       }
       const sidangAkhirBerkas = serviceKey === 'sidangAkhir' ? await getSidangAkhirBerkas('public') : null;
@@ -11571,11 +11609,17 @@
       const publicUjikomIjazahForm = serviceKey === 'ujikom' ? readPublicUjikomIjazahForm() : null;
       const publicSemproGelombang = serviceKey === 'skripsiSempro' ? String(document.getElementById('public-sempro-gelombang')?.value || '').trim() : '';
       if (serviceKey === 'ujikom') {
-        if (!publicUjikomWave) { showToast('Pilih Gelombang Uji Komprehensif terlebih dahulu.', 'error'); return; }
+        const activeWave = getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings)[0] || '';
+        if (!activeWave) { showToast('Tidak ada Gelombang Uji Komprehensif yang masih terbuka untuk pengisian.', 'error'); return; }
+        if (!publicUjikomWave) { showToast('Pilih Gelombang Uji Komprehensif yang tersedia terlebih dahulu.', 'error'); return; }
+        if (publicUjikomWave !== activeWave) { showToast('Gelombang yang dipilih bukan gelombang aktif terdekat yang masih terbuka.', 'error'); return; }
         if (!validateUjikomGelombangSelection(publicUjikomWave)) return;
       }
       if (serviceKey === 'skripsiSempro') {
-        if (!publicSemproGelombang) { showToast('Pilih Gelombang Sempro terlebih dahulu.', 'error'); return; }
+        const activeWave = getNearestOpenPublicGelombang(getSemproGelombangNumbers(), semproGelombangSettings)[0] || '';
+        if (!activeWave) { showToast('Tidak ada Gelombang Sempro yang masih terbuka untuk pengisian.', 'error'); return; }
+        if (!publicSemproGelombang) { showToast('Pilih Gelombang Sempro yang tersedia terlebih dahulu.', 'error'); return; }
+        if (publicSemproGelombang !== activeWave) { showToast('Gelombang yang dipilih bukan gelombang aktif terdekat yang masih terbuka.', 'error'); return; }
         if (!validateSemproGelombangSelection(publicSemproGelombang)) return;
       }
       const proposedDetails = serviceKey === 'skripsiJudul' ? readSkripsiJudulProposals('public') : [];
