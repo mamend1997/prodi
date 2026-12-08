@@ -6,8 +6,11 @@
   <title>PundakProdi — Sistem Layanan & Operasional Program Studi</title>
   <script>
     (function () {
-      if (/^\/portal\/[^/]+\/[^/]+\/?$/i.test(window.location.pathname)) {
+      var isPublicPortalRoute = /^\/portal\/[^/]+\/[^/]+\/?$/i.test(window.location.pathname);
+      if (isPublicPortalRoute) {
         document.documentElement.classList.add('public-portal-route');
+      } else {
+        document.documentElement.classList.add('app-initializing');
       }
       try {
         var cachedLogo = localStorage.getItem('pundakprodi-prodi-logo') || '';
@@ -88,6 +91,10 @@
     html.public-portal-route #login-screen,
     html.public-portal-route #action-modal {
       display: none !important;
+    }
+
+    html.app-initializing #app-shell {
+      visibility: hidden;
     }
 
     html.public-portal-route,
@@ -357,7 +364,7 @@
 </head>
 <body class="h-full text-slate-800 antialiased selection:bg-emerald-100 selection:text-emerald-950">
 
-  <div class="min-h-screen flex flex-col lg:flex-row">
+  <div id="app-shell" class="min-h-screen flex flex-col lg:flex-row">
     
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-emerald-950/45 backdrop-blur-xs z-30 hidden lg:hidden transition-opacity duration-300"></div>
@@ -633,8 +640,33 @@
       }
     }
 
+    function getInitialViewFromUrl() {
+      const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+      const pathnameViews = {
+        '/dashboard': 'dashboard',
+        '/ppl': 'ppl',
+        '/ppl/instansi': 'ppl-instansi',
+        '/kkn': 'kkn',
+        '/uji-komprehensif': 'ujikom',
+        '/pengajuan-judul': 'skripsi-judul',
+        '/sempro': 'skripsi-sempro',
+        '/sidang-akhir': 'sidang-akhir',
+        '/persuratan': 'persuratan',
+        '/laporan': 'laporan',
+        '/data-mahasiswa': 'mahasiswa',
+        '/data-dosen': 'dosen',
+        '/pengaturan': 'pengaturan'
+      };
+      if (pathnameViews[pathname]) return pathnameViews[pathname];
+      if (/^\/persuratan\/[^/]+$/.test(pathname)) return 'persuratan';
+
+      const hashRoute = window.location.hash.replace(/^#/, '').toLowerCase();
+      const normalizedHash = hashRoute.startsWith('/') ? hashRoute : `/${hashRoute}`;
+      return Object.entries(pathnameViews).find(([route]) => route === normalizedHash)?.[1] || 'dashboard';
+    }
+
     let currentRole = 'kaprodi'; // 'kaprodi' | 'staf'
-    let currentView = 'dashboard';
+    let currentView = getInitialViewFromUrl();
     let isSidebarMinimized = localStorage.getItem('pundakprodi-sidebar-minimized') === 'true';
     let isAuthenticated = false;
     let lecturers = [];
@@ -2159,6 +2191,7 @@
       }
 
       renderCurrentView(animate);
+      document.documentElement.classList.remove('app-initializing');
     }
 
     function showLoginSuccessProgress(account) {
@@ -2219,6 +2252,10 @@
         return;
       }
 
+      const documentSettingsLoad = isAuthenticated || getStoredSession()
+        ? ensureDocumentSettingsLoaded()
+        : Promise.resolve();
+
       if (!isAuthenticated) {
         const validSession = await restoreSession();
         if (!validSession) {
@@ -2227,7 +2264,8 @@
         }
       }
 
-      await ensureDocumentSettingsLoaded();
+      const initialView = getInitialViewFromUrl();
+      if (initialView === 'pengaturan' || initialView === 'persuratan') await documentSettingsLoad;
 
       const pathname = window.location.pathname.toLowerCase();
       if (routeToView[pathname]) {
@@ -5757,7 +5795,8 @@
       showModalElement();
     }
 
-    function openSuratGeneratorModal(templateId, title, nomorSurat, defaultNama = 'Nadia Putri Maharani', defaultNim = '230101014') {
+    async function openSuratGeneratorModal(templateId, title, nomorSurat, defaultNama = 'Nadia Putri Maharani', defaultNim = '230101014') {
+      await ensureDocumentSettingsLoaded();
       const modalTitle = document.getElementById('modal-title');
       const modalBody = document.getElementById('modal-body');
       const modalFooter = document.getElementById('modal-footer');
