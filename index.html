@@ -11164,6 +11164,7 @@
       const reader = new FileReader();
       reader.onload = () => {
         publicBuktiPembayaran = { name: file.name, type: file.type, size: file.size, data: reader.result, previewUrl: publicBuktiPembayaranPreviewUrl };
+        if (activePublicServiceKey) savePublicDraft(activePublicServiceKey, window.location.pathname);
         if (name) name.textContent = `${file.name} • ${formatUjikomFileSize(file.size)}`;
         if (error) error.classList.add('hidden');
         if (preview) {
@@ -11197,6 +11198,7 @@
       }
       const error = document.getElementById('public-bukti-pembayaran-error');
       if (error) error.classList.add('hidden');
+      if (activePublicServiceKey) savePublicDraft(activePublicServiceKey, window.location.pathname);
     }
 
     function handleLayananBuktiPembayaranUpload(input) {
@@ -11260,6 +11262,7 @@
       const panel = document.getElementById('public-ujikom-ijazah-form-panel');
       if (panel) panel.classList.toggle('hidden', !publicUjikomIjazahFormOpen);
       syncPublicUjikomIjazahIdentity();
+      if (activePublicServiceKey) savePublicDraft(activePublicServiceKey, window.location.pathname);
       refreshIcons();
     }
 
@@ -11447,7 +11450,7 @@
     }
 
     function getPublicDraftKey(serviceKey, slug = '') {
-      return `pundakprodi-public-draft:${String(serviceKey || 'portal')}:${normalizePortalSlug(slug || window.location.pathname)}`;
+      return `pundakprodi-public-draft:${String(serviceKey || 'portal')}`;
     }
 
     function readPublicDraft(serviceKey, slug = '') {
@@ -11502,99 +11505,26 @@
         }
       });
 
+      if (serviceKey === 'skripsiSempro') {
+        const waveSelect = document.getElementById('public-sempro-gelombang');
+        if (waveSelect?.value) {
+          const activeWave = getNearestOpenPublicGelombang(getSemproGelombangNumbers(), semproGelombangSettings)[0] || '';
+          if (!activeWave || waveSelect.value !== activeWave) waveSelect.value = '';
+        }
+      }
+      if (serviceKey === 'sidangAkhir') {
+        const waveSelect = document.getElementById('public-sidang-sidang-gelombang');
+        if (waveSelect?.value) {
+          const activeWave = getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings)[0] || '';
+          if (!activeWave || waveSelect.value !== activeWave) waveSelect.value = '';
+        }
+      }
       if (serviceKey === 'ujikom') {
         const waveSelect = document.getElementById('public-ujikom-gelombang');
         if (waveSelect?.value) {
           const activeWave = getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings)[0] || '';
           if (!activeWave || waveSelect.value !== activeWave) waveSelect.value = '';
         }
-        const panel = document.getElementById('public-ujikom-ijazah-form-panel');
-        if (panel) {
-          panel.classList.toggle('hidden', !draft.ijazahFormOpen);
-          publicUjikomIjazahFormOpen = Boolean(draft.ijazahFormOpen);
-        }
-        syncPublicUjikomIjazahIdentity();
-      }
-
-      if (draft.paymentProof?.data) {
-        publicBuktiPembayaran = draft.paymentProof;
-        const name = document.getElementById('public-bukti-pembayaran-name');
-        const preview = document.getElementById('public-bukti-pembayaran-preview');
-        if (name) name.textContent = `${draft.paymentProof.name || 'Bukti pembayaran'} • ${formatUjikomFileSize(Number(draft.paymentProof.size) || 0)}`;
-        if (preview) {
-          preview.classList.remove('hidden');
-          preview.innerHTML = `<div class="flex items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(draft.paymentProof.data)}" alt="Pratinjau bukti pembayaran" class="h-24 w-24 rounded-lg border border-slate-200 object-contain bg-white"><div class="min-w-0 flex-1"><p class="break-words text-xs font-semibold text-slate-700">${htmlEscape(draft.paymentProof.name || 'Bukti pembayaran')}</p><p class="mt-1 text-xs text-slate-500">Draft pemulihan otomatis</p></div></div>`;
-        }
-      }
-
-      const status = document.getElementById('public-draft-status');
-      if (status) status.textContent = 'Draft dipulihkan dari penyimpanan perangkat';
-    }
-
-    function clearPublicDraftForm(serviceKey, slug = '') {
-      clearPublicDraft(serviceKey, slug);
-      publicBuktiPembayaran = null;
-      revokePublicBuktiPembayaranPreview();
-      renderPublicPortalPage(serviceKey, slug);
-      showToast('Draft form berhasil dibersihkan.', 'success');
-    }
-
-    function getPublicDraftKey(serviceKey, slug = '') {
-      return `pundakprodi-public-draft:${String(serviceKey || 'portal')}:${normalizePortalSlug(slug || window.location.pathname)}`;
-    }
-
-    function readPublicDraft(serviceKey, slug = '') {
-      try {
-        const raw = localStorage.getItem(getPublicDraftKey(serviceKey, slug));
-        return raw ? JSON.parse(raw) : null;
-      } catch {
-        return null;
-      }
-    }
-
-    function savePublicDraft(serviceKey, slug = '') {
-      try {
-        const form = document.querySelector('#main-content form');
-        if (!form) return;
-        const values = {};
-        form.querySelectorAll('input[id], textarea[id], select[id]').forEach(control => {
-          if (control.type === 'file') return;
-          values[control.id] = control.type === 'checkbox' || control.type === 'radio'
-            ? { checked: control.checked }
-            : { value: control.value };
-        });
-        const panel = document.getElementById('public-ujikom-ijazah-form-panel');
-        const payload = {
-          values,
-          ijazahFormOpen: panel ? !panel.classList.contains('hidden') : false,
-          paymentProof: publicBuktiPembayaran?.data ? publicBuktiPembayaran : null,
-          savedAt: new Date().toISOString()
-        };
-        localStorage.setItem(getPublicDraftKey(serviceKey, slug), JSON.stringify(payload));
-        const status = document.getElementById('public-draft-status');
-        if (status) status.textContent = 'Draft tersimpan otomatis di perangkat ini';
-      } catch {
-        const status = document.getElementById('public-draft-status');
-        if (status) status.textContent = 'Draft tidak dapat disimpan pada penyimpanan browser';
-      }
-    }
-
-    function clearPublicDraft(serviceKey, slug = '') {
-      try { localStorage.removeItem(getPublicDraftKey(serviceKey, slug)); } catch {}
-    }
-
-    function restorePublicDraft(serviceKey, slug = '') {
-      const draft = readPublicDraft(serviceKey, slug);
-      if (!draft || typeof draft !== 'object') return;
-      const values = draft.values && typeof draft.values === 'object' ? draft.values : {};
-      Object.entries(values).forEach(([id, state]) => {
-        const control = document.getElementById(id);
-        if (!control || control.type === 'file') return;
-        if (control.type === 'checkbox' || control.type === 'radio') control.checked = Boolean(state.checked);
-        else control.value = state.value || '';
-      });
-
-      if (serviceKey === 'ujikom') {
         const panel = document.getElementById('public-ujikom-ijazah-form-panel');
         if (panel) {
           panel.classList.toggle('hidden', !draft.ijazahFormOpen);
@@ -11704,6 +11634,7 @@
       if (ujikomNim) ujikomNim.value = nim;
       if (ujikomNama) ujikomNama.value = nama;
       syncPublicUjikomIjazahIdentity();
+      if (activePublicServiceKey) savePublicDraft(activePublicServiceKey, window.location.pathname);
       closePublicMahasiswaList();
     }
 
@@ -11849,6 +11780,7 @@
       }
       try {
         await saveAcademicWorkflows();
+        clearPublicDraft(serviceKey, window.location.pathname);
         activityLog.unshift({ time: 'Baru saja', actor: 'Mahasiswa', text: `${retryRecord ? 'Mengirim ulang' : 'Mengirim'} pengajuan mandiri ${publicServiceNames[serviceKey]} atas nama ${nama}`, type: 'success' });
         const mainContent = document.getElementById('main-content');
         if (mainContent) mainContent.innerHTML = `<div class="min-h-[80vh] flex items-center justify-center p-5"><div class="max-w-md w-full bg-white border border-emerald-200 rounded-2xl shadow-soft p-8 text-center"><div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="circle-check-big" class="w-7 h-7"></i></div><h1 class="font-display text-xl font-bold text-slate-900 mt-4">${retryRecord ? 'Pengajuan Ulang Berhasil Dikirim' : 'Pengajuan Berhasil Dikirim'}</h1><p class="text-sm text-slate-500 mt-2">Pengajuan telah masuk antrean dengan status <strong class="text-emerald-700">Verifikasi Staf</strong>.</p></div></div>`;
