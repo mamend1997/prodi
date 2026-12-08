@@ -97,6 +97,12 @@
       visibility: hidden;
     }
 
+    #main-content table:not(.doc-table) { font-size: 0.875rem; }
+    #main-content table:not(.doc-table) thead th { font-size: 0.8125rem; }
+    #main-content table:not(.doc-table) tbody td { font-size: 0.875rem; }
+    #main-content table:not(.doc-table) tbody :is([class~="text-xs"], [class~="text-[11px]"], [class~="text-[10px]"]) { font-size: 0.8125rem !important; }
+    #main-content table:not(.doc-table) tbody :where(button, select) { font-size: 0.8125rem; }
+
     html.public-portal-route,
     html.public-portal-route body {
       background: #f6faf7 !important;
@@ -185,7 +191,15 @@
     .password-toggle-button:hover,
     .password-toggle-button:focus,
     .password-toggle-button:focus-visible,
-    .password-toggle-button:active,
+    .password-toggle-button:active {
+      top: 50% !important;
+      transform: translateY(-50%) !important;
+      translate: none !important;
+      scale: none !important;
+      animation: none !important;
+      transition: none !important;
+    }
+
     .password-toggle-button svg,
     .password-toggle-button:hover svg,
     .password-toggle-button:focus svg,
@@ -602,10 +616,9 @@
     <div class="w-full max-w-md view-enter">
       <div class="bg-white rounded-3xl border border-white/70 shadow-elevated p-6 sm:p-8">
         <div class="flex items-center gap-3 mb-7">
-          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center shadow-sm"><i data-lucide="graduation-cap" class="w-6 h-6"></i></div>
-          <div><p class="font-display text-xl font-bold text-slate-950">PundakProdi</p></div>
+          <div id="login-prodi-logo" class="w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center shadow-sm overflow-hidden"><i data-lucide="graduation-cap" class="w-6 h-6"></i></div>
+          <h1 id="login-app-title" class="font-display text-lg sm:text-xl font-bold leading-tight text-slate-950">Sistem Manajemen Prodi Program Studi</h1>
         </div>
-        <h1 class="font-display text-2xl sm:text-3xl font-bold text-slate-950 mb-6">Masuk ke PundakProdi</h1>
 
         <form onsubmit="loginWithCredentials(); return false;" class="space-y-4">
           <div>
@@ -915,8 +928,11 @@
         campusIdentity = await apiRequest('/api/campus-identity');
         prodiIdentity = await apiRequest('/api/prodi-identity');
         prodiIdentity.logoUrl = prodiIdentity.logoUrl || prodiIdentity.logo_url || '';
+        try { localStorage.setItem('pundakprodi-prodi-name', prodiIdentity.name || ''); } catch {}
         applyProdiFavicon(prodiIdentity.logoUrl);
+        renderLoginBranding();
       } catch (error) {
+        renderLoginBranding();
         showToast(error.message, 'error');
       }
     }
@@ -2007,6 +2023,7 @@
     }
 
     function showLoginScreen() {
+      renderLoginBranding();
       closeTopDropdowns();
       const loginScreen = document.getElementById('login-screen');
       loginScreen.classList.remove('hidden');
@@ -2443,6 +2460,7 @@
     function renderCurrentView(animate = true) {
       const container = document.getElementById('main-content');
       const headerTitle = document.getElementById('header-page-title');
+      container.dataset.view = currentView;
 
       if (animate) {
         container.classList.remove('view-enter');
@@ -2818,6 +2836,8 @@
       try {
         prodiIdentity = await apiRequest('/api/prodi-identity', { method: 'PUT', body: JSON.stringify(payload) });
         applyProdiFavicon(prodiIdentity.logoUrl);
+        try { localStorage.setItem('pundakprodi-prodi-name', prodiIdentity.name || ''); } catch {}
+        renderLoginBranding();
         showToast('Identitas prodi dan logo berhasil disimpan.', 'success');
         renderCurrentView(false);
       } catch (error) {
@@ -4673,7 +4693,7 @@
               <div class="flex items-center gap-2">
                 <i data-lucide="sliders-horizontal" class="w-4 h-4 text-emerald-700"></i>
                 <h3 class="font-display text-sm font-bold text-slate-800">Filter Kategori Mahasiswa</h3>
-                ${activeFilterCount > 0 ? `<span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800">${activeFilterCount} Aktif</span>` : ''}
+                ${activeFilterCount > 0 ? `<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800">${activeFilterCount} Aktif</span>` : ''}
               </div>
 
               <div class="flex items-center gap-2.5">
@@ -4690,17 +4710,17 @@
                     value="${searchQuery}"
                     oninput="handleMhsSearch(this.value)"
                     placeholder="Cari NIM atau Nama..." 
-                    class="w-full pl-9 pr-3 py-1.5 text-xs bg-[#f9fbfa] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                    class="w-full pl-9 pr-3 py-1.5 text-sm bg-[#f9fbfa] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                   >
                 </div>
               </div>
             </div>
 
             <!-- Grid 10 Dropdown Kategori -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-sm">
               <!-- 1. Angkatan -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Angkatan</label>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Angkatan</label>
                 <select onchange="updateMhsFilter('angkatan', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.angkatan === 'ALL' ? 'selected' : ''}>Semua Angkatan</option>
                   <option value="2024" ${mhsFilters.angkatan === '2024' ? 'selected' : ''}>2024</option>
@@ -4712,7 +4732,7 @@
 
               <!-- 2. Kelas -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Kelas</label>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
                 <select onchange="updateMhsFilter('kelas', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.kelas === 'ALL' ? 'selected' : ''}>Semua Kelas</option>
                   ${kelasMahasiswaOptions.map(kelas => `<option value="${kelas}" ${mhsFilters.kelas === kelas ? 'selected' : ''}>${kelas}</option>`).join('')}
@@ -4721,7 +4741,7 @@
 
               <!-- 3. Jenis Pendaftaran -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Jenis Pendaftaran</label>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Jenis Pendaftaran</label>
                 <select onchange="updateMhsFilter('jenisPendaftaran', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.jenisPendaftaran === 'ALL' ? 'selected' : ''}>Semua Jenis</option>
                   <option value="Peserta Didik Baru" ${mhsFilters.jenisPendaftaran === 'Peserta Didik Baru' ? 'selected' : ''}>Peserta Didik Baru</option>
@@ -4732,7 +4752,7 @@
 
               <!-- 4. Jalur Pendaftaran -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Jalur Pendaftaran</label>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Jalur Pendaftaran</label>
                 <select onchange="updateMhsFilter('jalurPendaftaran', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.jalurPendaftaran === 'ALL' ? 'selected' : ''}>Semua Jalur</option>
                   <option value="SNBP" ${mhsFilters.jalurPendaftaran === 'SNBP' ? 'selected' : ''}>SNBP</option>
@@ -4744,7 +4764,7 @@
 
               <!-- 5. Gelombang -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Gelombang</label>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Gelombang</label>
                 <select onchange="updateMhsFilter('gelombang', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.gelombang === 'ALL' ? 'selected' : ''}>Semua Gelombang</option>
                   <option value="Gelombang 1" ${mhsFilters.gelombang === 'Gelombang 1' ? 'selected' : ''}>Gelombang 1</option>
@@ -4755,7 +4775,7 @@
 
               <!-- 6. Kurikulum -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Kurikulum</label>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Kurikulum</label>
                 <select onchange="updateMhsFilter('kurikulum', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.kurikulum === 'ALL' ? 'selected' : ''}>Semua Kurikulum</option>
                   <option value="Kurikulum OBE 2024" ${mhsFilters.kurikulum === 'Kurikulum OBE 2024' ? 'selected' : ''}>Kurikulum OBE 2024</option>
@@ -4765,7 +4785,7 @@
 
               <!-- 7. Kelas Perkuliahan -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Kelas Perkuliahan</label>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Kelas Perkuliahan</label>
                 <select onchange="updateMhsFilter('kelasPerkuliahan', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.kelasPerkuliahan === 'ALL' ? 'selected' : ''}>Semua Kelas</option>
                   <option value="TI-A Pagi" ${mhsFilters.kelasPerkuliahan === 'TI-A Pagi' ? 'selected' : ''}>TI-A Pagi</option>
@@ -4776,7 +4796,7 @@
 
               <!-- 8. Range IPK -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Range IPK</label>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Range IPK</label>
                 <select onchange="updateMhsFilter('rangeIpk', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.rangeIpk === 'ALL' ? 'selected' : ''}>Semua Range IPK</option>
                   <option value="CUM_LAUDE" ${mhsFilters.rangeIpk === 'CUM_LAUDE' ? 'selected' : ''}>≥ 3.51 (Cum Laude)</option>
@@ -4787,7 +4807,7 @@
 
               <!-- 9. Periode Masuk -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Periode Masuk</label>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Periode Masuk</label>
                 <select onchange="updateMhsFilter('periodeMasuk', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.periodeMasuk === 'ALL' ? 'selected' : ''}>Semua Periode</option>
                   <option value="2024/2025 Ganjil" ${mhsFilters.periodeMasuk === '2024/2025 Ganjil' ? 'selected' : ''}>2024/2025 Ganjil</option>
@@ -4800,7 +4820,7 @@
 
               <!-- 10. Periode Keluar -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Periode Keluar</label>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Periode Keluar</label>
                 <select onchange="updateMhsFilter('periodeKeluar', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.periodeKeluar === 'ALL' ? 'selected' : ''}>Semua Status</option>
                   <option value="BELUM" ${mhsFilters.periodeKeluar === 'BELUM' ? 'selected' : ''}>Belum Lulus (Aktif)</option>
@@ -5433,21 +5453,38 @@
     function handleUjikomIjazahUpload(input, target = 'layanan') {
       const file = input.files?.[0];
       if (!file) return;
-      if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type) || file.size > 4 * 1024 * 1024) {
-        showToast('Ijazah harus PDF, JPG, atau PNG berukuran maksimal 4 MB.', 'error');
+      const isPublicUpload = target === 'public';
+      const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+      const isValidType = isPublicUpload ? isPdf : ['application/pdf', 'image/jpeg', 'image/png'].includes(file.type);
+      const sizeLimit = isPublicUpload ? 1024 * 1024 : 4 * 1024 * 1024;
+      if (!isValidType || file.size > sizeLimit) {
         input.value = '';
+        if (isPublicUpload) {
+          publicUjikomIjazah = null;
+          const fileName = document.getElementById('public-ujikom-ijazah-name');
+          if (fileName) fileName.textContent = 'Belum ada file dipilih';
+          document.getElementById('public-ujikom-ijazah-error')?.classList.remove('hidden');
+        } else showToast('Ijazah harus PDF, JPG, atau PNG berukuran maksimal 4 MB.', 'error');
         return;
       }
+      if (isPublicUpload) document.getElementById('public-ujikom-ijazah-error')?.classList.add('hidden');
       const reader = new FileReader();
       reader.onload = () => {
-        const uploaded = { name: file.name, type: file.type, data: reader.result };
+        const uploaded = { name: file.name, type: isPublicUpload ? 'application/pdf' : file.type, size: file.size, data: reader.result };
         if (target === 'public') publicUjikomIjazah = uploaded;
         else layananUjikomIjazah = uploaded;
         const name = document.getElementById(`${target === 'public' ? 'public' : 'layanan'}-ujikom-ijazah-name`);
-        if (name) name.textContent = file.name;
+        if (name) name.textContent = `${file.name} • ${formatUjikomFileSize(file.size)}`;
       };
       reader.onerror = () => showToast('File ijazah tidak dapat dibaca.', 'error');
       reader.readAsDataURL(file);
+    }
+
+    function formatUjikomFileSize(size) {
+      const megabyte = 1024 * 1024;
+      if (size >= megabyte) return `${(size / megabyte).toFixed(size % megabyte === 0 ? 0 : 1)} MB`;
+      if (size < 1024) return `${size} B`;
+      return `${(size / 1024).toFixed(size >= 100 * 1024 ? 0 : 1)} KB`;
     }
 
     function updateUjikomGelombangDisplay(prefix = 'layanan') {
@@ -6576,15 +6613,36 @@
       link.click();
     }
 
-    function getPublicProdiLogoUrl() {
-      const logoUrl = String(prodiIdentity.logoUrl || '').trim();
+    function getPublicProdiLogoUrl(value = prodiIdentity.logoUrl) {
+      const logoUrl = String(value || '').trim();
       if (/^https?:\/\//i.test(logoUrl)) return logoUrl;
       const dataUrlMatch = logoUrl.match(/^data:image\/(?:png|jpeg|webp|svg\+xml);base64,([A-Za-z0-9+/]+={0,2})$/i);
       return dataUrlMatch && dataUrlMatch[1].length > 64 ? logoUrl : '';
     }
 
+    function renderLoginBranding() {
+      const title = document.getElementById('login-app-title');
+      const logo = document.getElementById('login-prodi-logo');
+      let cachedName = '';
+      let cachedLogo = '';
+      try {
+        cachedName = localStorage.getItem('pundakprodi-prodi-name') || '';
+        cachedLogo = localStorage.getItem('pundakprodi-prodi-logo') || '';
+      } catch {}
+      const storedName = String(prodiIdentity.name || prodiIdentity.faculty || cachedName || '').trim();
+      const normalizedName = storedName.replace(/^(?:prodi\b\s*)+/i, '').trim() || 'Program Studi';
+      if (title) title.textContent = `Sistem Manajemen Prodi ${normalizedName}`;
+      const logoUrl = getPublicProdiLogoUrl(prodiIdentity.logoUrl || cachedLogo);
+      if (logo) {
+        logo.innerHTML = logoUrl
+          ? `<img src="${htmlEscape(logoUrl)}" alt="Logo ${htmlEscape(normalizedName)}" class="h-full w-full object-contain bg-white p-1">`
+          : '<i data-lucide="graduation-cap" class="w-6 h-6"></i>';
+      }
+      refreshIcons();
+    }
+
     function renderPublicUjikomFields() {
-      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5"><option value="1">Gelombang 1</option><option value="2">Gelombang 2</option><option value="3">Gelombang 3</option></select></div><div><label class="block text-xs font-semibold text-slate-700">Upload Ijazah (PDF/JPG/PNG, maks. 4 MB)</label><input id="public-ujikom-ijazah" type="file" accept="application/pdf,image/jpeg,image/png" required onchange="handleUjikomIjazahUpload(this,'public')" class="mt-1.5 block w-full text-xs"><p id="public-ujikom-ijazah-name" class="mt-1.5 text-xs text-slate-500">Belum ada file dipilih</p></div>`;
+      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5"><option value="1">Gelombang 1</option><option value="2">Gelombang 2</option><option value="3">Gelombang 3</option></select></div><div><label class="block text-xs font-semibold text-slate-700">Upload Ijazah (PDF, maks. 1 MB)</label><input id="public-ujikom-ijazah" type="file" accept=".pdf,application/pdf" required onchange="handleUjikomIjazahUpload(this,'public')" class="mt-1.5 block w-full text-xs"><p id="public-ujikom-ijazah-name" class="mt-1.5 text-xs text-slate-500">Belum ada file dipilih</p><p id="public-ujikom-ijazah-error" role="alert" class="mt-1.5 hidden text-xs font-semibold text-rose-700">File ijazah harus berformat PDF dan berukuran maksimal 1 MB.</p></div>`;
     }
 
     function renderPublicPortalPage(serviceKey, slug) {
@@ -6718,7 +6776,23 @@
         [nim, nama] = (document.getElementById('public-nim')?.value || '').split('|');
       }
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
-      if (serviceKey === 'ujikom' && !publicUjikomIjazah) { showToast('Upload ijazah mahasiswa terlebih dahulu.', 'error'); return; }
+      if (serviceKey === 'ujikom') {
+        const file = publicUjikomIjazah;
+        const isPdf = file?.type === 'application/pdf' || /\.pdf$/i.test(file?.name || '');
+        if (!isPdf || !file?.data || file.size > 1024 * 1024) {
+          document.getElementById('public-ujikom-ijazah-error')?.classList.remove('hidden');
+          if (file && (!isPdf || file.size > 1024 * 1024)) {
+            publicUjikomIjazah = null;
+            const input = document.getElementById('public-ujikom-ijazah');
+            if (input) input.value = '';
+            const fileName = document.getElementById('public-ujikom-ijazah-name');
+            if (fileName) fileName.textContent = 'Belum ada file dipilih';
+          }
+          showToast('File ijazah harus berformat PDF dan berukuran maksimal 1 MB.', 'error');
+          return;
+        }
+        document.getElementById('public-ujikom-ijazah-error')?.classList.add('hidden');
+      }
       const prefix = { ppl: 'PPL', kkn: 'KKN', ujikom: 'UJK', skripsiJudul: 'JDL', skripsiSempro: 'SMP', sidangAkhir: 'SDG' }[serviceKey];
       const item = { id: `${prefix}-PUB-${Date.now()}`, nim, nama, status: 'MENUNGGU_STAF', sumberPengajuan: 'mandiri-publik', catatan: 'Pengajuan mandiri melalui Portal Publik, menunggu verifikasi Staf Prodi.', noWa: (document.getElementById('public-email')?.value || '').replace(/\D/g, ''), tanggalAjuan: new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()) };
       if (serviceKey === 'ppl') {
