@@ -4796,6 +4796,15 @@
       } catch (error) { showToast(error.message, 'error'); }
     }
 
+    function formatPplTempatTinggal(item) {
+      const residence = item?.tempatTinggalSaatIni || item?.tempatTinggal || item?.alamatSaatIni || item?.residence || {};
+      const alamat = String(item?.alamat || residence?.alamat || '').trim() || 'Belum diisi';
+      const desaKelurahan = String(item?.desaKelurahan || residence?.desaKelurahan || '').trim() || 'Belum diisi';
+      const kecamatan = String(item?.kecamatan || residence?.kecamatan || '').trim() || 'Belum diisi';
+      const kotaKabupaten = String(item?.kotaKabupaten || residence?.kotaKabupaten || '').trim() || 'Belum diisi';
+      return { alamat, desaKelurahan, kecamatan, kotaKabupaten };
+    }
+
     function openDetailModal(dataKey, itemId) {
       const item = appData[dataKey].find(i => i.id === itemId);
       if (!item) return;
@@ -4818,6 +4827,7 @@
       let specificHtml = '';
 
       if (dataKey === 'ppl') {
+        const tempatTinggal = formatPplTempatTinggal(item);
         specificHtml = `
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-[#f7faf8] p-4 rounded-xl border border-slate-200/80">
             <div><span class="text-slate-500 block">Instansi Tujuan</span><strong class="text-slate-900 text-sm">${item.instansi}</strong></div>
@@ -4826,6 +4836,15 @@
             <div><span class="text-slate-500 block">Dosen Pembimbing</span><strong class="text-slate-900">${item.pembimbingLapangan || 'Belum Ditentukan'}</strong></div>
             <div><span class="text-slate-500 block">Status Kerja</span><strong class="text-slate-900">${normalizeStatusKerja(item.statusKerja || item.keteranganKerja)}</strong></div>
             ${normalizeStatusKerja(item.statusKerja || item.keteranganKerja) === 'Sudah Bekerja' ? `<div class="sm:col-span-2"><span class="text-slate-500 block">Tempat Bekerja</span><strong class="text-slate-900">${item.tempatBekerja || '-'}</strong></div>` : ''}
+            <div class="sm:col-span-2 pt-2 mt-1 border-t border-slate-200/80">
+              <span class="text-slate-500 block font-semibold mb-2">Tempat Tinggal Saat Ini</span>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div><span class="text-slate-500 block">Alamat</span><strong class="text-slate-900">${tempatTinggal.alamat}</strong></div>
+                <div><span class="text-slate-500 block">Desa/Kelurahan</span><strong class="text-slate-900">${tempatTinggal.desaKelurahan}</strong></div>
+                <div><span class="text-slate-500 block">Kecamatan</span><strong class="text-slate-900">${tempatTinggal.kecamatan}</strong></div>
+                <div><span class="text-slate-500 block">Kota/Kabupaten</span><strong class="text-slate-900">${tempatTinggal.kotaKabupaten}</strong></div>
+              </div>
+            </div>
           </div>
         `;
       } else if (dataKey === 'kkn') {
