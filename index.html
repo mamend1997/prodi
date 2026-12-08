@@ -30,6 +30,7 @@
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <!-- SheetJS untuk import Excel -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   
   <script>
     tailwind.config = {
@@ -332,6 +333,13 @@
     }
 
     /* Print Styling untuk Dokumen Surat */
+    .document-kop { display: grid; grid-template-columns: 24mm 1fr; align-items: center; min-height: 28mm; text-align: center; }
+    .document-kop-logo { width: 22mm; height: 22mm; }
+    .document-kop-logo img { width: 100%; height: 100%; object-fit: contain; }
+    .document-kop-lines { line-height: 1.15; }
+    .document-kop-image { text-align: center; }
+    .document-kop-image img { display: block; margin: auto; max-width: 100%; }
+    .document-kop-rule { border-top: 2px solid #111; border-bottom: 1px solid #111; height: 4px; margin: 2mm 0 7mm; }
     @media print {
       body * { visibility: hidden; }
       #print-preview-area, #print-preview-area * { visibility: visible; }
@@ -343,6 +351,7 @@
         background: white;
         padding: 20px;
       }
+      #print-preview-area .document-footer { position: static; margin-top: 12mm; }
     }
   </style>
 </head>
@@ -632,6 +641,7 @@
     let campusIdentity = { name: '', abbreviation: '', address: '', website: '', phone: '', email: '' };
     let prodiIdentity = { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '' };
     let settingsTab = 'account';
+    let printTemplateTab = 'sk-ppl';
     let selectedLecturerIds = new Set();
     let selectedMahasiswaIds = new Set();
 
@@ -2209,6 +2219,8 @@
         }
       }
 
+      await ensureDocumentSettingsLoaded();
+
       const pathname = window.location.pathname.toLowerCase();
       if (routeToView[pathname]) {
         applyRoute(routeToView[pathname], !initial);
@@ -2435,6 +2447,10 @@
           if (currentView === 'pengaturan') container.innerHTML = renderPengaturanView();
           refreshIcons();
         });
+        ensureDocumentSettingsLoaded().then(() => {
+          if (currentView === 'pengaturan' && settingsTab === 'print') container.innerHTML = renderPengaturanView();
+          refreshIcons();
+        });
       }
 
       refreshIcons();
@@ -2502,15 +2518,149 @@
           <div class="flex justify-end mt-5"><button onclick="saveProdiIdentity()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="save" class="w-4 h-4"></i>Simpan Identitas Prodi</button></div>
         </section>`;
 
+      const printTemplateSection = `
+        <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100"><h2 class="font-display text-base font-bold text-slate-900">Template Cetak</h2></div>
+          <div class="px-5 pt-4"><div class="flex gap-2 border-b border-slate-200 overflow-x-auto"><button onclick="switchPrintTemplateTab('sk-ppl')" class="px-3 py-2 text-sm font-semibold whitespace-nowrap ${printTemplateTab === 'sk-ppl' ? 'text-emerald-800 border-b-2 border-emerald-700' : 'text-slate-500'}">SK PPL</button><button onclick="switchPrintTemplateTab('kop')" class="px-3 py-2 text-sm font-semibold whitespace-nowrap ${printTemplateTab === 'kop' ? 'text-emerald-800 border-b-2 border-emerald-700' : 'text-slate-500'}">Pengaturan Kop</button></div></div>
+          <div class="p-5 sm:p-6">${printTemplateTab === 'sk-ppl' ? renderSkPplTemplateEditor() : renderKopSettingsEditor()}</div>
+        </section>`;
+
       return `
         <div class="space-y-6">
           <div class="flex gap-2 p-1.5 rounded-2xl bg-white border border-slate-200/90 w-full sm:w-fit overflow-x-auto">
             <button onclick="switchSettingsTab('account')" class="${tabClass('account')} whitespace-nowrap">Manajemen Akun</button>
             <button onclick="switchSettingsTab('campus')" class="${tabClass('campus')} whitespace-nowrap">Identitas Kampus</button>
             <button onclick="switchSettingsTab('prodi')" class="${tabClass('prodi')} whitespace-nowrap">Identitas Prodi</button>
+            <button onclick="switchSettingsTab('print')" class="${tabClass('print')} whitespace-nowrap">Template Cetak</button>
           </div>
-          ${settingsTab === 'account' ? `<div class="space-y-6">${accountTab}</div>` : settingsTab === 'campus' ? campusTab : prodiTab}
+          ${settingsTab === 'account' ? `<div class="space-y-6">${accountTab}</div>` : settingsTab === 'campus' ? campusTab : settingsTab === 'prodi' ? prodiTab : printTemplateSection}
         </div>`;
+    }
+
+    function renderSkPplTemplateEditor() {
+      const field = (key, label, value, multiline = false, type = 'text') => `<div class="${multiline ? 'sm:col-span-2' : ''}"><label class="block text-xs font-semibold text-slate-600 mb-1.5">${label}</label>${multiline ? `<textarea data-sk-field="${key}" rows="3" oninput="updateTemplatePreview()" class="w-full px-3 py-2.5 rounded-lg border border-slate-200 text-sm">${htmlEscape(value || '')}</textarea>` : `<input data-sk-field="${key}" type="${type}" value="${htmlEscape(value || '')}" oninput="updateTemplatePreview()" class="w-full px-3 py-2.5 rounded-lg border border-slate-200 text-sm">`}</div>`;
+      const listEditor = (key, title, values) => `<div class="sm:col-span-2"><div class="flex items-center justify-between mb-2"><label class="text-xs font-semibold text-slate-600">${title}</label><button type="button" onclick="addTemplateListItem('${key}')" class="text-xs font-semibold text-emerald-700">+ Tambah poin</button></div><div class="space-y-2" data-sk-list="${key}">${(values || []).map(value => `<div class="flex items-start gap-2"><textarea data-sk-list-value rows="2" oninput="updateTemplatePreview()" class="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-sm">${htmlEscape(value)}</textarea><button type="button" onclick="removeTemplateListItem(this)" class="p-2 text-rose-600" aria-label="Hapus poin"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>`).join('')}</div></div>`;
+      return `<div class="space-y-5"><div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        ${field('keputusan', 'Judul keputusan', skPplTemplate.keputusan)}${field('jabatan', 'Jabatan / Fakultas', skPplTemplate.jabatan)}${field('universitas', 'Universitas', skPplTemplate.universitas)}${field('nomor', 'Nomor SK', skPplTemplate.nomor)}${field('tentang', 'Judul penetapan', skPplTemplate.tentang, true)}${field('periode', 'Semester / Tahun Akademik', skPplTemplate.periode, true)}${field('menimbang', 'Menimbang', skPplTemplate.menimbang, true)}${listEditor('mengingat', 'Mengingat', skPplTemplate.mengingat)}${field('memperhatikan', 'Memperhatikan', skPplTemplate.memperhatikan, true)}${field('pertama', 'Diktum Pertama', skPplTemplate.pertama, true)}${field('kedua', 'Diktum Kedua', skPplTemplate.kedua, true)}${field('ketiga', 'Diktum Ketiga', skPplTemplate.ketiga, true)}
+        <div class="sm:col-span-2 pt-3 border-t border-slate-100"><h3 class="text-sm font-bold text-slate-800 mb-3">Pengesahan</h3></div>${field('kota', 'Ditetapkan di', skPplTemplate.kota)}${field('tanggal', 'Pada Tanggal', skPplTemplate.tanggal, false, 'date')}${field('jabatanPenandatangan', 'Jabatan penandatangan', skPplTemplate.jabatanPenandatangan, true)}${field('namaPenandatangan', 'Nama penandatangan', skPplTemplate.namaPenandatangan)}${field('nuptk', 'NUPTK', skPplTemplate.nuptk)}
+        <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Gambar tanda tangan (opsional)</label><input type="file" accept="image/png,image/jpeg,image/webp" onchange="handleDocumentImageUpload(this,'signature')" class="block w-full text-xs"><div id="signature-preview" class="mt-2 h-16">${skPplTemplate.tandaTangan ? `<img src="${skPplTemplate.tandaTangan}" class="h-full object-contain">` : ''}</div><button type="button" onclick="resetDocumentImage('signature')" class="mt-1 text-xs text-rose-600">Hapus tanda tangan</button></div>${listEditor('tembusan', 'Tembusan Yth', skPplTemplate.tembusan)}
+        <div class="sm:col-span-2 pt-3 border-t border-slate-100"><h3 class="text-sm font-bold text-slate-800 mb-3">Lampiran</h3></div>${field('judulLampiran', 'Judul / header lampiran', skPplTemplate.judulLampiran, true)}${field('kolomInstansi', 'Nama kolom sekolah mitra / instansi', skPplTemplate.kolomInstansi, true)}
+      </div><div class="flex flex-wrap justify-end gap-2 pt-2"><button onclick="resetSkPplTemplate()" class="px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-semibold">Reset ke Default</button><button onclick="saveDocumentSettings('sk')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-700 text-white text-sm font-semibold"><i data-lucide="save" class="w-4 h-4"></i>Simpan Template</button></div><div class="mt-5 border-t border-slate-100 pt-4"><h3 class="text-sm font-bold text-slate-800 mb-3">Pratinjau kop aktif</h3><div class="border border-slate-200 p-4 bg-white">${renderKopHtml()}</div></div></div>`;
+    }
+
+    function renderKopSettingsEditor() {
+      const rowFields = kopSettings.rows.map((row, index) => `<fieldset class="grid grid-cols-1 sm:grid-cols-12 gap-3 p-3 border border-slate-200 rounded-lg"><legend class="px-1 text-xs font-semibold text-slate-600">Baris ${index + 1}</legend><input data-kop-row="${index}" data-kop-key="text" value="${htmlEscape(row.text)}" oninput="updateKopPreview()" placeholder="Teks kop" class="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-200 text-sm"><select data-kop-row="${index}" data-kop-key="font" onchange="updateKopPreview()" class="sm:col-span-2 px-2 py-2 rounded-lg border border-slate-200 text-sm">${['Times New Roman','Arial','Calibri','Georgia','Helvetica'].map(font => `<option ${row.font === font ? 'selected' : ''}>${font}</option>`).join('')}</select><label class="sm:col-span-1 text-xs text-slate-500">pt<input data-kop-row="${index}" data-kop-key="size" type="number" min="8" max="20" value="${Number(row.size) || 10}" oninput="updateKopPreview()" class="mt-1 w-full px-2 py-2 rounded-lg border border-slate-200"></label><select data-kop-row="${index}" data-kop-key="style" onchange="updateKopPreview()" class="sm:col-span-2 px-2 py-2 rounded-lg border border-slate-200 text-sm"><option value="regular" ${row.style === 'regular' ? 'selected' : ''}>Reguler</option><option value="bold" ${row.style === 'bold' ? 'selected' : ''}>Bold</option><option value="italic" ${row.style === 'italic' ? 'selected' : ''}>Italic</option></select><label class="sm:col-span-3 flex items-center gap-2 text-xs text-slate-500">Warna<input data-kop-row="${index}" data-kop-key="color" type="color" value="${/^#[0-9a-f]{6}$/i.test(row.color) ? row.color : '#000000'}" oninput="updateKopPreview()" class="h-9 w-12"></label></fieldset>`).join('');
+      return `<div class="space-y-5"><div class="flex flex-wrap gap-2"><button onclick="setKopMode('image')" class="px-4 py-2.5 rounded-lg border text-sm font-semibold ${kopSettings.mode === 'image' ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'}">Mode A · Gambar kop lengkap</button><button onclick="setKopMode('lines')" class="px-4 py-2.5 rounded-lg border text-sm font-semibold ${kopSettings.mode === 'lines' ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'}">Mode B · Logo + 5 baris</button></div>
+        ${kopSettings.mode === 'image' ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div><label class="block text-xs font-semibold mb-2">Gambar kop utuh (PNG/JPG/WEBP)</label><input type="file" accept="image/png,image/jpeg,image/webp" onchange="handleDocumentImageUpload(this,'fullKop')" class="block w-full text-xs"><div class="mt-3 min-h-20 border border-slate-200 p-2 flex items-center justify-center">${kopSettings.fullImage ? `<img src="${kopSettings.fullImage}" style="width:${kopSettings.width}%;height:${kopSettings.height}cm;object-fit:contain">` : '<span class="text-xs text-slate-400">Belum ada gambar kop</span>'}</div><button onclick="resetDocumentImage('fullKop')" class="mt-2 text-xs text-rose-600">Hapus / Reset gambar</button></div><div class="grid grid-cols-2 gap-3"><label class="text-xs font-semibold">Lebar (%)<input data-kop-size="width" type="number" min="30" max="100" value="${kopSettings.width}" oninput="updateKopPreview()" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200"></label><label class="text-xs font-semibold">Tinggi (cm)<input data-kop-size="height" type="number" min="1" max="8" step="0.1" value="${kopSettings.height}" oninput="updateKopPreview()" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200"></label></div></div>` : `<div class="space-y-3"><div><label class="block text-xs font-semibold mb-2">Logo institusi</label><input type="file" accept="image/png,image/jpeg,image/webp" onchange="handleDocumentImageUpload(this,'logo')" class="block w-full text-xs"><div class="mt-2 flex items-center gap-3"><div class="w-16 h-16 border border-slate-200 p-1">${kopSettings.logo ? `<img src="${kopSettings.logo}" class="w-full h-full object-contain">` : '<span class="text-[10px] text-slate-400">Logo</span>'}</div><button onclick="resetDocumentImage('logo')" class="text-xs text-rose-600">Hapus / Reset logo</button></div></div>${rowFields}</div>`}
+        <div class="mt-4 border border-slate-200 bg-white p-4"><h3 class="text-xs uppercase font-bold tracking-wide text-slate-500 mb-3">Pratinjau langsung</h3><div id="kop-live-preview">${renderKopHtml()}</div></div><div class="flex flex-wrap justify-end gap-2"><button onclick="resetKopSettings()" class="px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-semibold">Reset Default</button><button onclick="saveDocumentSettings('kop')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-700 text-white text-sm font-semibold"><i data-lucide="save" class="w-4 h-4"></i>Simpan Kop</button></div></div>`;
+    }
+
+    function readSkPplTemplateForm() {
+      document.querySelectorAll('[data-sk-field]').forEach(input => { skPplTemplate[input.dataset.skField] = input.value.trim(); });
+      document.querySelectorAll('[data-sk-list]').forEach(list => { skPplTemplate[list.dataset.skList] = [...list.querySelectorAll('[data-sk-list-value]')].map(input => input.value.trim()).filter(Boolean); });
+    }
+
+    function readKopSettingsForm() {
+      document.querySelectorAll('[data-kop-row]').forEach(input => { kopSettings.rows[Number(input.dataset.kopRow)][input.dataset.kopKey] = input.dataset.kopKey === 'size' ? Math.min(20, Math.max(8, Number(input.value) || 10)) : input.value; });
+      document.querySelectorAll('[data-kop-size]').forEach(input => { kopSettings[input.dataset.kopSize] = Number(input.value) || (input.dataset.kopSize === 'height' ? 2.4 : 100); });
+    }
+
+    function updateTemplatePreview() { readSkPplTemplateForm(); }
+    function updateKopPreview() {
+      readKopSettingsForm();
+      const preview = document.getElementById('kop-live-preview');
+      if (preview) preview.innerHTML = renderKopHtml();
+    }
+
+    function switchPrintTemplateTab(tab) {
+      if (printTemplateTab === 'sk-ppl') readSkPplTemplateForm(); else readKopSettingsForm();
+      printTemplateTab = tab;
+      renderCurrentView(false);
+    }
+
+    function setKopMode(mode) {
+      readKopSettingsForm();
+      kopSettings.mode = mode;
+      renderCurrentView(false);
+    }
+
+    function addTemplateListItem(key) {
+      readSkPplTemplateForm();
+      skPplTemplate[key].push('');
+      renderCurrentView(false);
+    }
+
+    function removeTemplateListItem(button) {
+      button.parentElement?.remove();
+      readSkPplTemplateForm();
+      renderCurrentView(false);
+    }
+
+    async function handleDocumentImageUpload(input, target) {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+        showToast('Pilih PNG, JPG, atau WEBP berukuran maksimal 5 MB.', 'error'); input.value = ''; return;
+      }
+      if (target === 'signature') readSkPplTemplateForm(); else readKopSettingsForm();
+      const reader = new FileReader();
+      reader.onload = () => {
+        const image = new Image();
+        image.onload = () => {
+          const canvas = document.createElement('canvas');
+          const scale = Math.min(1, 1800 / image.width);
+          canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
+          canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+          const data = canvas.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.9);
+          if (target === 'fullKop') kopSettings.fullImage = data;
+          else if (target === 'logo') kopSettings.logo = data;
+          else skPplTemplate.tandaTangan = data;
+          renderCurrentView(false);
+        };
+        image.onerror = () => showToast('Gambar tidak dapat dibaca.', 'error');
+        image.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetDocumentImage(target) {
+      if (target === 'signature') readSkPplTemplateForm(); else readKopSettingsForm();
+      if (target === 'fullKop') kopSettings.fullImage = '';
+      else if (target === 'logo') kopSettings.logo = '';
+      else skPplTemplate.tandaTangan = '';
+      renderCurrentView(false);
+    }
+
+    async function saveDocumentSettings(section) {
+      if (printTemplateTab === 'sk-ppl') readSkPplTemplateForm(); else readKopSettingsForm();
+      const payload = { skPplTemplate, kopSettings };
+      const serialized = JSON.stringify(payload);
+      if (new Blob([serialized]).size > 9 * 1024 * 1024) {
+        showToast('Ukuran gabungan gambar terlalu besar. Gunakan gambar yang lebih kecil dari 9 MB total.', 'error');
+        return;
+      }
+      try {
+        localStorage.setItem('pundakprodi-sk-ppl-template', JSON.stringify(skPplTemplate));
+        localStorage.setItem('pundakprodi-kop-settings', JSON.stringify(kopSettings));
+      } catch {}
+      try {
+        await apiRequest('/api/app-state/document-templates', { method: 'PUT', body: serialized });
+        documentSettingsLoaded = true;
+        showToast(section === 'kop' ? 'Pengaturan kop berhasil disimpan.' : 'Template SK PPL berhasil disimpan.', 'success');
+      } catch (error) {
+        showToast(`Tersimpan di perangkat ini; sinkronisasi server gagal: ${error.message}`, 'warning');
+      }
+      renderCurrentView(false);
+    }
+
+    function resetSkPplTemplate() {
+      skPplTemplate = structuredClone(defaultSkPplTemplate);
+      renderCurrentView(false);
+    }
+
+    function resetKopSettings() {
+      kopSettings = structuredClone(defaultKopSettings);
+      renderCurrentView(false);
     }
 
     async function saveCampusIdentity() {
@@ -3364,25 +3514,163 @@
         </div>`;
     }
 
-    function exportPplSuratExcel() {
-      const rows = appData.ppl.map((item, index) => [index + 1, item.nama, item.nim, item.instansi, item.lokasi, item.pembimbingLapangan || 'Belum Ditentukan', item.status, normalizeStatusKerja(item.statusKerja || item.keteranganKerja), item.tempatBekerja || '']);
-      if (window.XLSX) {
-        const sheet = XLSX.utils.aoa_to_sheet([['No', 'Nama', 'NIM', 'Instansi', 'Lokasi', 'Dosen Pembimbing', 'Status', 'Status Kerja', 'Tempat Bekerja'], ...rows]);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, sheet, 'Surat PPL');
-        XLSX.writeFile(workbook, 'rekap_surat_ppl.xlsx');
-      } else {
-        const csv = ['No,Nama,NIM,Instansi,Lokasi,Dosen Pembimbing,Status,Status Kerja,Tempat Bekerja', ...rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(','))].join('\n');
-        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'rekap_surat_ppl.csv'; link.click(); URL.revokeObjectURL(link.href);
-      }
-      document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
-      showToast('Rekap Surat PPL berhasil diekspor.', 'success');
+    const defaultSkPplTemplate = {
+      keputusan: 'KEPUTUSAN', jabatan: 'DEKAN FAKULTAS TARBIYAH', universitas: 'UNIVERSITAS ISLAM TASIKMALAYA', nomor: '.../SK/PPL/2026', tentang: 'PENETAPAN DOSEN PEMBIMBING PPL', periode: 'SEMESTER GANJIL TAHUN AKADEMIK 2026/2027',
+      menimbang: 'bahwa untuk kelancaran pelaksanaan Praktik Pengalaman Lapangan (PPL), perlu menetapkan Dosen Pembimbing Lapangan bagi mahasiswa;',
+      mengingat: ['Undang-Undang Republik Indonesia Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional;', 'Undang-Undang Republik Indonesia Nomor 12 Tahun 2012 tentang Pendidikan Tinggi;', 'Statuta Universitas Islam Tasikmalaya;'],
+      memperhatikan: 'Surat permohonan pelaksanaan Praktik Pengalaman Lapangan (PPL);',
+      pertama: 'Menetapkan Dosen Pembimbing Lapangan PPL sebagaimana tercantum dalam lampiran keputusan ini.',
+      kedua: 'Dosen Pembimbing Lapangan melaksanakan pembimbingan dan evaluasi mahasiswa sesuai ketentuan yang berlaku.',
+      ketiga: 'Keputusan ini berlaku sejak tanggal ditetapkan dan akan diperbaiki apabila terdapat kekeliruan.',
+      kota: 'Tasikmalaya', tanggal: '', jabatanPenandatangan: 'Dekan Fakultas Tarbiyah,', namaPenandatangan: '', nuptk: '', tandaTangan: '', tembusan: ['Rektor Universitas Islam Tasikmalaya;', 'Arsip.'],
+      judulLampiran: 'DAFTAR MAHASISWA PPL DAN DOSEN PEMBIMBING LAPANGAN', kolomInstansi: 'SEKOLAH MITRA / INSTANSI'
+    };
+    const defaultKopSettings = {
+      mode: 'lines', fullImage: '', height: 2.4, width: 100, logo: '',
+      rows: [
+        { text: 'YAYASAN PENDIDIKAN ISLAM TASIKMALAYA', font: 'Times New Roman', size: 12, style: 'bold', color: '#000000' },
+        { text: 'UNIVERSITAS ISLAM TASIKMALAYA', font: 'Times New Roman', size: 15, style: 'bold', color: '#000000' },
+        { text: 'FAKULTAS TARBIYAH', font: 'Times New Roman', size: 13, style: 'bold', color: '#000000' },
+        { text: 'Jl. Peta No. 177, Tasikmalaya', font: 'Times New Roman', size: 9, style: 'regular', color: '#000000' },
+        { text: 'Telp. (0265) 123456 • www.unistas.ac.id', font: 'Times New Roman', size: 9, style: 'regular', color: '#000000' }
+      ]
+    };
+    let skPplTemplate = JSON.parse(localStorage.getItem('pundakprodi-sk-ppl-template') || 'null') || structuredClone(defaultSkPplTemplate);
+    let kopSettings = JSON.parse(localStorage.getItem('pundakprodi-kop-settings') || 'null') || structuredClone(defaultKopSettings);
+    let documentSettingsLoaded = false;
+    let documentSettingsLoading = null;
+
+    function mergeDocumentSettings(stored) {
+      if (!stored || typeof stored !== 'object') return;
+      skPplTemplate = { ...structuredClone(defaultSkPplTemplate), ...(stored.skPplTemplate || {}) };
+      kopSettings = { ...structuredClone(defaultKopSettings), ...(stored.kopSettings || {}) };
+      kopSettings.rows = Array.from({ length: 5 }, (_, index) => ({ ...defaultKopSettings.rows[index], ...(stored.kopSettings?.rows?.[index] || {}) }));
     }
 
-    function printPplSuratPdf() {
+    async function ensureDocumentSettingsLoaded() {
+      if (documentSettingsLoaded) return;
+      if (!documentSettingsLoading) {
+        documentSettingsLoading = apiRequest('/api/app-state/document-templates').then(stored => {
+          if (stored) {
+            mergeDocumentSettings(stored);
+            localStorage.setItem('pundakprodi-sk-ppl-template', JSON.stringify(skPplTemplate));
+            localStorage.setItem('pundakprodi-kop-settings', JSON.stringify(kopSettings));
+          }
+          documentSettingsLoaded = true;
+        }).catch(() => { documentSettingsLoaded = true; });
+      }
+      await documentSettingsLoading;
+    }
+
+    function htmlEscape(value) {
+      return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+    }
+
+    function renderKopHtml() {
+      if (kopSettings.mode === 'image' && kopSettings.fullImage) return `<div class="document-kop-image"><img src="${kopSettings.fullImage}" style="width:${Number(kopSettings.width) || 100}%;height:${Number(kopSettings.height) || 2.4}cm;object-fit:contain"></div>`;
+      const rows = kopSettings.rows || defaultKopSettings.rows;
+      return `<div class="document-kop"><div class="document-kop-logo">${kopSettings.logo ? `<img src="${kopSettings.logo}" alt="Logo institusi">` : ''}</div><div class="document-kop-lines">${rows.map(row => `<div style="font-family:${htmlEscape(row.font)};font-size:${Number(row.size) || 10}pt;font-weight:${row.style === 'bold' ? '700' : '400'};font-style:${row.style === 'italic' ? 'italic' : 'normal'};color:${/^#[0-9a-f]{6}$/i.test(row.color) ? row.color : '#000000'}">${htmlEscape(row.text || '')}</div>`).join('')}</div></div><div class="document-kop-rule"></div>`;
+    }
+
+    function documentPrintStyles() {
+      return `<style>@page{size:A4 portrait;margin:17mm 18mm}*{box-sizing:border-box}body{font-family:"Times New Roman",serif;color:#111;margin:0;font-size:12pt}.document-page{position:relative;min-height:260mm;page-break-after:always;padding-bottom:24mm}.document-page:last-child{page-break-after:auto}.document-kop{display:grid;grid-template-columns:24mm 1fr;align-items:center;min-height:28mm;text-align:center}.document-kop-logo{width:22mm;height:22mm}.document-kop-logo img{width:100%;height:100%;object-fit:contain}.document-kop-lines{line-height:1.15}.document-kop-image{text-align:center}.document-kop-image img{display:block;margin:auto;max-width:100%}.document-kop-rule{border-top:2px solid #111;border-bottom:1px solid #111;height:4px;margin:2mm 0 7mm}.document-footer{position:absolute;bottom:0;left:0;right:0;border-top:1px solid #111;padding-top:3mm;text-align:center;font-size:8pt;line-height:1.2}.doc-title{text-align:center;font-weight:bold;line-height:1.35}.doc-title p{margin:0}.decision-row{display:grid;grid-template-columns:31mm 5mm 1fr;gap:0 2mm;margin:3mm 0;line-height:1.3}.decision-label{font-weight:bold}.decision-items{margin:0;padding-left:7mm}.decision-items li{padding-left:1mm;margin-bottom:2mm}.diktum-title{text-align:center;font-weight:bold;margin:5mm 0}.sign-block{width:48%;margin-left:auto;text-align:left;line-height:1.4;margin-top:8mm}.sign-space{height:22mm}.copies{margin-top:7mm;font-size:10pt}.attachment-title{text-align:center;font-weight:bold;margin:8mm 0 5mm}.attachment-info{line-height:1.4}.doc-table{width:100%;border-collapse:collapse;font-size:9pt}.doc-table th,.doc-table td{border:1px solid #111;padding:5px;vertical-align:top}.doc-table th{text-align:center}.attachment-sign{width:45%;margin:12mm 0 0 auto;text-align:center;line-height:1.4}@media screen{body{padding:15mm;background:#f1f5f9}.document-page{background:white;padding:15mm;max-width:210mm;margin:0 auto 10mm;box-shadow:0 3px 14px #0002}}</style>`;
+    }
+
+    function groupPplByDpl() {
+      const groups = new Map();
+      (appData.ppl || []).forEach(item => {
+        const name = String(item.pembimbingLapangan || '').trim() || 'Belum ditentukan';
+        if (!groups.has(name)) groups.set(name, []);
+        groups.get(name).push(item);
+      });
+      return [...groups.entries()];
+    }
+
+    function renderDocumentFooterHtml() {
+      const contact = (kopSettings.rows || defaultKopSettings.rows).slice(3).map(row => row.text).filter(Boolean).join(' • ');
+      return `<div class="document-footer">${htmlEscape(contact || `${campusIdentity.address || ''} • ${campusIdentity.phone || ''} • ${campusIdentity.website || ''}`)}</div>`;
+    }
+
+    function renderSkPplPrintPages() {
+      const template = skPplTemplate;
+      const signer = `<div class="sign-block">Ditetapkan di : ${htmlEscape(template.kota)}<br>Pada Tanggal : ${htmlEscape(template.tanggal)}<br>${htmlEscape(template.jabatanPenandatangan)}<div class="sign-space">${template.tandaTangan ? `<img src="${template.tandaTangan}" style="max-height:20mm;max-width:45mm" alt="Tanda tangan">` : ''}</div><strong><u>${htmlEscape(template.namaPenandatangan || '................................')}</u></strong><br>NUPTK. ${htmlEscape(template.nuptk || '................................')}</div>`;
+      const mainPage = `<article class="document-page">${renderKopHtml()}<div class="doc-title"><p>${htmlEscape(template.keputusan)}</p><p>${htmlEscape(template.jabatan)}</p><p>${htmlEscape(template.universitas)}</p><p>Nomor : ${htmlEscape(template.nomor)}</p><p style="margin-top:5mm">T E N T A N G</p><p>${htmlEscape(template.tentang)}</p><p>${htmlEscape(template.periode)}</p></div><div class="decision-row"><div class="decision-label">Menimbang</div><div>:</div><div>${htmlEscape(template.menimbang)}</div></div><div class="decision-row"><div class="decision-label">Mengingat</div><div>:</div><ol class="decision-items">${(template.mengingat || []).map(item => `<li>${htmlEscape(item)}</li>`).join('')}</ol></div><div class="decision-row"><div class="decision-label">Memperhatikan</div><div>:</div><div>${htmlEscape(template.memperhatikan)}</div></div><div class="diktum-title">MEMUTUSKAN</div><div class="decision-row"><div class="decision-label">Menetapkan</div><div>:</div><div><strong>${htmlEscape(template.tentang)}</strong></div></div>${[['Pertama', template.pertama], ['Kedua', template.kedua], ['Ketiga', template.ketiga]].map(([label, value]) => `<div class="decision-row"><div class="decision-label">${label}</div><div>:</div><div>${htmlEscape(value)}</div></div>`).join('')}${signer}<div class="copies"><strong>Tembusan Yth:</strong><ol>${(template.tembusan || []).map(item => `<li>${htmlEscape(item)}</li>`).join('')}</ol></div>${renderDocumentFooterHtml()}</article>`;
+      const attachments = groupPplByDpl().map(([dpl, items]) => `<article class="document-page">${renderKopHtml()}<div class="attachment-info">Lampiran : Surat Keputusan ${htmlEscape(template.jabatan)}<br>Nomor : ${htmlEscape(template.nomor)}<br>Tentang : ${htmlEscape(template.tentang)}</div><h2 class="attachment-title">${htmlEscape(template.judulLampiran)}<br>${htmlEscape(template.periode)}</h2><table class="doc-table"><thead><tr><th>NO.</th><th>NIM</th><th>NAMA MAHASISWA</th><th>${htmlEscape(template.kolomInstansi)}</th><th>DOSEN PEMBIMBING LAPANGAN</th></tr></thead><tbody>${items.map((item, index) => `<tr><td style="text-align:center">${index + 1}</td><td>${htmlEscape(item.nim)}</td><td>${htmlEscape(item.nama)}</td><td>${htmlEscape(item.instansi || 'Belum ditentukan')}</td><td>${htmlEscape(dpl)}</td></tr>`).join('')}</tbody></table><div class="attachment-sign">${htmlEscape(template.kota)}, ${htmlEscape(template.tanggal)}<br>${htmlEscape(template.jabatanPenandatangan)}<div class="sign-space">${template.tandaTangan ? `<img src="${template.tandaTangan}" style="max-height:20mm;max-width:45mm" alt="Tanda tangan">` : ''}</div><strong><u>${htmlEscape(template.namaPenandatangan || '................................')}</u></strong><br>NUPTK. ${htmlEscape(template.nuptk || '................................')}</div>${renderDocumentFooterHtml()}</article>`);
+      return mainPage + (attachments.length ? attachments.join('') : `<article class="document-page">${renderKopHtml()}<p class="attachment-title">Belum ada data mahasiswa PPL.</p>${renderDocumentFooterHtml()}</article>`);
+    }
+
+    function openPplPrintDocument(title, content, landscape = false, printWindow = null) {
+      printWindow = printWindow || window.open('', '_blank', 'width=1000,height=800');
+      if (!printWindow) { showToast('Izinkan popup untuk mencetak PDF.', 'warning'); return; }
+      printWindow.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${htmlEscape(title)}</title>${documentPrintStyles()}${landscape ? '<style>@page{size:A4 landscape;margin:12mm}</style>' : ''}</head><body>${content}</body></html>`);
+      printWindow.document.close();
+      printWindow.onload = () => printWindow.print();
+    }
+
+    async function printSkPplPdf() {
       document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
-      exportPplPrintView('Surat PPL', appData.ppl.map((item, index) => [index + 1, item.nama, item.nim, item.instansi, item.lokasi, item.pembimbingLapangan || 'Belum Ditentukan', item.status]).map(row => row.map(value => `<td>${value}</td>`).join('')));
+      const printWindow = window.open('', '_blank', 'width=1000,height=800');
+      if (!printWindow) { showToast('Izinkan popup untuk mencetak PDF.', 'warning'); return; }
+      await ensureDocumentSettingsLoaded();
+      openPplPrintDocument('SK PPL', renderSkPplPrintPages(), false, printWindow);
+    }
+
+    async function exportSkPplDocx() {
+      document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
+      await ensureDocumentSettingsLoaded();
+      if (!window.docx) { showToast('Generator Word belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
+      try {
+        const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header, Footer, PageBreak } = window.docx;
+        const font = 'Times New Roman';
+        const textRun = (value, options = {}) => new TextRun({ text: String(value ?? ''), font, size: 24, ...options });
+        const para = (value, options = {}) => new Paragraph({ children: [textRun(value, options.bold ? { bold: true } : {})], spacing: { after: 100 }, ...options });
+        const imageRun = (dataUrl, width = 62, height = 62) => {
+          if (!dataUrl) return null;
+          const bytes = Uint8Array.from(atob(dataUrl.split(',')[1]), character => character.charCodeAt(0));
+          return new ImageRun({ data: bytes, transformation: { width, height } });
+        };
+        const border = { style: BorderStyle.SINGLE, size: 1, color: '000000' };
+        const clearBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+        const tableBorders = { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border };
+        const invisibleBorders = { top: clearBorder, bottom: clearBorder, left: clearBorder, right: clearBorder, insideHorizontal: clearBorder, insideVertical: clearBorder };
+        const headerChildren = [];
+        if (kopSettings.mode === 'image' && kopSettings.fullImage) {
+          const imageData = Uint8Array.from(atob(kopSettings.fullImage.split(',')[1]), character => character.charCodeAt(0));
+          headerChildren.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ data: imageData, transformation: { width: 510 * Math.min(100, Number(kopSettings.width) || 100) / 100, height: Math.max(38, (Number(kopSettings.height) || 2.4) * 37.8) } })] }));
+        } else {
+          const kopRows = (kopSettings.rows || defaultKopSettings.rows).map(row => new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: row.text || '', font: row.font || font, size: (Number(row.size) || 10) * 2, bold: row.style === 'bold', italics: row.style === 'italic', color: /^#[0-9a-f]{6}$/i.test(row.color) ? row.color.slice(1) : '000000' })], spacing: { after: 0 } }));
+          headerChildren.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [1300, 9500], borders: invisibleBorders, rows: [new TableRow({ children: [new TableCell({ width: { size: 14, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: [new Paragraph({ alignment: AlignmentType.LEFT, children: kopSettings.logo ? [imageRun(kopSettings.logo)] : [textRun('')] })] }), new TableCell({ width: { size: 86, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: kopRows })] })] }));
+        }
+        const decisionRow = (label, content, list = false) => new TableRow({ children: [new TableCell({ width: { size: 24, type: WidthType.PERCENTAGE }, borders: tableBorders, children: [para(label, { bold: true })] }), new TableCell({ width: { size: 4, type: WidthType.PERCENTAGE }, borders: tableBorders, children: [para(':')] }), new TableCell({ width: { size: 72, type: WidthType.PERCENTAGE }, borders: tableBorders, children: list ? content.map((value, index) => para(`${index + 1}. ${value}`)) : [para(content)] })] });
+        const children = [...[skPplTemplate.keputusan, skPplTemplate.jabatan, skPplTemplate.universitas, `Nomor : ${skPplTemplate.nomor}`, 'T E N T A N G', skPplTemplate.tentang, skPplTemplate.periode].map(line => para(line, { alignment: AlignmentType.CENTER, bold: true }))];
+        children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [2400, 400, 7200], borders: invisibleBorders, rows: [decisionRow('Menimbang', skPplTemplate.menimbang), decisionRow('Mengingat', skPplTemplate.mengingat, true), decisionRow('Memperhatikan', skPplTemplate.memperhatikan)] }));
+        children.push(para('MEMUTUSKAN', { alignment: AlignmentType.CENTER, bold: true, spacing: { before: 180, after: 150 } }));
+        children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [2400, 400, 7200], borders: invisibleBorders, rows: [decisionRow('Menetapkan', skPplTemplate.tentang), decisionRow('Pertama', skPplTemplate.pertama), decisionRow('Kedua', skPplTemplate.kedua), decisionRow('Ketiga', skPplTemplate.ketiga)] }));
+        children.push(para(`Ditetapkan di : ${skPplTemplate.kota}\nPada Tanggal : ${skPplTemplate.tanggal}\n${skPplTemplate.jabatanPenandatangan}`, { alignment: AlignmentType.RIGHT, spacing: { before: 220, after: 80 } }));
+        if (skPplTemplate.tandaTangan) children.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: [imageRun(skPplTemplate.tandaTangan, 112, 56)] }));
+        children.push(para(`${skPplTemplate.namaPenandatangan || '................................'}\nNUPTK. ${skPplTemplate.nuptk || '................................'}`, { alignment: AlignmentType.RIGHT, spacing: { after: 200 } }));
+        children.push(para('Tembusan Yth:', { bold: true }), ...skPplTemplate.tembusan.map((item, index) => para(`${index + 1}. ${item}`)));
+        for (const [dpl, items] of groupPplByDpl()) {
+          children.push(new Paragraph({ children: [new PageBreak()] }));
+          children.push(para(`Lampiran : Surat Keputusan ${skPplTemplate.jabatan}`), para(`Nomor : ${skPplTemplate.nomor}`), para(skPplTemplate.judulLampiran, { alignment: AlignmentType.CENTER, bold: true }));
+          const tableRows = [new TableRow({ tableHeader: true, children: ['NO.', 'NIM', 'NAMA MAHASISWA', skPplTemplate.kolomInstansi, 'DOSEN PEMBIMBING LAPANGAN'].map(label => new TableCell({ borders: tableBorders, children: [para(label, { bold: true, alignment: AlignmentType.CENTER })] })) }), ...items.map((item, index) => new TableRow({ children: [String(index + 1), item.nim, item.nama, item.instansi || 'Belum ditentukan', dpl].map(value => new TableCell({ borders: tableBorders, children: [para(value)] })) }))];
+          children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: tableRows }));
+          children.push(para(`Dosen Pembimbing Lapangan: ${dpl}`, { bold: true, spacing: { before: 120 } }));
+          children.push(para(`${skPplTemplate.kota}, ${skPplTemplate.tanggal}\n${skPplTemplate.jabatanPenandatangan}`, { alignment: AlignmentType.RIGHT, spacing: { before: 180, after: 80 } }));
+          if (skPplTemplate.tandaTangan) children.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: [imageRun(skPplTemplate.tandaTangan, 112, 56)] }));
+          children.push(para(`${skPplTemplate.namaPenandatangan || '................................'}\nNUPTK. ${skPplTemplate.nuptk || '................................'}`, { alignment: AlignmentType.RIGHT }));
+        }
+        const footerText = kopSettings.mode === 'lines' ? kopSettings.rows.slice(3).map(row => row.text).filter(Boolean).join(' • ') : [campusIdentity.address, campusIdentity.phone, campusIdentity.email, campusIdentity.website].filter(Boolean).join(' • ');
+        const doc = new Document({ sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1800, bottom: 1500, left: 1020, right: 1020 } } }, headers: { default: new Header({ children: headerChildren }) }, footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [textRun(footerText, { size: 16 })] })] }) }, children }] });
+        const blob = await Packer.toBlob(doc);
+        const downloadUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a'); link.href = downloadUrl; link.download = 'SK_PPL.docx'; document.body.appendChild(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+        showToast('SK PPL berhasil diekspor ke Word.', 'success');
+      } catch (error) {
+        console.error('Gagal membuat SK PPL DOCX', error);
+        showToast('SK PPL gagal dibuat. Periksa data kop dan coba kembali.', 'error');
+      }
     }
 
     function exportPplPresenceExcel() {
@@ -3405,18 +3693,20 @@
       showToast('Daftar hadir PPL berhasil diekspor.', 'success');
     }
 
-    function printPplPresencePdf() {
+    async function printPplPresencePdf() {
       document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
-      const rows = appData.ppl.map((item, index) => [index + 1, item.nama, item.nim, item.instansi, item.pembimbingLapangan || 'Belum Ditentukan', '', '']);
-      exportPplPrintView('Daftar Hadir PPL per Instansi', rows.map(row => row.map(value => `<td>${value}</td>`).join('')), ['No', 'Nama', 'NIM', 'Instansi', 'Dosen Pembimbing', 'Tanggal', 'Tanda Tangan']);
+      const printWindow = window.open('', '_blank', 'width=1000,height=800');
+      if (!printWindow) { showToast('Izinkan popup untuk mencetak PDF.', 'warning'); return; }
+      await ensureDocumentSettingsLoaded();
+      const grouped = new Map();
+      (appData.ppl || []).forEach(item => { const name = item.instansi || 'Belum ditentukan'; if (!grouped.has(name)) grouped.set(name, []); grouped.get(name).push(item); });
+      const pages = [...grouped.entries()].map(([instansi, items]) => `<article class="document-page">${renderKopHtml()}<h2 class="attachment-title">DAFTAR HADIR PPL</h2><p>Instansi : ${htmlEscape(instansi)}</p><table class="doc-table"><thead><tr>${['No', 'Nama', 'NIM', 'Dosen Pembimbing', 'Tanggal', 'Tanda Tangan'].map(header => `<th>${header}</th>`).join('')}</tr></thead><tbody>${items.map((item, index) => `<tr><td>${index + 1}</td><td>${htmlEscape(item.nama)}</td><td>${htmlEscape(item.nim)}</td><td>${htmlEscape(item.pembimbingLapangan || 'Belum ditentukan')}</td><td></td><td></td></tr>`).join('')}</tbody></table>${renderDocumentFooterHtml()}</article>`).join('');
+      openPplPrintDocument('Daftar Hadir PPL per Instansi', pages || `<article class="document-page">${renderKopHtml()}<p>Belum ada data PPL.</p>${renderDocumentFooterHtml()}</article>`, true, printWindow);
     }
 
     function exportPplPrintView(title, rowHtml, headers = ['No', 'Nama', 'NIM', 'Instansi', 'Lokasi', 'Dosen Pembimbing', 'Status']) {
-      const printWindow = window.open('', '_blank', 'width=1000,height=700');
-      if (!printWindow) { showToast('Izinkan popup untuk mencetak PDF.', 'warning'); return; }
-      printWindow.document.write(`<!doctype html><html><head><title>${title}</title><style>body{font-family:Inter,Arial,sans-serif;color:#0f172a;margin:24px}h1{text-align:center;color:#064e3b}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left}th{background:#ecfdf5}@media print{@page{size:A4 landscape;margin:12mm}}</style></head><body><h1>${title}</h1><table><thead><tr>${headers.map(header => `<th>${header}</th>`).join('')}</tr></thead><tbody>${rowHtml.map(row => `<tr>${row}</tr>`).join('')}</tbody></table></body></html>`);
-      printWindow.document.close();
-      printWindow.onload = () => printWindow.print();
+      const table = `<article class="document-page">${renderKopHtml()}<h1 class="attachment-title">${htmlEscape(title)}</h1><table class="doc-table"><thead><tr>${headers.map(header => `<th>${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody>${rowHtml.map(row => `<tr>${row}</tr>`).join('')}</tbody></table>${renderDocumentFooterHtml()}</article>`;
+      openPplPrintDocument(title, table, true);
     }
 
     function parseLegacyPplPeriode(value) {
@@ -3454,6 +3744,21 @@
     function renderPplExportDropdownMarkup() {
       return `<div class="relative"><button type="button" onclick="togglePplExportDropdown(event)" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="download" class="w-4 h-4"></i>Export<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button><div id="ppl-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] w-64 rounded-2xl border border-slate-200 bg-white shadow-elevated p-2 z-30"><button onclick="exportPplSuratExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Export Excel</small></span></button><button onclick="printPplSuratPdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Cetak / PDF</small></span></button><div class="border-t border-slate-100 my-1"></div><button onclick="exportPplPresenceExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="clipboard-list" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Excel</small></span></button><button onclick="printPplPresencePdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="printer" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Cetak/PDF</small></span></button></div></div>`;
     }
+
+    function normalizePplExportMarkup(markup) {
+      return markup
+        .replaceAll('onclick="exportPplSuratExcel()"', 'onclick="exportSkPplDocx()"')
+        .replaceAll('onclick="printPplSuratPdf()"', 'onclick="printSkPplPdf()"')
+        .replace('Surat PPL</strong><small class="block text-slate-400">Export Excel', 'SK PPL — Word</strong><small class="block text-slate-400">Unduh .docx')
+        .replace('Surat PPL</strong><small class="block text-slate-400">Cetak / PDF', 'SK PPL — PDF</strong><small class="block text-slate-400">Cetak / Simpan PDF')
+        .replace('<i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>SK PPL — Word', '<i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>SK PPL — Word');
+    }
+
+    const renderPplTableViewLegacy = renderPplTableView;
+    renderPplTableView = function (...args) { return normalizePplExportMarkup(renderPplTableViewLegacy(...args)); };
+
+    const renderPplExportDropdownMarkupLegacy = renderPplExportDropdownMarkup;
+    renderPplExportDropdownMarkup = function () { return normalizePplExportMarkup(renderPplExportDropdownMarkupLegacy()); };
 
     function togglePplExportDropdown(event) {
       event?.stopPropagation();
@@ -5405,10 +5710,7 @@
 
           <!-- Pratinjau Lembar Surat Resmi -->
           <div id="print-preview-area" class="p-6 rounded-xl border border-slate-300 bg-white shadow-inner text-slate-900 space-y-4 text-xs leading-relaxed">
-            <div class="border-b-2 border-slate-900 pb-3 text-center">
-              <p class="font-display font-bold text-sm uppercase tracking-wide">Program Studi Teknik Informatika</p>
-              <p class="text-[11px] text-slate-600">Fakultas Teknik & Ilmu Komputer • Sistem Layanan Akademik PundakProdi</p>
-            </div>
+            ${renderKopHtml()}
             
             <div class="text-center space-y-0.5">
               <p class="font-bold underline uppercase text-sm">${title}</p>
@@ -5438,6 +5740,7 @@
                 </div>
               </div>
             </div>
+            ${renderDocumentFooterHtml()}
           </div>
         </div>
       `;
