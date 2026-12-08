@@ -4352,11 +4352,12 @@
       const matches = getSidangAkhirEligibleStudents().filter(student => !normalizedQuery || String(student.nama || '').toLowerCase().includes(normalizedQuery) || String(student.nim || '').toLowerCase().includes(normalizedQuery)).slice(0, 8);
       input.dataset.matches = JSON.stringify(matches);
       input.dataset.highlightedIndex = '-1';
-      input.setAttribute('aria-expanded', matches.length ? 'true' : 'false');
-      list.classList.toggle('hidden', !matches.length);
+      const showList = matches.length > 0 || Boolean(normalizedQuery);
       list.innerHTML = matches.length
         ? matches.map((student, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectSidangAkhirMahasiswa('${target}', ${index})" class="w-full px-3 py-2.5 text-left text-sm hover:bg-emerald-50"><span class="font-semibold text-slate-800">${htmlEscape(student.nama)}</span><span class="mt-0.5 block font-mono text-xs text-slate-500">${htmlEscape(student.nim)}</span></button>`).join('')
         : normalizedQuery ? '<div class="px-3 py-3 text-xs font-medium text-amber-800">Tidak ada mahasiswa dengan status Sempro Disetujui yang cocok dengan pencarian.</div>' : '';
+      if (showList) openAutocompleteDropdown(input, list);
+      else hideAutocompleteDropdown(list);
     }
 
     function selectSidangAkhirMahasiswa(target, index) {
@@ -4368,7 +4369,7 @@
       document.getElementById(ids.nama).value = student.nama;
       input.value = `${student.nama} — ${student.nim}`;
       updateSidangAkhirFields(target, student.nim);
-      document.getElementById(ids.list)?.classList.add('hidden');
+      hideAutocompleteDropdown(ids.list);
       input.setAttribute('aria-expanded', 'false');
     }
 
@@ -4389,14 +4390,14 @@
         event.preventDefault();
         selectSidangAkhirMahasiswa(target, highlighted);
       } else if (event.key === 'Escape') {
-        list.classList.add('hidden');
+        hideAutocompleteDropdown(list);
         input.setAttribute('aria-expanded', 'false');
       }
     }
 
     function closeSidangAkhirMahasiswaList(target) {
       const ids = getSidangAkhirStudentIds(target);
-      document.getElementById(ids.list)?.classList.add('hidden');
+      hideAutocompleteDropdown(ids.list);
       document.getElementById(ids.input)?.setAttribute('aria-expanded', 'false');
     }
 
@@ -5575,6 +5576,77 @@
       return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
     }
 
+    const autocompleteDropdownStates = new Map();
+    let activeAutocompleteDropdown = null;
+
+    function updateAutocompleteDropdownPosition() {
+      const active = activeAutocompleteDropdown;
+      if (!active || !active.input.isConnected || !active.list.isConnected || active.list.classList.contains('hidden')) return;
+      const rect = active.input.getBoundingClientRect();
+      const margin = 8;
+      const gap = 4;
+      const below = Math.max(0, window.innerHeight - rect.bottom - margin - gap);
+      const above = Math.max(0, rect.top - margin - gap);
+      const openAbove = below < 180 && above > below;
+      const available = openAbove ? above : below || above;
+      const maxHeight = Math.min(280, available);
+      const width = Math.min(rect.width, window.innerWidth - margin * 2);
+      const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+      const height = Math.min(active.list.scrollHeight || 180, maxHeight);
+      const top = openAbove ? Math.max(margin, rect.top - gap - height) : Math.min(window.innerHeight - height - margin, rect.bottom + gap);
+      active.list.style.left = `${left}px`;
+      active.list.style.top = `${Math.max(margin, top)}px`;
+      active.list.style.width = `${width}px`;
+      active.list.style.maxHeight = `${Math.max(0, maxHeight)}px`;
+      active.list.style.overflowY = 'auto';
+      active.list.style.position = 'fixed';
+      active.list.style.zIndex = '10060';
+      active.list.style.marginTop = '0';
+      active.list.dataset.placement = openAbove ? 'top' : 'bottom';
+    }
+
+    function openAutocompleteDropdown(inputOrId, listOrId) {
+      const input = typeof inputOrId === 'string' ? document.getElementById(inputOrId) : inputOrId;
+      const list = typeof listOrId === 'string' ? document.getElementById(listOrId) : listOrId;
+      if (!input || !list || !list.innerHTML.trim()) return;
+      if (activeAutocompleteDropdown?.list !== list) hideAutocompleteDropdown(activeAutocompleteDropdown?.list);
+      let state = autocompleteDropdownStates.get(list);
+      if (!state) {
+        const placeholder = document.createElement('span');
+        placeholder.hidden = true;
+        placeholder.setAttribute('data-autocomplete-placeholder', '');
+        list.parentNode?.insertBefore(placeholder, list);
+        state = { placeholder };
+        autocompleteDropdownStates.set(list, state);
+      }
+      document.body.appendChild(list);
+      list.classList.remove('hidden');
+      input.setAttribute('aria-expanded', 'true');
+      activeAutocompleteDropdown = { input, list };
+      updateAutocompleteDropdownPosition();
+    }
+
+    function hideAutocompleteDropdown(listOrId = activeAutocompleteDropdown?.list) {
+      const list = typeof listOrId === 'string' ? document.getElementById(listOrId) : listOrId;
+      if (!list) return;
+      list.classList.add('hidden');
+      const state = autocompleteDropdownStates.get(list);
+      if (state?.placeholder?.parentNode) {
+        state.placeholder.parentNode.insertBefore(list, state.placeholder);
+        state.placeholder.remove();
+        autocompleteDropdownStates.delete(list);
+      }
+      list.removeAttribute('style');
+      delete list.dataset.placement;
+      if (activeAutocompleteDropdown?.list === list) {
+        activeAutocompleteDropdown.input.setAttribute('aria-expanded', 'false');
+        activeAutocompleteDropdown = null;
+      }
+    }
+
+    document.addEventListener('scroll', updateAutocompleteDropdownPosition, true);
+    window.addEventListener('resize', updateAutocompleteDropdownPosition);
+
     function renderKopHtml() {
       if (kopSettings.mode === 'image' && kopSettings.fullImage) return `<div class="document-kop-image"><img src="${kopSettings.fullImage}" style="width:${Number(kopSettings.width) || 100}%;height:${Number(kopSettings.height) || 2.4}cm;object-fit:contain"></div>`;
       const rows = kopSettings.rows || defaultKopSettings.rows;
@@ -6042,14 +6114,13 @@
       const matches = getSemproLecturerNames(inputId).filter(name => !normalizedQuery || name.toLowerCase().includes(normalizedQuery)).slice(0, 8);
       input.dataset.matchCount = String(matches.length);
       input.dataset.highlightedIndex = '-1';
-      list.classList.remove('hidden');
-      input.setAttribute('aria-expanded', 'true');
       list.innerHTML = matches.length ? matches.map((name, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectSemproLecturer('${inputId}', ${index})" class="w-full px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-emerald-50"><span class="font-medium">${htmlEscape(name)}</span></button>`).join('') : '<div class="px-3 py-3 text-xs text-slate-500">Tidak ada dosen yang cocok</div>';
       input.dataset.matches = JSON.stringify(matches);
+      openAutocompleteDropdown(input, list);
     }
 
     function closeSemproLecturerList(inputId) {
-      document.getElementById(`${inputId}-list`)?.classList.add('hidden');
+      hideAutocompleteDropdown(`${inputId}-list`);
       document.getElementById(inputId)?.setAttribute('aria-expanded', 'false');
     }
 
@@ -7734,8 +7805,8 @@
       pplInstansiMatches = [];
       pplMahasiswaIndex = -1;
       pplInstansiIndex = -1;
-      document.getElementById('layanan-mahasiswa-list')?.classList.add('hidden');
-      document.getElementById('layanan-instansi-list')?.classList.add('hidden');
+      hideAutocompleteDropdown('layanan-mahasiswa-list');
+      hideAutocompleteDropdown('layanan-instansi-list');
     }
 
     function filterPplMahasiswa(value) {
@@ -7750,9 +7821,9 @@
       pplMahasiswaIndex = -1;
       const q = String(value || '').trim().toLowerCase();
       pplMahasiswaMatches = appData.mahasiswaAktif.filter(m => !q || String(m.nama || '').toLowerCase().includes(q) || String(m.nim || '').toLowerCase().includes(q)).slice(0, 8);
-      input.setAttribute('aria-expanded', pplMahasiswaMatches.length ? 'true' : 'false');
-      list.classList.toggle('hidden', pplMahasiswaMatches.length === 0);
       list.innerHTML = pplMahasiswaMatches.length ? pplMahasiswaMatches.map((m, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectPplMahasiswa('${m.nim}', '${String(m.nama).replace(/'/g, "\\'")}')" class="w-full px-3 py-2.5 text-left hover:bg-emerald-50 text-sm ${index === pplMahasiswaIndex ? 'bg-emerald-50' : ''}"><span class="font-semibold text-slate-800">${m.nama}</span><span class="block text-xs text-slate-500 mt-0.5">${m.nim}</span></button>`).join('') : `<div class="px-3 py-3 text-xs text-slate-500">Tidak ada data yang cocok</div>`;
+      if (pplMahasiswaMatches.length) openAutocompleteDropdown(input, list);
+      else hideAutocompleteDropdown(list);
     }
 
     function selectPplMahasiswa(nim, nama) {
@@ -7766,7 +7837,7 @@
       const ujikomNama = document.getElementById('ujikom-form-nama');
       if (ujikomNim) ujikomNim.value = nim;
       if (ujikomNama) ujikomNama.value = nama;
-      document.getElementById('layanan-mahasiswa-list')?.classList.add('hidden');
+      hideAutocompleteDropdown('layanan-mahasiswa-list');
       document.getElementById('layanan-mahasiswa-input')?.setAttribute('aria-expanded', 'false');
     }
 
@@ -7783,7 +7854,7 @@
         const m = pplMahasiswaMatches[pplMahasiswaIndex];
         if (m) selectPplMahasiswa(m.nim, m.nama);
       } else if (event.key === 'Escape') {
-        list.classList.add('hidden');
+        hideAutocompleteDropdown(list);
       }
     }
 
@@ -7796,16 +7867,16 @@
       pplInstansiIndex = -1;
       const q = String(value || '').trim().toLowerCase();
       pplInstansiMatches = instansiPpl.filter(item => !q || [item.nama, item.lokasi, item.picName, item.picPhone].some(v => String(v || '').toLowerCase().includes(q))).slice(0, 8);
-      input.setAttribute('aria-expanded', pplInstansiMatches.length ? 'true' : 'false');
-      list.classList.toggle('hidden', pplInstansiMatches.length === 0);
       list.innerHTML = pplInstansiMatches.length ? pplInstansiMatches.map((item, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectPplInstansi('${item.nama.replace(/'/g, "\\'")}', '${item.lokasi.replace(/'/g, "\\'")}')" class="w-full px-3 py-2.5 text-left hover:bg-emerald-50 text-sm ${index === pplInstansiIndex ? 'bg-emerald-50' : ''}"><span class="font-semibold text-slate-800">${item.nama}</span><span class="block text-xs text-slate-500 mt-0.5">${item.lokasi}</span></button>`).join('') : `<div class="px-3 py-3 text-xs text-slate-500">Tidak ada data yang cocok</div>`;
+      if (pplInstansiMatches.length) openAutocompleteDropdown(input, list);
+      else hideAutocompleteDropdown(list);
     }
 
     function selectPplInstansi(nama, lokasi) {
       document.getElementById('layanan-instansi').value = nama;
       document.getElementById('layanan-instansi-input').value = nama;
       document.getElementById('layanan-lokasi').value = lokasi;
-      document.getElementById('layanan-instansi-list')?.classList.add('hidden');
+      hideAutocompleteDropdown('layanan-instansi-list');
     }
 
     function handlePplInstansiKeydown(event) {
@@ -7820,7 +7891,7 @@
         event.preventDefault();
         const item = pplInstansiMatches[pplInstansiIndex];
         if (item) selectPplInstansi(item.nama, item.lokasi);
-      } else if (event.key === 'Escape') list.classList.add('hidden');
+      } else if (event.key === 'Escape') hideAutocompleteDropdown(list);
     }
 
     const ujikomStatusOptions = workflowStatusOptions;
@@ -8155,15 +8226,16 @@
       editPplMahasiswaIndex = -1;
       const q = String(value || '').trim().toLowerCase();
       editPplMahasiswaMatches = appData.mahasiswaAktif.filter(m => !q || String(m.nama || '').toLowerCase().includes(q) || String(m.nim || '').toLowerCase().includes(q)).slice(0, 8);
-      list.classList.toggle('hidden', editPplMahasiswaMatches.length === 0);
       list.innerHTML = editPplMahasiswaMatches.length ? editPplMahasiswaMatches.map((m, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectEditPplMahasiswa('${m.nim}', '${String(m.nama).replace(/'/g, "\\'")}')" class="w-full px-3 py-2.5 text-left hover:bg-emerald-50 text-sm ${index === editPplMahasiswaIndex ? 'bg-emerald-50' : ''}"><span class="font-semibold text-slate-800">${m.nama}</span><span class="block text-xs text-slate-500 mt-0.5">${m.nim}</span></button>`).join('') : `<div class="px-3 py-3 text-xs text-slate-500">Tidak ada data yang cocok</div>`;
+      if (editPplMahasiswaMatches.length) openAutocompleteDropdown(input, list);
+      else hideAutocompleteDropdown(list);
     }
 
     function selectEditPplMahasiswa(nim, nama) {
       document.getElementById('edit-ppl-mahasiswa-nim').value = nim;
       document.getElementById('edit-ppl-mahasiswa-nama').value = nama;
       document.getElementById('edit-ppl-mahasiswa-input').value = `${nama} — ${nim}`;
-      document.getElementById('edit-ppl-mahasiswa-list')?.classList.add('hidden');
+      hideAutocompleteDropdown('edit-ppl-mahasiswa-list');
     }
 
     function handleEditPplMahasiswaKeydown(event) {
@@ -8178,7 +8250,7 @@
         event.preventDefault();
         const m = editPplMahasiswaMatches[editPplMahasiswaIndex];
         if (m) selectEditPplMahasiswa(m.nim, m.nama);
-      } else if (event.key === 'Escape') list.classList.add('hidden');
+      } else if (event.key === 'Escape') hideAutocompleteDropdown(list);
     }
 
     function filterEditPplInstansi(value) {
@@ -8190,15 +8262,16 @@
       editPplInstansiIndex = -1;
       const q = String(value || '').trim().toLowerCase();
       editPplInstansiMatches = instansiPpl.filter(item => !q || [item.nama, item.lokasi, item.picName, item.picPhone].some(v => String(v || '').toLowerCase().includes(q))).slice(0, 8);
-      list.classList.toggle('hidden', editPplInstansiMatches.length === 0);
       list.innerHTML = editPplInstansiMatches.length ? editPplInstansiMatches.map((item, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectEditPplInstansi('${item.nama.replace(/'/g, "\\'")}', '${item.lokasi.replace(/'/g, "\\'")}')" class="w-full px-3 py-2.5 text-left hover:bg-emerald-50 text-sm ${index === editPplInstansiIndex ? 'bg-emerald-50' : ''}"><span class="font-semibold text-slate-800">${item.nama}</span><span class="block text-xs text-slate-500 mt-0.5">${item.lokasi}</span></button>`).join('') : `<div class="px-3 py-3 text-xs text-slate-500">Tidak ada data yang cocok</div>`;
+      if (editPplInstansiMatches.length) openAutocompleteDropdown(input, list);
+      else hideAutocompleteDropdown(list);
     }
 
     function selectEditPplInstansi(nama, lokasi) {
       document.getElementById('edit-ppl-instansi').value = nama;
       document.getElementById('edit-ppl-instansi-input').value = nama;
       document.getElementById('edit-ppl-lokasi').value = lokasi;
-      document.getElementById('edit-ppl-instansi-list')?.classList.add('hidden');
+      hideAutocompleteDropdown('edit-ppl-instansi-list');
     }
 
     function handleEditPplInstansiKeydown(event) {
@@ -8213,7 +8286,7 @@
         event.preventDefault();
         const item = editPplInstansiMatches[editPplInstansiIndex];
         if (item) selectEditPplInstansi(item.nama, item.lokasi);
-      } else if (event.key === 'Escape') list.classList.add('hidden');
+      } else if (event.key === 'Escape') hideAutocompleteDropdown(list);
     }
 
     function openPplEditModal(itemId) {
@@ -8949,16 +9022,8 @@
     // =========================================================================
     document.addEventListener('click', (event) => {
       closeTopDropdowns();
-      const mahasiswaList = document.getElementById('public-mahasiswa-list');
-      const mahasiswaBox = document.getElementById('public-mahasiswa-combobox');
-      if (mahasiswaList && mahasiswaBox && !mahasiswaBox.contains(event.target)) {
-        mahasiswaList.classList.add('hidden');
-        document.getElementById('public-mahasiswa-input')?.setAttribute('aria-expanded', 'false');
-      }
-      ['layanan-mahasiswa-list', 'layanan-instansi-list', 'edit-ppl-mahasiswa-list', 'edit-ppl-instansi-list', 'sidang-akhir-edit-mahasiswa-list'].forEach(id => {
-        const list = document.getElementById(id);
-        if (list && event.target && !event.target.closest(`#${id.replace('-list', '-combobox')}`)) list.classList.add('hidden');
-      });
+      const activeAutocomplete = activeAutocompleteDropdown;
+      if (activeAutocomplete && event.target && !activeAutocomplete.input.contains(event.target) && !activeAutocomplete.list.contains(event.target)) hideAutocompleteDropdown(activeAutocomplete.list);
       const exportMenu = document.getElementById('ppl-export-dropdown');
       if (exportMenu && !exportMenu.classList.contains('hidden') && !event.target.closest('#ppl-export-dropdown')) exportMenu.classList.add('hidden');
       const skripsiJudulExportContainer = document.getElementById('skripsi-judul-export-container');
@@ -9371,14 +9436,15 @@
       const studentPool = publicMahasiswaSemproOnly ? getSidangAkhirEligibleStudents() : appData.mahasiswaAktif;
       publicMahasiswaMatches = studentPool.filter(m => !q || String(m.nama || '').toLowerCase().includes(q) || (!publicMahasiswaSearchNameOnly && String(m.nim || '').toLowerCase().includes(q))).slice(0, 8);
       const showEmptyState = input.dataset.showEmpty === 'true' && Boolean(q);
-      const showList = publicMahasiswaMatches.length > 0 || showEmptyState;
-      input.setAttribute('aria-expanded', showList ? 'true' : 'false');
-      list.classList.toggle('hidden', !showList);
+      const showStatusEmpty = publicMahasiswaSemproOnly && Boolean(q);
+      const showList = publicMahasiswaMatches.length > 0 || showEmptyState || showStatusEmpty;
       list.innerHTML = publicMahasiswaMatches.length ? publicMahasiswaMatches.map((m, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectPublicMahasiswa('${m.nim}', '${m.nama.replace(/'/g, "\\'")}')" class="w-full px-3 py-2.5 text-left hover:bg-emerald-50 text-sm ${index === publicMahasiswaIndex ? 'bg-emerald-50' : ''}"><span class="font-semibold text-slate-800">${m.nama}</span><span class="block text-xs text-slate-500 font-mono mt-0.5">${m.nim}</span></button>`).join('') : showEmptyState ? `<div class="px-3 py-3 text-xs text-slate-500">Mahasiswa tidak ditemukan</div>` : publicMahasiswaSemproOnly && q ? '<div class="px-3 py-3 text-xs font-medium text-amber-800">Tidak ada mahasiswa dengan status Sempro Disetujui yang cocok dengan pencarian.</div>' : '';
+      if (showList) openAutocompleteDropdown(input, list);
+      else hideAutocompleteDropdown(list);
     }
 
     function closePublicMahasiswaList() {
-      document.getElementById('public-mahasiswa-list')?.classList.add('hidden');
+      hideAutocompleteDropdown('public-mahasiswa-list');
       document.getElementById('public-mahasiswa-input')?.setAttribute('aria-expanded', 'false');
     }
 
