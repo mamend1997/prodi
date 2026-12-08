@@ -1009,11 +1009,38 @@
       });
     }
 
+    const workflowStatusOptions = [
+      ['MENUNGGU_KAPRODI', 'Sedang Ditinjau'],
+      ['REVISI', 'Perlu Revisi'],
+      ['MENUNGGU_STAF', 'Verifikasi Staf'],
+      ['DISETUJUI', 'Disetujui'],
+      ['DITOLAK', 'Ditolak']
+    ];
+
+    function normalizeWorkflowStatus(status) {
+      if (status == null || String(status).trim() === '') return status;
+      const value = String(status).trim();
+      const key = value.toUpperCase().replace(/[\s-]+/g, '_');
+      const aliases = {
+        MENUNGGU_ACC_KAPRODI: 'MENUNGGU_KAPRODI',
+        SEDANG_DITINJAU: 'MENUNGGU_KAPRODI',
+        VERIFIKASI_STAF: 'MENUNGGU_STAF',
+        PERLU_REVISI: 'REVISI'
+      };
+      return aliases[key] || (workflowStatusOptions.some(([code]) => code === key) ? key : value);
+    }
+
+    function getWorkflowStatusLabel(status) {
+      const normalized = normalizeWorkflowStatus(status);
+      return workflowStatusOptions.find(([code]) => code === normalized)?.[1] || String(status || 'Belum Ditentukan');
+    }
+
     function normalizeUjikomRecord(item) {
       const rawGelombang = String(item?.gelombang || '1');
       const waveMatch = rawGelombang.match(/\d+/);
       return {
         ...item,
+        status: normalizeWorkflowStatus(item?.status),
         gelombang: waveMatch && Number(waveMatch[0]) > 0 ? waveMatch[0] : '1',
         penguji1: String(item?.penguji1 || item?.asesor || '').trim() || 'Belum Ditentukan',
         penguji2: String(item?.penguji2 || '').trim() || 'Belum Ditentukan',
@@ -1030,13 +1057,13 @@
               appData[key] = key === 'ppl' ? stored[key].map(item => {
                 const statusKerja = normalizeStatusKerja(item.statusKerja || item.keteranganKerja);
                 const residence = item.tempatTinggalSaatIni || item.tempatTinggal || item.residence || {};
-                return { ...item, statusKerja, keteranganKerja: statusKerja, tempatBekerja: statusKerja === 'Sudah Bekerja' ? (item.tempatBekerja || '') : '', tempatTinggalSaatIni: {
+                return { ...item, status: normalizeWorkflowStatus(item.status), statusKerja, keteranganKerja: statusKerja, tempatBekerja: statusKerja === 'Sudah Bekerja' ? (item.tempatBekerja || '') : '', tempatTinggalSaatIni: {
                   alamat: String(residence?.alamat || item?.alamat || '').trim(),
                   desaKelurahan: String(residence?.desaKelurahan || item?.desaKelurahan || '').trim(),
                   kecamatan: String(residence?.kecamatan || item?.kecamatan || '').trim(),
                   kotaKabupaten: String(residence?.kotaKabupaten || item?.kotaKabupaten || '').trim()
                 } };
-              }) : key === 'ujikom' ? stored[key].map(normalizeUjikomRecord) : stored[key];
+              }) : key === 'ujikom' ? stored[key].map(normalizeUjikomRecord) : stored[key].map(item => ({ ...item, status: normalizeWorkflowStatus(item.status) }));
             }
           });
         }
@@ -2434,6 +2461,7 @@
     }
 
     function renderStatusBadge(status) {
+      status = normalizeWorkflowStatus(status);
       switch (status) {
         case 'MENUNGGU_STAF':
           return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
@@ -2441,15 +2469,15 @@
                   </span>`;
         case 'MENUNGGU_KAPRODI':
           return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200/80">
-                    <span class="w-1.5 h-1.5 rounded-full bg-teal-600"></span> Menunggu ACC Kaprodi
+                    <span class="w-1.5 h-1.5 rounded-full bg-teal-600"></span> Sedang Ditinjau
                   </span>`;
         case 'DISETUJUI':
           return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
                     <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600"></i> Disetujui
                   </span>`;
         case 'REVISI':
-          return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200/80">
-                    <i data-lucide="alert-circle" class="w-3.5 h-3.5 text-rose-600"></i> Perlu Revisi
+          return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
+                    <i data-lucide="alert-circle" class="w-3.5 h-3.5 text-amber-600"></i> Perlu Revisi
                   </span>`;
         case 'DITOLAK':
           return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-800 border border-red-200/80">
@@ -3157,7 +3185,7 @@
 
             <div style="animation-delay: 90ms" onclick="navigate('skripsi-judul')" class="stagger-item interactive-card cursor-pointer bg-white p-5 rounded-2xl border ${currentRole === 'kaprodi' ? 'border-emerald-400 ring-2 ring-emerald-500/15' : 'border-slate-200/90'} shadow-soft">
               <div class="flex items-center justify-between">
-                <span class="text-sm font-medium text-slate-600">Menunggu ACC Kaprodi</span>
+                <span class="text-sm font-medium text-slate-600">Sedang Ditinjau</span>
                 <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
                   <i data-lucide="stamp" class="w-4 h-4"></i>
                 </div>
@@ -3653,6 +3681,8 @@
       if (!table || !headerRow) return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
 
       const headers = [...headerRow.children];
+      headers.forEach(header => header.classList.remove('text-right'));
+      headers.forEach(header => header.classList.add('text-center', 'align-middle'));
       const nameIndex = headers.findIndex(cell => cell.textContent.trim() === 'Nama');
       const instansiIndex = headers.findIndex(cell => cell.textContent.trim() === 'Instansi & Lokasi PPL');
       if (nameIndex < 0 || instansiIndex < 0) return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
@@ -3681,7 +3711,7 @@
         const nimValue = nameParagraphs[1]?.textContent.trim() || '-';
         nameParagraphs[1]?.remove();
         const nimCell = document.createElement('td');
-        nimCell.className = 'py-4 px-3 align-top font-mono text-slate-700 whitespace-nowrap';
+        nimCell.className = 'py-4 px-3 font-mono text-slate-700 whitespace-nowrap';
         nimCell.textContent = nimValue;
         nameCell.before(nimCell);
 
@@ -3690,7 +3720,7 @@
         const institutionValue = institutionParagraphs[0]?.textContent.trim() || '';
         if (!institutionValue || institutionValue === 'undefined' || institutionValue === 'null') institutionParagraphs[0]?.replaceChildren(document.createTextNode('Belum Diisi'));
         const locationCell = document.createElement('td');
-        locationCell.className = 'py-4 px-3 align-top text-slate-700';
+        locationCell.className = 'py-4 px-3 text-slate-700';
         if (locationParagraph) {
           locationParagraph.classList.remove('text-xs', 'text-slate-500', 'mt-0.5');
           locationParagraph.classList.add('leading-relaxed');
@@ -3700,6 +3730,14 @@
           locationCell.textContent = 'Belum Ditentukan';
         }
         institutionCell.after(locationCell);
+      });
+      table.querySelectorAll('tbody td').forEach(cell => {
+        cell.classList.remove('align-top', 'text-right');
+        cell.classList.add('align-middle', 'text-center');
+      });
+      table.querySelectorAll('tbody td:last-child > div').forEach(group => {
+        group.classList.remove('justify-end');
+        group.classList.add('justify-center');
       });
       return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
     }
@@ -3945,7 +3983,7 @@
           && (ujikomFilters.gelombang === 'ALL' || getUjikomGelombang(item) === ujikomFilters.gelombang)
           && (ujikomFilters.penguji1 === 'ALL' || String(item.penguji1 || 'Belum Ditentukan') === ujikomFilters.penguji1)
           && (ujikomFilters.penguji2 === 'ALL' || String(item.penguji2 || 'Belum Ditentukan') === ujikomFilters.penguji2)
-          && (ujikomFilters.status === 'ALL' || item.status === ujikomFilters.status);
+          && (ujikomFilters.status === 'ALL' || normalizeWorkflowStatus(item.status) === ujikomFilters.status);
       });
     }
 
@@ -3962,10 +4000,11 @@
     }
 
     function getUjikomFilterStatusOptions() {
-      const configured = ujikomStatusOptions.map(([value, label]) => [value, label]);
+      const configured = workflowStatusOptions.map(([value, label]) => [value, label]);
       const known = new Set(configured.map(([value]) => value));
       (appData.ujikom || []).forEach(item => {
-        if (item.status && !known.has(item.status)) configured.push([item.status, item.status]);
+        const status = normalizeWorkflowStatus(item.status);
+        if (status && !known.has(status)) configured.push([status, getWorkflowStatusLabel(status)]);
       });
       return configured;
     }
@@ -4749,14 +4788,6 @@
       });
     }
 
-    const pplStatusLabels = {
-      MENUNGGU_STAF: 'Verifikasi Staf',
-      MENUNGGU_KAPRODI: 'Menunggu ACC Kaprodi',
-      DISETUJUI: 'Disetujui',
-      REVISI: 'Perlu Revisi',
-      DITOLAK: 'Ditolak'
-    };
-
     function isUnassignedPplDpl(value) {
       const dpl = String(value || '').trim().toLowerCase();
       return !dpl || dpl === 'belum ditentukan';
@@ -4767,7 +4798,7 @@
       const dpl = String(item.pembimbingLapangan || '').trim();
       return (pplFilterInstansi === 'ALL' || instansi === pplFilterInstansi)
         && (pplFilterDpl === 'ALL' || (pplFilterDpl === '__UNASSIGNED__' ? isUnassignedPplDpl(dpl) : dpl === pplFilterDpl))
-        && (pplFilterStatus === 'ALL' || item.status === pplFilterStatus);
+        && (pplFilterStatus === 'ALL' || normalizeWorkflowStatus(item.status) === pplFilterStatus);
     }
 
     function renderPplFilterPanel(rawList) {
@@ -4777,13 +4808,14 @@
         ...rawList.map(item => item.instansi)
       ].map(value => String(value || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
       const dplOptions = [...new Set(rawList.map(item => String(item.pembimbingLapangan || '').trim()).filter(value => value && !isUnassignedPplDpl(value)))].sort((a, b) => a.localeCompare(b, 'id'));
-      const statusOptions = [...new Set(rawList.map(item => item.status).filter(Boolean))];
+      const knownStatuses = new Set(workflowStatusOptions.map(([value]) => value));
+      const statusOptions = [...workflowStatusOptions.map(([value]) => value), ...new Set(rawList.map(item => normalizeWorkflowStatus(item.status)).filter(value => value && !knownStatuses.has(value)))];
       const hasActiveFilter = pplFilterInstansi !== 'ALL' || pplFilterDpl !== 'ALL' || pplFilterStatus !== 'ALL';
       const selectClass = 'w-full px-3 py-2.5 rounded-lg border border-emerald-100 bg-white text-sm text-slate-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15';
       return `<div id="ppl-filter-panel" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 px-4 sm:px-6 py-4 border-b border-emerald-100 bg-emerald-50/60">
         <label class="block text-xs font-semibold text-slate-600">Instansi<select onchange="setPplFilter('instansi', this.value)" class="${selectClass} mt-1.5"><option value="ALL">Semua Instansi</option>${instansiOptions.map(value => `<option value="${htmlEscape(value)}" ${pplFilterInstansi === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></label>
         <label class="block text-xs font-semibold text-slate-600">Dosen Pembimbing<select onchange="setPplFilter('dpl', this.value)" class="${selectClass} mt-1.5"><option value="ALL">Semua Dosen Pembimbing</option>${dplOptions.map(value => `<option value="${htmlEscape(value)}" ${pplFilterDpl === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}<option value="__UNASSIGNED__" ${pplFilterDpl === '__UNASSIGNED__' ? 'selected' : ''}>Belum Ditentukan</option></select></label>
-        <label class="block text-xs font-semibold text-slate-600">Status<select onchange="setPplFilter('status', this.value)" class="${selectClass} mt-1.5"><option value="ALL">Semua Status</option>${statusOptions.map(value => `<option value="${htmlEscape(value)}" ${pplFilterStatus === value ? 'selected' : ''}>${htmlEscape(pplStatusLabels[value] || value)}</option>`).join('')}</select></label>
+        <label class="block text-xs font-semibold text-slate-600">Status<select onchange="setPplFilter('status', this.value)" class="${selectClass} mt-1.5"><option value="ALL">Semua Status</option>${statusOptions.map(value => `<option value="${htmlEscape(value)}" ${pplFilterStatus === value ? 'selected' : ''}>${htmlEscape(getWorkflowStatusLabel(value))}</option>`).join('')}</select></label>
         <div class="flex items-end justify-end">${hasActiveFilter ? '<button onclick="resetPplFilters()" class="btn-press px-3.5 py-2.5 rounded-lg border border-emerald-200 bg-white text-emerald-800 text-xs font-semibold hover:bg-emerald-100">Reset Filter</button>' : '<span class="pb-2.5 text-xs text-slate-500">Semua pengajuan ditampilkan</span>'}</div>
       </div>`;
     }
@@ -4828,21 +4860,21 @@
             </div>
             ${renderPplFilterPanel(rawList)}
             <div class="overflow-x-auto">
-              <table class="w-full min-w-[980px] text-left border-collapse">
+              <table class="w-full min-w-[980px] border-collapse">
                 <thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600">
                   <th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllPplSelection(this.checked)" ${allSelected ? 'checked' : ''} class="accent-emerald-700"></th>
-                  <th class="w-16 py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">Instansi & Lokasi PPL</th><th class="py-3.5 px-3">Dosen Pembimbing</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-4 text-right">Aksi</th>
+                  <th class="w-16 py-3.5 px-3 text-center">No</th><th class="py-3.5 px-3 text-center">Nama</th><th class="py-3.5 px-3 text-center">Instansi & Lokasi PPL</th><th class="py-3.5 px-3 text-center">Dosen Pembimbing</th><th class="py-3.5 px-3 text-center">Status</th><th class="py-3.5 px-4 text-center">Aksi</th>
                 </tr></thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                   ${filteredList.length === 0 ? `<tr><td colspan="7" class="py-12 text-center text-slate-500"><p class="font-semibold text-slate-700">Tidak ada data PPL ditemukan</p><p class="text-xs text-slate-400 mt-1">Ubah kata kunci pencarian atau tambah pengajuan baru.</p></td></tr>` : filteredList.map((item, index) => `
                     <tr class="hover:bg-emerald-50/35 transition-colors">
                       <td class="py-4 px-4 text-center"><input type="checkbox" onchange="togglePplSelection('${item.id}', this.checked)" ${selectedPplIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td>
-                      <td class="py-4 px-3 text-slate-600">${index + 1}</td>
-                      <td class="py-4 px-3"><p class="font-bold text-slate-900">${item.nama}</p><p class="text-xs text-slate-500 font-mono mt-0.5">${item.nim}</p></td>
-                      <td class="py-4 px-3"><p class="font-semibold text-slate-800">${item.instansi}</p><p class="text-xs text-slate-500 mt-0.5">${item.lokasi}</p></td>
-                      <td class="py-4 px-3"><p class="font-semibold text-slate-800">${item.pembimbingLapangan || 'Belum Ditentukan'}</p></td>
-                      <td class="py-4 px-3">${renderStatusBadge(item.status)}<p class="text-[11px] text-slate-400 mt-1">Ajuan: ${item.tanggalAjuan}</p></td>
-                      <td class="py-4 px-4"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('ppl', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openPplEditModal('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeletePplConfirm('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td>
+                      <td class="py-4 px-3 text-center text-slate-600">${index + 1}</td>
+                      <td class="py-4 px-3 text-center"><p class="font-bold text-slate-900">${item.nama}</p><p class="text-xs text-slate-500 font-mono mt-0.5">${item.nim}</p></td>
+                      <td class="py-4 px-3 text-center"><p class="font-semibold text-slate-800">${item.instansi}</p><p class="text-xs text-slate-500 mt-0.5">${item.lokasi}</p></td>
+                      <td class="py-4 px-3 text-center"><p class="font-semibold text-slate-800">${item.pembimbingLapangan || 'Belum Ditentukan'}</p></td>
+                      <td class="py-4 px-3 text-center"><div class="flex min-h-10 items-center justify-center">${renderStatusBadge(item.status)}</div></td>
+                      <td class="py-4 px-4 text-center"><div class="flex justify-center gap-1.5"><button onclick="openDetailModal('ppl', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openPplEditModal('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeletePplConfirm('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td>
                     </tr>`).join('')}
                 </tbody>
               </table>
@@ -5594,8 +5626,8 @@
     // VIEW 9: LAPORAN
     // -------------------------------------------------------------------------
     function getLaporanStatusLabel(status) {
-      const labels = { MENUNGGU_STAF: 'Verifikasi Staf', MENUNGGU_KAPRODI: 'Menunggu ACC Kaprodi', DISETUJUI: 'Disetujui', REVISI: 'Perlu Revisi', DITOLAK: 'Ditolak', AKTIF: 'Aktif' };
-      return labels[String(status || '').toUpperCase()] || String(status || 'Belum Ditentukan');
+      const label = getWorkflowStatusLabel(status);
+      return label === String(status || '') ? (String(status || '').toUpperCase() === 'AKTIF' ? 'Aktif' : label) : label;
     }
 
     function getLaporanStudentByNim(nim) {
@@ -5644,13 +5676,13 @@
 
     function getLaporanStatusOptions() {
       const statuses = [
-        'MENUNGGU_STAF', 'MENUNGGU_KAPRODI', 'DISETUJUI', 'REVISI', 'DITOLAK', 'Aktif',
+        ...workflowStatusOptions.map(([value]) => value), 'Aktif',
         ...(appData.ppl || []).map(item => item.status),
         ...(appData.ujikom || []).map(item => item.status),
         ...(appData.skripsiJudul || []).map(item => item.status),
         ...(appData.sidangAkhir || []).map(item => item.status),
         ...(appData.mahasiswaAktif || []).map(item => item.status || 'Aktif')
-      ].map(status => String(status || '').trim()).filter(Boolean);
+      ].map(status => normalizeWorkflowStatus(String(status || '').trim())).filter(Boolean);
       return [...new Set(statuses)].sort((a, b) => getLaporanStatusLabel(a).localeCompare(getLaporanStatusLabel(b), 'id'))
         .map(status => [status, getLaporanStatusLabel(status)]);
     }
@@ -5658,7 +5690,7 @@
     function getLaporanFilteredRecords(module) {
       const records = appData[module] || [];
       return records.filter(item => {
-        if (laporanFilters.status !== 'ALL' && String(item.status || 'Aktif') !== laporanFilters.status) return false;
+        if (laporanFilters.status !== 'ALL' && normalizeWorkflowStatus(item.status || 'Aktif') !== normalizeWorkflowStatus(laporanFilters.status)) return false;
         if (laporanFilters.angkatanKelas !== 'ALL' && getLaporanAngkatanKelas(item).value !== laporanFilters.angkatanKelas) return false;
         if (laporanFilters.gelombang !== 'ALL' && (module !== 'ujikom' || getUjikomGelombang(item) !== laporanFilters.gelombang)) return false;
         if (laporanFilters.dosen !== 'ALL' && !getLaporanDosenNames(item, module).includes(laporanFilters.dosen)) return false;
@@ -6980,13 +7012,7 @@
       } else if (event.key === 'Escape') list.classList.add('hidden');
     }
 
-    const ujikomStatusOptions = [
-      ['MENUNGGU_STAF', 'Verifikasi Staf'],
-      ['MENUNGGU_KAPRODI', 'Menunggu ACC Kaprodi'],
-      ['DISETUJUI', 'Disetujui'],
-      ['REVISI', 'Perlu Revisi'],
-      ['DITOLAK', 'Ditolak']
-    ];
+    const ujikomStatusOptions = workflowStatusOptions;
 
     function renderUjikomStudentFields(item = null) {
       return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="ujikom-form-nim" value="${htmlEscape(item?.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="ujikom-form-nama" value="${htmlEscape(item?.nama || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div></div>`;
@@ -6996,7 +7022,7 @@
       const lecturerList = (lecturers.length ? lecturers : daftarDosen.map(dosen => ({ name: dosen.nama }))).map(dosen => dosen.name || dosen.nama);
       const lecturerOptionsFor = selected => lecturerList.map(name => `<option value="${htmlEscape(name)}" ${selected === name ? 'selected' : ''}>${htmlEscape(name)}</option>`).join('');
       const selectedWave = getUjikomGelombang(item || { gelombang: '1' });
-      const selectedStatus = item?.status || 'MENUNGGU_STAF';
+      const selectedStatus = normalizeWorkflowStatus(item?.status || 'MENUNGGU_STAF');
       const ijazah = target === 'public' ? publicUjikomIjazah : layananUjikomIjazah;
       const prefix = target === 'public' ? 'public' : 'layanan';
       return `${renderUjikomStudentFields(item)}
