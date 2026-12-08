@@ -7185,7 +7185,7 @@
 
     function renderSemproLecturerField(inputId, label, value = '') {
       const existingValue = value === 'Belum Ditentukan' ? '' : value;
-      return `<div class="relative"><label for="${inputId}" class="block text-xs font-semibold text-slate-600 mb-1.5">${label}</label><div class="relative"><input id="${inputId}" type="text" value="${htmlEscape(existingValue)}" data-existing-value="${htmlEscape(existingValue)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${inputId}-list" onfocus="filterSemproLecturers('${inputId}', this.value)" oninput="filterSemproLecturers('${inputId}', this.value)" onkeydown="handleSemproLecturerKeydown('${inputId}', event)" onblur="closeSemproLecturerList('${inputId}')" placeholder="Ketik nama dosen (opsional)" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-emerald-500"><button type="button" onclick="clearSemproLecturer('${inputId}')" title="Kosongkan pilihan" aria-label="Kosongkan ${label}" class="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-emerald-50 hover:text-emerald-700"><i data-lucide="x" class="h-4 w-4"></i></button></div><div id="${inputId}-list" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>`;
+      return `<div class="relative"><label for="${inputId}" class="block text-xs font-semibold text-slate-600 mb-1.5">${label}</label><div class="relative"><input id="${inputId}" type="text" value="${htmlEscape(existingValue)}" data-existing-value="${htmlEscape(existingValue)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${inputId}-list" onfocus="filterSemproLecturers('${inputId}', this.value)" oninput="filterSemproLecturers('${inputId}', this.value)" onkeydown="handleSemproLecturerKeydown('${inputId}', event)" onblur="closeSemproLecturerList('${inputId}')" placeholder="Ketik nama dosen" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-emerald-500"><button type="button" onclick="clearSemproLecturer('${inputId}')" title="Kosongkan pilihan" aria-label="Kosongkan ${label}" class="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-emerald-50 hover:text-emerald-700"><i data-lucide="x" class="h-4 w-4"></i></button></div><div id="${inputId}-list" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>`;
     }
 
     function filterSemproLecturers(inputId, query) {
@@ -9995,6 +9995,12 @@
                 <span>Verifikasi Valid & Teruskan</span>
               </button>
             </span>
+            <span title="Lakukan Verifikasi Valid terlebih dahulu sebelum menekan Setujui (Disetujui)" onclick="showToast('Lakukan Verifikasi Valid terlebih dahulu sebelum menekan Setujui (Disetujui).','warning')" class="inline-flex">
+              <button type="button" disabled aria-disabled="true" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200 opacity-50 cursor-not-allowed flex items-center gap-1.5">
+                <i data-lucide="stamp" class="w-4 h-4"></i>
+                <span>Setujui (Disetujui)</span>
+              </button>
+            </span>
           `;
         } else if (isVerifiedReady) {
           const missingApprovalFields = getMissingVerificationFields(dataKey, item, 'DISETUJUI');
@@ -10019,7 +10025,7 @@
         if (isAwaitingInitialVerification) {
           const missingVerificationFields = getMissingVerificationFields(dataKey, item, 'MENUNGGU_KAPRODI');
           const verificationDisabled = missingVerificationFields.length > 0;
-          footerButtons += `<span ${verificationDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')"` : ''} class="inline-flex"><button type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')" ${verificationDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"><i data-lucide="check-circle" class="mr-1 inline h-4 w-4"></i>Verifikasi Valid & Teruskan</button></span>`;
+          footerButtons += `<span ${verificationDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')"` : ''} class="inline-flex"><button type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')" ${verificationDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"><i data-lucide="check-circle" class="mr-1 inline h-4 w-4"></i>Verifikasi Valid & Teruskan</button></span><span onclick="showToast('Lakukan Verifikasi Valid terlebih dahulu sebelum menekan Setujui (Disetujui).','warning')" class="inline-flex"><button type="button" disabled aria-disabled="true" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-100 text-slate-500 opacity-50 cursor-not-allowed"><i data-lucide="stamp" class="mr-1 inline h-4 w-4"></i>Setujui (Disetujui)</button></span>`;
         } else if (isVerifiedReady) {
           const missingApprovalFields = getMissingVerificationFields(dataKey, item, 'DISETUJUI');
           const approvalDisabled = missingApprovalFields.length > 0;
@@ -10478,6 +10484,10 @@
       }
 
       item.status = newStatus;
+      if (['REVISI', 'DITOLAK'].includes(normalizePortalStatus(newStatus))) {
+        item.isVerifiedValid = false;
+        delete item.verifiedAt;
+      }
       if (newStatus === 'MENUNGGU_KAPRODI') {
         item.isVerifiedValid = true;
         item.verifiedAt = item.verifiedAt || new Date().toISOString();
