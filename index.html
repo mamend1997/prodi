@@ -7198,6 +7198,27 @@
       return `<div class="relative"><label for="${inputId}" class="block text-xs font-semibold text-slate-600 mb-1.5">${label}</label><div class="relative"><input id="${inputId}" type="text" value="${htmlEscape(existingValue)}" data-existing-value="${htmlEscape(existingValue)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${inputId}-list" onfocus="filterSemproLecturers('${inputId}', this.value)" oninput="filterSemproLecturers('${inputId}', this.value)" onkeydown="handleSemproLecturerKeydown('${inputId}', event)" onblur="closeSemproLecturerList('${inputId}')" placeholder="Ketik nama dosen" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-emerald-500"><button type="button" onclick="clearSemproLecturer('${inputId}')" title="Kosongkan pilihan" aria-label="Kosongkan ${label}" class="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-emerald-50 hover:text-emerald-700"><i data-lucide="x" class="h-4 w-4"></i></button></div><div id="${inputId}-list" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>`;
     }
 
+    function refreshVerificationActionState() {
+      const context = window.__activeDetailActionContext;
+      const button = document.getElementById('verifikasi-valid-button');
+      if (!context || !button) return;
+      const item = appData[context.dataKey]?.find(record => record.id === context.itemId);
+      if (!item) return;
+      const missingFields = getMissingVerificationFields(context.dataKey, item, 'MENUNGGU_KAPRODI');
+      const disabled = missingFields.length > 0;
+      button.disabled = disabled;
+      button.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+      button.classList.toggle('opacity-50', disabled);
+      button.classList.toggle('cursor-not-allowed', disabled);
+      const wrapper = button.parentElement;
+      if (wrapper) {
+        wrapper.onclick = disabled
+          ? () => showVerificationMissingWarning(context.dataKey, context.itemId, 'MENUNGGU_KAPRODI')
+          : null;
+        wrapper.title = disabled ? `Lengkapi: ${missingFields.join(', ')}` : 'Verifikasi valid dan teruskan';
+      }
+    }
+
     function filterSemproLecturers(inputId, query) {
       const input = document.getElementById(inputId);
       const list = document.getElementById(`${inputId}-list`);
@@ -7209,6 +7230,7 @@
       list.innerHTML = matches.length ? matches.map((name, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectSemproLecturer('${inputId}', ${index})" class="w-full px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-emerald-50"><span class="font-medium">${htmlEscape(name)}</span></button>`).join('') : '<div class="px-3 py-3 text-xs text-slate-500">Tidak ada dosen yang cocok</div>';
       input.dataset.matches = JSON.stringify(matches);
       openAutocompleteDropdown(input, list);
+      refreshVerificationActionState();
     }
 
     function closeSemproLecturerList(inputId) {
@@ -7222,12 +7244,14 @@
       if (!input || !name) return;
       input.value = name;
       closeSemproLecturerList(inputId);
+      refreshVerificationActionState();
     }
 
     function clearSemproLecturer(inputId) {
       const input = document.getElementById(inputId);
       if (input) input.value = '';
       closeSemproLecturerList(inputId);
+      refreshVerificationActionState();
     }
 
     function getSemproLecturerSelection(inputId) {
@@ -9749,6 +9773,7 @@
     }
 
     async function openDetailModal(dataKey, itemId) {
+      window.__activeDetailActionContext = { dataKey, itemId };
       const sourceItem = appData[dataKey].find(i => i.id === itemId);
       if (!sourceItem) return;
       if (dataKey === 'ujikom') await loadUjikomGelombangSettings();
@@ -10025,6 +10050,7 @@
 
       modalFooter.innerHTML = footerButtons;
       showModalElement();
+      setTimeout(refreshVerificationActionState, 0);
     }
 
     function reopenApprovedWorkflowStatus(dataKey, itemId) {
