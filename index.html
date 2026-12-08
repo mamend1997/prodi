@@ -9960,21 +9960,53 @@
         `;
       }
 
+      const detailStatus = normalizeWorkflowStatus(item.status);
+      const isVerifiedReady = detailStatus === 'MENUNGGU_KAPRODI';
+      const isAwaitingInitialVerification = ['MENUNGGU_STAF', 'REVISI'].includes(detailStatus);
+
+      if (detailStatus !== 'DISETUJUI' && detailStatus !== 'DITOLAK') {
+        if (isVerifiedReady) {
+          const missingApprovalFields = getMissingVerificationFields(dataKey, item, 'DISETUJUI');
+          const approvalDisabled = missingApprovalFields.length > 0;
+          const approvalHelper = approvalDisabled
+            ? `Lengkapi data wajib & bukti pembayaran sebelum persetujuan: ${missingApprovalFields.join(', ')}.`
+            : 'Berkas sudah terverifikasi valid. Klik Setujui (Disetujui) untuk menyelesaikan persetujuan.';
+          footerButtons += `<div class="w-full basis-full order-first rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-xs leading-relaxed text-emerald-900">${htmlEscape(approvalHelper)}</div>`;
+        } else if (isAwaitingInitialVerification) {
+          const missingVerificationFields = getMissingVerificationFields(dataKey, item, 'MENUNGGU_KAPRODI');
+          const verificationDisabled = missingVerificationFields.length > 0;
+          const verificationHelper = verificationDisabled
+            ? `Lengkapi data wajib & bukti pembayaran lalu lakukan Verifikasi Valid sebelum menyetujui: ${missingVerificationFields.join(', ')}.`
+            : 'Lakukan Verifikasi Valid terlebih dahulu sebelum menekan Setujui (Disetujui).';
+          footerButtons += `<div class="w-full basis-full order-first rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">${htmlEscape(verificationHelper)}</div>`;
+        }
+      }
+
       if (currentRole === 'staf') {
-        if (['MENUNGGU_STAF', 'MENUNGGU_KAPRODI', 'REVISI'].includes(normalizeWorkflowStatus(item.status))) {
-          const missingForwardFields = getMissingVerificationFields(dataKey, item, 'DISETUJUI');
-          const isForwardDisabled = missingForwardFields.length > 0;
-          const forwardTitle = isForwardDisabled ? `Lengkapi: ${missingForwardFields.join(', ')}` : 'Verifikasi dan teruskan pengajuan';
-          const missingWarningAttributes = isForwardDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'DISETUJUI')"` : '';
+        if (isAwaitingInitialVerification) {
+          const missingVerificationFields = getMissingVerificationFields(dataKey, item, 'MENUNGGU_KAPRODI');
+          const verificationDisabled = missingVerificationFields.length > 0;
+          const verificationWarning = verificationDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')"` : '';
           footerButtons += `
-            <span ${missingWarningAttributes} class="inline-flex" ${isForwardDisabled ? 'title="Klik untuk melihat daftar data yang belum lengkap"' : ''}>
-              <button id="verifikasi-valid-button" type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'DISETUJUI')" ${isForwardDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} title="${htmlEscape(forwardTitle)}" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:from-emerald-700 disabled:hover:to-emerald-600">
+            <span ${verificationWarning} class="inline-flex" ${verificationDisabled ? 'title="Klik untuk melihat daftar data yang belum lengkap"' : ''}>
+              <button id="verifikasi-valid-button" type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')" ${verificationDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} title="${htmlEscape(verificationDisabled ? `Lengkapi: ${missingVerificationFields.join(', ')}` : 'Verifikasi valid dan teruskan')}" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:from-emerald-700 disabled:hover:to-emerald-600">
               <i data-lucide="check-circle" class="w-4 h-4"></i>
+                <span>Verifikasi Valid & Teruskan</span>
+              </button>
+            </span>
+          `;
+        } else if (isVerifiedReady) {
+          const missingApprovalFields = getMissingVerificationFields(dataKey, item, 'DISETUJUI');
+          const approvalDisabled = missingApprovalFields.length > 0;
+          footerButtons += `
+            <span ${approvalDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'DISETUJUI')"` : ''} class="inline-flex">
+              <button type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'DISETUJUI')" ${approvalDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
+                <i data-lucide="stamp" class="w-4 h-4"></i>
                 <span>Setujui (Disetujui)</span>
               </button>
             </span>
           `;
-        } else if (item.status === 'DISETUJUI') {
+        } else if (detailStatus === 'DISETUJUI') {
           footerButtons += `
             <button onclick="openSuratGeneratorModal('DOK-RESMI', '${categoryNames[dataKey]} — ${item.nama}', '045/UN.TI/AK/XII/2026', '${item.nama}', '${item.nim}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5">
               <i data-lucide="printer" class="w-4 h-4"></i>
@@ -9983,14 +10015,15 @@
           `;
         }
       } else if (currentRole === 'kaprodi') {
-        if (item.status !== 'DISETUJUI') {
-          footerButtons += `
-            <button onclick="processItemAction('${dataKey}', '${item.id}', 'DISETUJUI')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5">
-              <i data-lucide="stamp" class="w-4 h-4"></i>
-              <span>Setujui (ACC Final)</span>
-            </button>
-          `;
-        } else {
+        if (isAwaitingInitialVerification) {
+          const missingVerificationFields = getMissingVerificationFields(dataKey, item, 'MENUNGGU_KAPRODI');
+          const verificationDisabled = missingVerificationFields.length > 0;
+          footerButtons += `<span ${verificationDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')"` : ''} class="inline-flex"><button type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')" ${verificationDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"><i data-lucide="check-circle" class="mr-1 inline h-4 w-4"></i>Verifikasi Valid & Teruskan</button></span>`;
+        } else if (isVerifiedReady) {
+          const missingApprovalFields = getMissingVerificationFields(dataKey, item, 'DISETUJUI');
+          const approvalDisabled = missingApprovalFields.length > 0;
+          footerButtons += `<span ${approvalDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'DISETUJUI')"` : ''} class="inline-flex"><button type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'DISETUJUI')" ${approvalDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"><i data-lucide="stamp" class="mr-1 inline h-4 w-4"></i>Setujui (Disetujui)</button></span>`;
+        } else if (detailStatus === 'DISETUJUI') {
           footerButtons += `<div class="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 p-1.5"><label for="approved-workflow-status" class="sr-only">Buka kembali ke status</label><select id="approved-workflow-status" class="rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700"><option value="MENUNGGU_KAPRODI">Sedang Ditinjau</option><option value="MENUNGGU_STAF">Verifikasi Staf</option></select><button onclick="reopenApprovedWorkflowStatus('${dataKey}','${item.id}')" class="btn-press rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Buka Kembali</button></div>`;
         }
       }
@@ -10306,6 +10339,14 @@
     async function processItemAction(dataKey, itemId, newStatus, explicitNote = '') {
       const item = appData[dataKey].find(i => i.id === itemId);
       if (!item) return;
+
+      if (dataKey !== 'skripsiJudul' && normalizePortalStatus(newStatus) === 'DISETUJUI') {
+        const currentStatus = normalizePortalStatus(item.status);
+        if (currentStatus !== 'MENUNGGU_KAPRODI') {
+          showToast('Pengajuan harus melalui Verifikasi Valid terlebih dahulu sebelum disetujui.', 'error');
+          return;
+        }
+      }
 
       if (dataKey !== 'skripsiJudul' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) {
         const missingFields = getMissingVerificationFields(dataKey, item, newStatus);
