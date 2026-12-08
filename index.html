@@ -613,6 +613,13 @@
       return 'Aktif';
     }
 
+    function normalizeJenisKelamin(value) {
+      const normalized = String(value || '').trim().toLowerCase();
+      if (['l', 'laki-laki', 'lakilaki', 'male', 'm', 'pria'].includes(normalized)) return 'Laki-laki';
+      if (['p', 'perempuan', 'female', 'f', 'wanita'].includes(normalized)) return 'Perempuan';
+      return 'Laki-laki';
+    }
+
     const lecturerStatusMap = {
       Aktif: 'Aktif',
       Nonaktif: 'Nonaktif'
@@ -1304,7 +1311,11 @@
           kelasPerkuliahan: 'TI-A Pagi',
           ipk: 3.85,
           periodeMasuk: '2022/2023 Ganjil',
-          periodeKeluar: 'Belum Lulus'
+          periodeKeluar: 'Belum Lulus',
+          tempatLahir: 'Tasikmalaya',
+          tanggalLahir: '2004-09-08',
+          jenisKelamin: 'Perempuan',
+          namaIbuKandung: 'Rina Marlina'
         },
         {
           nim: '220102011',
@@ -3730,7 +3741,14 @@
       try {
         const rows = await apiRequest('/api/students');
         if (Array.isArray(rows)) {
-          appData.mahasiswaAktif = rows.map(m => ({ ...m, status: normalizeMahasiswaStatus(m.status) }));
+          appData.mahasiswaAktif = rows.map(m => ({
+            ...m,
+            status: normalizeMahasiswaStatus(m.status),
+            tempatLahir: m.tempatLahir || '',
+            tanggalLahir: m.tanggalLahir || '',
+            jenisKelamin: normalizeJenisKelamin(m.jenisKelamin),
+            namaIbuKandung: m.namaIbuKandung || ''
+          }));
           const currentIds = new Set(appData.mahasiswaAktif.map(m => m.nim));
           selectedMahasiswaIds = new Set([...selectedMahasiswaIds].filter(nim => currentIds.has(nim)));
         }
@@ -3764,7 +3782,7 @@
 
     function openMahasiswaFormModal(editNim = null) {
       const existing = editNim ? appData.mahasiswaAktif.find(m => m.nim === editNim) : null;
-      const d = existing || { nim: '', nama: '', status: 'Aktif', angkatan: '2024', sistemKuliah: 'Reguler', jenisPendaftaran: 'Peserta Didik Baru', jalurPendaftaran: 'SNBP', gelombang: 'Gelombang 1', kurikulum: 'Kurikulum OBE 2024', kelasPerkuliahan: 'TI-A Pagi', ipk: 0, periodeMasuk: '2024/2025 Ganjil', periodeKeluar: 'Belum Lulus' };
+      const d = existing || { nim: '', nama: '', status: 'Aktif', angkatan: '2024', sistemKuliah: 'Reguler', jenisPendaftaran: 'Peserta Didik Baru', jalurPendaftaran: 'SNBP', gelombang: 'Gelombang 1', kurikulum: 'Kurikulum OBE 2024', kelasPerkuliahan: 'TI-A Pagi', ipk: 0, periodeMasuk: '2024/2025 Ganjil', periodeKeluar: 'Belum Lulus', tempatLahir: '', tanggalLahir: '', jenisKelamin: 'Laki-laki', namaIbuKandung: '' };
 
       document.getElementById('modal-title').textContent = existing ? 'Edit Mahasiswa' : 'Tambah Mahasiswa';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="graduation-cap" class="w-5 h-5"></i>';
@@ -3775,6 +3793,10 @@
           <div><label for="form-mhs-status" class="block text-xs font-semibold text-slate-600 mb-1.5">Status</label><select id="form-mhs-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(d.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></div>
           <div><label for="form-mhs-angkatan" class="block text-xs font-semibold text-slate-600 mb-1.5">Angkatan</label><input id="form-mhs-angkatan" value="${d.angkatan}" placeholder="Contoh: 2024" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
           <div><label for="form-mhs-sistem" class="block text-xs font-semibold text-slate-600 mb-1.5">Sistem Kuliah</label><select id="form-mhs-sistem" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none"><option ${d.sistemKuliah === 'Reguler' ? 'selected' : ''}>Reguler</option><option ${d.sistemKuliah === 'Karyawan' ? 'selected' : ''}>Karyawan</option><option ${d.sistemKuliah === 'Ekstensi' ? 'selected' : ''}>Ekstensi</option></select></div>
+          <div><label for="form-mhs-tempat-lahir" class="block text-xs font-semibold text-slate-600 mb-1.5">Tempat Lahir</label><input id="form-mhs-tempat-lahir" value="${d.tempatLahir || ''}" placeholder="Contoh: Ciamis" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+          <div><label for="form-mhs-tanggal-lahir" class="block text-xs font-semibold text-slate-600 mb-1.5">Tanggal Lahir</label><input id="form-mhs-tanggal-lahir" type="date" value="${d.tanggalLahir || ''}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+          <div><label for="form-mhs-jenis-kelamin" class="block text-xs font-semibold text-slate-600 mb-1.5">Jenis Kelamin</label><select id="form-mhs-jenis-kelamin" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500"><option value="Laki-laki" ${normalizeJenisKelamin(d.jenisKelamin) === 'Laki-laki' ? 'selected' : ''}>Laki-laki</option><option value="Perempuan" ${normalizeJenisKelamin(d.jenisKelamin) === 'Perempuan' ? 'selected' : ''}>Perempuan</option></select></div>
+          <div><label for="form-mhs-nama-ibu" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Ibu Kandung</label><input id="form-mhs-nama-ibu" value="${d.namaIbuKandung || ''}" placeholder="Nama ibu kandung" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
         </div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveMahasiswaForm(${existing ? 'true' : 'false'})" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">${existing ? 'Simpan Perubahan' : 'Tambah Mahasiswa'}</button>`;
       showModalElement();
@@ -3798,6 +3820,10 @@
         kurikulum: 'Kurikulum OBE 2024',
         kelasPerkuliahan: 'TI-A Pagi',
         ipk: appData.mahasiswaAktif.find(m => m.nim === nim)?.ipk ?? 0,
+        tempatLahir: document.getElementById('form-mhs-tempat-lahir')?.value.trim() || '',
+        tanggalLahir: document.getElementById('form-mhs-tanggal-lahir')?.value || '',
+        jenisKelamin: normalizeJenisKelamin(document.getElementById('form-mhs-jenis-kelamin')?.value),
+        namaIbuKandung: document.getElementById('form-mhs-nama-ibu')?.value.trim() || '',
         periodeMasuk: '2024/2025 Ganjil',
         periodeKeluar: appData.mahasiswaAktif.find(m => m.nim === nim)?.periodeKeluar || 'Belum Lulus'
       };
@@ -3880,7 +3906,7 @@
             </div>
           </div>
           <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
-            <div class="overflow-x-auto"><table class="w-full min-w-[780px] text-left border-collapse"><thead><tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500"><th class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectAllMahasiswa(this.checked)" ${list.length && list.every(m => selectedMahasiswaIds.has(m.nim)) ? 'checked' : ''} class="accent-emerald-700"></th><th class="py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-xs">${list.length === 0 ? `<tr><td colspan="6" class="py-12 text-center"><p class="font-semibold text-slate-700">${q ? 'Nama mahasiswa tidak ditemukan.' : 'Belum ada data mahasiswa.'}</p>${q ? '<p class="text-xs text-slate-400 mt-1">Coba kata kunci atau NIM lain.</p>' : ''}</td></tr>` : list.map((m, idx) => `<tr class="hover:bg-emerald-50/40 transition-colors"><td class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectedMahasiswa('${m.nim}', this.checked)" ${selectedMahasiswaIds.has(m.nim) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-3.5 px-3 text-slate-600">${idx + 1}</td><td class="py-3.5 px-3 font-bold text-slate-900">${m.nama}</td><td class="py-3.5 px-3 font-mono text-slate-700">${m.nim}</td><td class="py-3.5 px-3"><select title="Ganti Status" onchange="updateMahasiswaStatus('${m.nim}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800 outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(m.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td class="py-3.5 px-5"><div class="flex justify-end gap-1.5"><button onclick="openMahasiswaFormModal('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteMahasiswaConfirm('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('')}</tbody></table></div>
+            <div class="overflow-x-auto"><table class="w-full min-w-[780px] text-left border-collapse"><thead><tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500"><th class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectAllMahasiswa(this.checked)" ${list.length && list.every(m => selectedMahasiswaIds.has(m.nim)) ? 'checked' : ''} class="accent-emerald-700"></th><th class="py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Jenis Kelamin</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-xs">${list.length === 0 ? `<tr><td colspan="7" class="py-12 text-center"><p class="font-semibold text-slate-700">${q ? 'Nama mahasiswa tidak ditemukan.' : 'Belum ada data mahasiswa.'}</p>${q ? '<p class="text-xs text-slate-400 mt-1">Coba kata kunci atau NIM lain.</p>' : ''}</td></tr>` : list.map((m, idx) => `<tr class="hover:bg-emerald-50/40 transition-colors"><td class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectedMahasiswa('${m.nim}', this.checked)" ${selectedMahasiswaIds.has(m.nim) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-3.5 px-3 text-slate-600">${idx + 1}</td><td class="py-3.5 px-3 font-bold text-slate-900">${m.nama}</td><td class="py-3.5 px-3 font-mono text-slate-700">${m.nim}</td><td class="py-3.5 px-3"><span class="inline-flex px-2 py-1 rounded-lg text-xs font-semibold ${normalizeJenisKelamin(m.jenisKelamin) === 'Perempuan' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-sky-50 text-sky-700 border border-sky-200'}">${normalizeJenisKelamin(m.jenisKelamin)}</span></td><td class="py-3.5 px-3"><select title="Ganti Status" onchange="updateMahasiswaStatus('${m.nim}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800 outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(m.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td class="py-3.5 px-5"><div class="flex justify-end gap-1.5"><button onclick="openMahasiswaFormModal('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteMahasiswaConfirm('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('')}</tbody></table></div>
           </div>
           ${renderFloatingSelectionBar(selectedMahasiswaIds.size, 'mahasiswa', 'clearSelectedMahasiswa()', 'openBulkDeleteMahasiswaConfirm()')}
         </div>`;
@@ -4193,6 +4219,10 @@
       const headers = [
         'NIM',
         'Nama_Mahasiswa',
+        'Tempat_Lahir',
+        'Tanggal_Lahir',
+        'Jenis_Kelamin',
+        'Nama_Ibu_Kandung',
         'Angkatan',
         'Sistem_Kuliah',
         'Jenis_Pendaftaran',
@@ -4206,11 +4236,19 @@
       ];
 
       const sampleRows = [
-        ['240101051', 'Farhan Maulana', '2024', 'Reguler', 'Peserta Didik Baru', 'SNBT', 'Gelombang 1', 'Kurikulum OBE 2024', 'TI-A Pagi', '3.67', '2024/2025 Ganjil', 'Belum Lulus'],
-        ['240101052', 'Maya Sari Dewi', '2024', 'Karyawan', 'Alih Jenjang', 'Mandiri', 'Gelombang 2', 'Kurikulum OBE 2024', 'TI-C Malam', '3.54', '2024/2025 Ganjil', 'Belum Lulus']
+        ['240101051', 'Farhan Maulana', 'Ciamis', '2006-03-12', 'Laki-laki', 'Sri Wahyuni', '2024', 'Reguler', 'Peserta Didik Baru', 'SNBT', 'Gelombang 1', 'Kurikulum OBE 2024', 'TI-A Pagi', '3.67', '2024/2025 Ganjil', 'Belum Lulus'],
+        ['240101052', 'Maya Sari Dewi', 'Tasikmalaya', '2006-07-21', 'Perempuan', 'Rina Marlina', '2024', 'Karyawan', 'Alih Jenjang', 'Mandiri', 'Gelombang 2', 'Kurikulum OBE 2024', 'TI-C Malam', '3.54', '2024/2025 Ganjil', 'Belum Lulus']
       ];
 
-      const csvContent = '\uFEFF' + [headers.join(','), ...sampleRows.map(r => r.join(','))].join('\n');
+      if (window.XLSX) {
+        const sheet = XLSX.utils.aoa_to_sheet([headers, ...sampleRows]);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, sheet, 'Mahasiswa');
+        XLSX.writeFile(workbook, 'Template_Import_Mahasiswa_PundakProdi.xlsx');
+        showToast('Template Excel mahasiswa berhasil diunduh.', 'success');
+        return;
+      }
+      const csvContent = '\uFEFF' + [headers.join(','), ...sampleRows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -4225,9 +4263,9 @@
     }
 
     function exportMahasiswaToCSV() {
-      const headers = ['NIM', 'Nama', 'Angkatan', 'Sistem Kuliah', 'Jenis Pendaftaran', 'Jalur Pendaftaran', 'Gelombang', 'Kurikulum', 'Kelas Perkuliahan', 'IPK', 'Periode Masuk', 'Periode Keluar'];
+      const headers = ['NIM', 'Nama', 'Tempat Lahir', 'Tanggal Lahir', 'Jenis Kelamin', 'Nama Ibu Kandung', 'Angkatan', 'Sistem Kuliah', 'Jenis Pendaftaran', 'Jalur Pendaftaran', 'Gelombang', 'Kurikulum', 'Kelas Perkuliahan', 'IPK', 'Periode Masuk', 'Periode Keluar'];
       const rows = appData.mahasiswaAktif.map(m => [
-        m.nim, `"${m.nama}"`, m.angkatan, m.sistemKuliah, `"${m.jenisPendaftaran}"`, m.jalurPendaftaran, m.gelombang, `"${m.kurikulum}"`, m.kelasPerkuliahan, m.ipk, m.periodeMasuk, m.periodeKeluar
+        m.nim, `"${m.nama}"`, `"${m.tempatLahir || ''}"`, m.tanggalLahir || '', `"${normalizeJenisKelamin(m.jenisKelamin)}"`, `"${m.namaIbuKandung || ''}"`, m.angkatan, m.sistemKuliah, `"${m.jenisPendaftaran}"`, m.jalurPendaftaran, m.gelombang, `"${m.kurikulum}"`, m.kelasPerkuliahan, m.ipk, m.periodeMasuk, m.periodeKeluar
       ]);
       const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -4265,10 +4303,10 @@
           <label class="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-emerald-300 hover:border-emerald-500 rounded-2xl bg-[#f9fbfa] hover:bg-emerald-50/40 cursor-pointer transition-all">
             <div class="flex flex-col items-center justify-center pt-5 pb-6 text-center px-4">
               <i data-lucide="file-spreadsheet" class="w-8 h-8 text-emerald-600 mb-2"></i>
-              <p class="text-sm font-semibold text-slate-800">Pilih file Excel (.csv) dari komputer Anda</p>
+              <p class="text-sm font-semibold text-slate-800">Pilih file Excel (.xlsx/.xls/.csv) dari komputer Anda</p>
               <p id="selected-file-name" class="text-xs text-slate-500 mt-1">Belum ada file dipilih</p>
             </div>
-            <input id="excel-file-input" type="file" accept=".csv,.txt" class="hidden" onchange="document.getElementById('selected-file-name').textContent = this.files[0] ? this.files[0].name : 'Belum ada file dipilih'">
+            <input id="excel-file-input" type="file" accept=".xlsx,.xls,.csv,.txt" class="hidden" onchange="document.getElementById('selected-file-name').textContent = this.files[0] ? this.files[0].name : 'Belum ada file dipilih'">
           </label>
 
           <div class="border-t border-slate-100 pt-3 flex items-center justify-between text-xs text-slate-600">
@@ -4291,7 +4329,7 @@
       showModalElement();
     }
 
-    function processExcelUpload() {
+    async function processExcelUpload() {
       const fileInput = document.getElementById('excel-file-input');
       if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
         showToast('Silakan pilih file .csv terlebih dahulu atau klik simulasi import.', 'warning');
@@ -4299,45 +4337,63 @@
       }
 
       const file = fileInput.files[0];
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        const lines = e.target.result.split(/\r?\n/).filter(l => l.trim() !== '');
-        if (lines.length <= 1) {
-          showToast('File kosong atau hanya berisi header kolom.', 'error');
-          return;
-        }
-
-        let addedCount = 0;
-        for (let i = 1; i < lines.length; i++) {
-          const cols = lines[i].split(',').map(c => c.replace(/^"|"$/g, '').trim());
-          if (cols.length >= 10 && cols[0] && cols[1]) {
-            const newObj = {
-              nim: cols[0],
-              nama: cols[1],
-              angkatan: cols[2] || '2024',
-              sistemKuliah: cols[3] || 'Reguler',
-              jenisPendaftaran: cols[4] || 'Peserta Didik Baru',
-              jalurPendaftaran: cols[5] || 'Mandiri',
-              gelombang: cols[6] || 'Gelombang 1',
-              kurikulum: cols[7] || 'Kurikulum OBE 2024',
-              kelasPerkuliahan: cols[8] || 'TI-A Pagi',
-              ipk: parseFloat(cols[9]) || 3.50,
-              periodeMasuk: cols[10] || '2024/2025 Ganjil',
-              periodeKeluar: cols[11] || 'Belum Lulus'
-            };
-            const existIdx = appData.mahasiswaAktif.findIndex(m => m.nim === newObj.nim);
-            if (existIdx >= 0) appData.mahasiswaAktif[existIdx] = newObj;
-            else appData.mahasiswaAktif.unshift(newObj);
-            addedCount++;
+      try {
+        let rows = [];
+        if (file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.txt')) {
+          const text = await file.text();
+          if (window.XLSX) {
+            const workbook = XLSX.read(text, { type: 'string' });
+            rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '', raw: false });
+          } else {
+            const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
+            const headers = lines.shift()?.split(',').map(value => value.replace(/^"|"$/g, '').trim()) || [];
+            rows = lines.map(line => Object.fromEntries(headers.map((header, index) => [header, (line.split(',')[index] || '').replace(/^"|"$/g, '').trim()] )));
           }
+        } else {
+          if (!window.XLSX) throw new Error('Pembaca Excel belum tersedia. Gunakan file CSV atau muat ulang halaman.');
+          const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+          rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '', raw: false });
         }
 
+        let importedCount = 0;
+        for (const row of rows) {
+          const nim = String(row.NIM || row.nim || '').trim();
+          const nama = String(row.Nama_Mahasiswa || row.Nama || row.nama || '').trim();
+          if (!nim || !nama) continue;
+          const newObj = {
+            nim,
+            nama,
+            tempatLahir: String(row.Tempat_Lahir || row.tempatLahir || '').trim(),
+            tanggalLahir: String(row.Tanggal_Lahir || row.tanggalLahir || '').trim(),
+            jenisKelamin: normalizeJenisKelamin(row.Jenis_Kelamin || row.jenisKelamin),
+            namaIbuKandung: String(row.Nama_Ibu_Kandung || row.namaIbuKandung || '').trim(),
+            angkatan: String(row.Angkatan || row.angkatan || '2024'),
+            sistemKuliah: String(row.Sistem_Kuliah || row.sistemKuliah || 'Reguler'),
+            jenisPendaftaran: String(row.Jenis_Pendaftaran || row.jenisPendaftaran || 'Peserta Didik Baru'),
+            jalurPendaftaran: String(row.Jalur_Pendaftaran || row.jalurPendaftaran || 'Mandiri'),
+            gelombang: String(row.Gelombang || row.gelombang || 'Gelombang 1'),
+            kurikulum: String(row.Kurikulum || row.kurikulum || 'Kurikulum OBE 2024'),
+            kelasPerkuliahan: String(row.Kelas_Perkuliahan || row.kelasPerkuliahan || 'TI-A Pagi'),
+            ipk: parseFloat(row.IPK || row.ipk) || 3.50,
+            periodeMasuk: String(row.Periode_Masuk || row.periodeMasuk || '2024/2025 Ganjil'),
+            periodeKeluar: String(row.Periode_Keluar || row.periodeKeluar || 'Belum Lulus'),
+            status: normalizeMahasiswaStatus(row.Status || row.status)
+          };
+          const exists = appData.mahasiswaAktif.some(m => m.nim === nim);
+          await apiRequest(exists ? `/api/students/${encodeURIComponent(nim)}` : '/api/students', {
+            method: exists ? 'PUT' : 'POST',
+            body: JSON.stringify(newObj)
+          });
+          importedCount++;
+        }
+        await loadMahasiswaFromDatabase();
         closeModal();
         updateSidebarBadges();
         renderCurrentView(false);
-        showToast(`Berhasil mengimpor ${addedCount} data mahasiswa dari file Excel.`, 'success');
-      };
-      reader.readAsText(file);
+        showToast(`Berhasil mengimpor ${importedCount} data mahasiswa dari file Excel.`, 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
     }
 
     function simulateBatchImport() {
@@ -4345,6 +4401,10 @@
         {
           nim: '240101051',
           nama: 'Farhan Maulana',
+          tempatLahir: 'Ciamis',
+          tanggalLahir: '2006-03-12',
+          jenisKelamin: 'Laki-laki',
+          namaIbuKandung: 'Sri Wahyuni',
           angkatan: '2024',
           sistemKuliah: 'Reguler',
           jenisPendaftaran: 'Peserta Didik Baru',
@@ -4359,6 +4419,10 @@
         {
           nim: '240102052',
           nama: 'Maya Sari Dewi',
+          tempatLahir: 'Tasikmalaya',
+          tanggalLahir: '2006-07-21',
+          jenisKelamin: 'Perempuan',
+          namaIbuKandung: 'Rina Marlina',
           angkatan: '2024',
           sistemKuliah: 'Karyawan',
           jenisPendaftaran: 'Alih Jenjang',
@@ -4674,7 +4738,11 @@
       const wrapper = document.getElementById(wrapperId);
       const isWorking = normalizeStatusKerja(status) === 'Sudah Bekerja';
       if (wrapper) wrapper.classList.toggle('hidden', !isWorking);
-      const inputId = wrapperId === 'layanan-tempat-bekerja-wrap' ? 'layanan-tempat-bekerja' : 'edit-ppl-tempat-bekerja';
+      const inputId = wrapperId === 'layanan-tempat-bekerja-wrap'
+        ? 'layanan-tempat-bekerja'
+        : wrapperId === 'public-tempat-bekerja-wrap'
+          ? 'public-tempat-bekerja'
+          : 'edit-ppl-tempat-bekerja';
       const input = document.getElementById(inputId);
       if (!isWorking && input) input.value = '';
     }
@@ -5333,6 +5401,12 @@
     // =========================================================================
     document.addEventListener('click', (event) => {
       closeTopDropdowns();
+      const mahasiswaList = document.getElementById('public-mahasiswa-list');
+      const mahasiswaBox = document.getElementById('public-mahasiswa-combobox');
+      if (mahasiswaList && mahasiswaBox && !mahasiswaBox.contains(event.target)) {
+        mahasiswaList.classList.add('hidden');
+        document.getElementById('public-mahasiswa-input')?.setAttribute('aria-expanded', 'false');
+      }
       const exportMenu = document.getElementById('ppl-export-dropdown');
       if (exportMenu && !exportMenu.classList.contains('hidden') && !event.target.closest('#ppl-export-dropdown')) exportMenu.classList.add('hidden');
     });
@@ -5501,20 +5575,20 @@
 
       const title = publicServiceNames[serviceKey];
       let fields = '';
-      if (serviceKey === 'ppl') fields = `<div><label class="text-xs font-semibold text-slate-700">Instansi PPL</label><select id="public-instansi" required onchange="syncPplInstansiLocation(this.value, 'public-lokasi')" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">-- Pilih Instansi --</option>${instansiPpl.map(item => `<option value="${item.nama}" data-lokasi="${item.lokasi}">${item.nama} — Kuota ${Number(item.kuota || 0)}</option>`).join('')}</select></div><div><label class="text-xs font-semibold text-slate-700">Lokasi PPL</label><input id="public-lokasi" required readonly class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50" placeholder="Lokasi dipilih otomatis"></div><div><label class="text-xs font-semibold text-slate-700">Status Kerja</label><select id="public-status-kerja" onchange="togglePplStatusKerja(this.value, 'public-tempat-bekerja-wrap')" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="Belum Bekerja">Belum Bekerja</option><option value="Sudah Bekerja">Sudah Bekerja</option></select></div><div id="public-tempat-bekerja-wrap" class="hidden"><label class="text-xs font-semibold text-slate-700">Tempat Bekerja</label><input id="public-tempat-bekerja" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Nama/tempat bekerja"></div>`;
+      if (serviceKey === 'ppl') fields = `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4"><div><label class="text-xs font-semibold text-slate-700">Status Kerja</label><select id="public-status-kerja" onchange="togglePplStatusKerja(this.value, 'public-tempat-bekerja-wrap')" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="Belum Bekerja">Belum Bekerja</option><option value="Sudah Bekerja">Sudah Bekerja</option></select></div><div id="public-tempat-bekerja-wrap" class="hidden"><label class="text-xs font-semibold text-slate-700">Tempat Bekerja</label><input id="public-tempat-bekerja" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Nama/tempat bekerja"></div></div>`;
       else if (serviceKey === 'kkn') fields = `<div><label class="text-xs font-semibold text-slate-700">Jenis / Skema KKN</label><input id="public-instansi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Lokasi Desa / Posko</label><input id="public-lokasi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Kelompok / Periode</label><input id="public-periode" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
       else if (serviceKey === 'ujikom') fields = `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Bidang Uji Komprehensif</label><input id="public-judul" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Ruang / TUK</label><input id="public-lokasi" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Waktu yang Diinginkan</label><input id="public-periode" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
       else fields = `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Judul / Usulan</label><textarea id="public-judul" required rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div><div><label class="text-xs font-semibold text-slate-700">Bidang Kajian</label><input id="public-bidang" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Jadwal / Ruang (opsional)</label><input id="public-periode" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
 
       if (mainContent) mainContent.innerHTML = `
         <div class="min-h-[80vh] py-4 sm:py-8"><div class="max-w-3xl mx-auto">
-          <div class="mb-5 text-center"><div class="w-12 h-12 mx-auto rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center"><i data-lucide="graduation-cap" class="w-6 h-6"></i></div><p class="text-xs font-bold text-emerald-700 mt-3">PUNDAKPRODI</p><h1 class="font-display text-2xl font-bold text-slate-900 mt-1">Portal Pengajuan ${title}</h1><p class="text-sm text-slate-500 mt-1">Isi data berikut untuk mengirim pengajuan kepada Program Studi.</p></div>
+          <div class="mb-5 text-center"><div class="w-12 h-12 mx-auto rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center"><i data-lucide="graduation-cap" class="w-6 h-6"></i></div><p class="text-xs font-bold text-emerald-700 mt-3">PUNDAKPRODI</p><h1 class="font-display text-2xl font-bold text-slate-900 mt-1">${serviceKey === 'ppl' ? 'FORM PENDATAAN PPL MAHASISWA' : `Portal Pengajuan ${title}`}</h1></div>
           <form onsubmit="submitPublicPortal(event, '${serviceKey}')" class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-7">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div><label class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><select id="public-nim" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white">${appData.mahasiswaAktif.map(m => `<option value="${m.nim}|${m.nama}">${m.nim} — ${m.nama}</option>`).join('')}</select></div>
+              ${serviceKey === 'ppl' ? `<div class="sm:col-span-2 relative" id="public-mahasiswa-combobox"><label for="public-mahasiswa-input" class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><input id="public-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-mahasiswa-list" placeholder="Ketik nama atau NIM mahasiswa" oninput="filterPublicMahasiswa(this.value)" onkeydown="handlePublicMahasiswaKeydown(event)" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="public-nim" type="hidden"><input id="public-nama" type="hidden"><div id="public-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>` : `<div><label class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><select id="public-nim" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white">${appData.mahasiswaAktif.map(m => `<option value="${m.nim}|${m.nama}">${m.nim} — ${m.nama}</option>`).join('')}</select></div>`}
               <div><label class="text-xs font-semibold text-slate-700">${serviceKey === 'ppl' ? 'No. WA' : 'Email / Kontak'}</label><input id="public-email" ${serviceKey === 'ppl' ? 'type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="20" onkeydown="if(event.key.length===1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) event.preventDefault()" oninput="this.value=this.value.replace(/\\D/g, \'\')" onpaste="event.preventDefault(); this.value=(event.clipboardData?.getData(\'text\') || \'\').replace(/\\D/g, \'\').slice(0,20)"' : 'type="email"'} required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="${serviceKey === 'ppl' ? 'Contoh: 081234567890' : 'nama@example.com'}"></div>
               ${fields}
-              <div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Catatan Tambahan</label><textarea id="public-catatan" rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Informasi atau berkas pendukung"></textarea></div>
+              ${serviceKey !== 'ppl' ? `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Catatan Tambahan</label><textarea id="public-catatan" rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Informasi atau berkas pendukung"></textarea></div>` : ''}
               <div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-press inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="send" class="w-4 h-4"></i>Kirim Pengajuan</button></div>
             </div>
           </form>
@@ -5522,17 +5596,80 @@
       refreshIcons();
     }
 
+    let publicMahasiswaIndex = -1;
+    let publicMahasiswaMatches = [];
+
+    function filterPublicMahasiswa(value) {
+      const input = document.getElementById('public-mahasiswa-input');
+      const list = document.getElementById('public-mahasiswa-list');
+      if (!input || !list) return;
+      document.getElementById('public-nim').value = '';
+      document.getElementById('public-nama').value = '';
+      publicMahasiswaIndex = -1;
+      const q = String(value || '').trim().toLowerCase();
+      publicMahasiswaMatches = appData.mahasiswaAktif.filter(m => !q || String(m.nama || '').toLowerCase().includes(q) || String(m.nim || '').toLowerCase().includes(q)).slice(0, 8);
+      input.setAttribute('aria-expanded', publicMahasiswaMatches.length ? 'true' : 'false');
+      list.classList.toggle('hidden', publicMahasiswaMatches.length === 0);
+      list.innerHTML = publicMahasiswaMatches.length ? publicMahasiswaMatches.map((m, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectPublicMahasiswa('${m.nim}', '${m.nama.replace(/'/g, "\\'")}')" class="w-full px-3 py-2.5 text-left hover:bg-emerald-50 text-sm ${index === publicMahasiswaIndex ? 'bg-emerald-50' : ''}"><span class="font-semibold text-slate-800">${m.nama}</span><span class="block text-xs text-slate-500 font-mono mt-0.5">${m.nim}</span></button>`).join('') : `<div class="px-3 py-3 text-xs text-slate-500">Mahasiswa tidak ditemukan</div>`;
+    }
+
+    function selectPublicMahasiswa(nim, nama) {
+      document.getElementById('public-nim').value = nim;
+      document.getElementById('public-nama').value = nama;
+      const input = document.getElementById('public-mahasiswa-input');
+      if (input) input.value = `${nama} — ${nim}`;
+      const list = document.getElementById('public-mahasiswa-list');
+      if (list) list.classList.add('hidden');
+      if (input) input.setAttribute('aria-expanded', 'false');
+    }
+
+    function handlePublicMahasiswaKeydown(event) {
+      const list = document.getElementById('public-mahasiswa-list');
+      if (!list) return;
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        if (publicMahasiswaMatches.length) {
+          publicMahasiswaIndex = (publicMahasiswaIndex + 1) % publicMahasiswaMatches.length;
+          list.querySelectorAll('[role="option"]').forEach((option, index) => {
+            option.classList.toggle('bg-emerald-50', index === publicMahasiswaIndex);
+          });
+        }
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (publicMahasiswaMatches.length) {
+          publicMahasiswaIndex = publicMahasiswaIndex <= 0 ? publicMahasiswaMatches.length - 1 : publicMahasiswaIndex - 1;
+          list.querySelectorAll('[role="option"]').forEach((option, index) => {
+            option.classList.toggle('bg-emerald-50', index === publicMahasiswaIndex);
+          });
+        }
+      } else if (event.key === 'Enter' && publicMahasiswaIndex >= 0) {
+        event.preventDefault();
+        const m = publicMahasiswaMatches[publicMahasiswaIndex];
+        if (m) selectPublicMahasiswa(m.nim, m.nama);
+      } else if (event.key === 'Escape') {
+        list.classList.add('hidden');
+        document.getElementById('public-mahasiswa-input')?.setAttribute('aria-expanded', 'false');
+      }
+    }
+
     async function submitPublicPortal(event, serviceKey) {
       event.preventDefault();
-      const [nim, nama] = (document.getElementById('public-nim')?.value || '').split('|');
+      let nim = '';
+      let nama = '';
+      if (serviceKey === 'ppl') {
+        nim = document.getElementById('public-nim')?.value || '';
+        nama = document.getElementById('public-nama')?.value || '';
+      } else {
+        [nim, nama] = (document.getElementById('public-nim')?.value || '').split('|');
+      }
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
       const prefix = { ppl: 'PPL', kkn: 'KKN', ujikom: 'UJK', skripsiJudul: 'JDL', skripsiSempro: 'SMP', sidangAkhir: 'SDG' }[serviceKey];
-      const item = { id: `${prefix}-PUB-${Date.now()}`, nim, nama, status: 'MENUNGGU_STAF', sumberPengajuan: 'mandiri-publik', catatan: document.getElementById('public-catatan')?.value.trim() || 'Pengajuan mandiri melalui Portal Publik, menunggu verifikasi Staf Prodi.', emailKontak: document.getElementById('public-email')?.value.trim() || '', tanggalAjuan: new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()) };
+      const item = { id: `${prefix}-PUB-${Date.now()}`, nim, nama, status: 'MENUNGGU_STAF', sumberPengajuan: 'mandiri-publik', catatan: 'Pengajuan mandiri melalui Portal Publik, menunggu verifikasi Staf Prodi.', noWa: (document.getElementById('public-email')?.value || '').replace(/\D/g, ''), tanggalAjuan: new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()) };
       if (serviceKey === 'ppl') {
         const statusKerja = normalizeStatusKerja(document.getElementById('public-status-kerja')?.value);
         const tempatBekerja = statusKerja === 'Sudah Bekerja' ? valueOrDefault('public-tempat-bekerja', '') : '';
         const noWa = (document.getElementById('public-email')?.value || '').replace(/\D/g, '');
-        Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: valueOrDefault('public-instansi', 'Belum Diisi'), lokasi: valueOrDefault('public-lokasi', 'Belum Diisi'), periode: 'Belum Ditentukan', keteranganKerja: statusKerja, statusKerja, tempatBekerja, noWa, pembimbingLapangan: 'Belum Ditentukan', berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
+        Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: '', lokasi: '', periode: 'Belum Ditentukan', keteranganKerja: statusKerja, statusKerja, tempatBekerja, noWa, pembimbingLapangan: 'Belum Ditentukan', berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
       }
       else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-periode', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
       else if (serviceKey === 'ujikom') Object.assign(item, { skema: valueOrDefault('public-judul', 'Belum Diisi'), tuk: valueOrDefault('public-lokasi', 'Belum Ditentukan'), jadwalAsesmen: valueOrDefault('public-periode', 'Belum Dijadwalkan'), asesor: 'Belum Ditentukan', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false } });
