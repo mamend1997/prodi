@@ -11127,6 +11127,58 @@
       if (nameInput && !nameInput.dataset.userEdited) nameInput.value = nama;
     }
 
+    function validatePublicUjikomIjazahForm() {
+      const fields = [
+        ['public-ijazah-nama', 'Nama Lengkap (Sesuai Ijazah Terakhir)'],
+        ['public-ijazah-nim', 'NIM'],
+        ['public-ijazah-tempat-tanggal-lahir', 'Tempat / Tanggal Lahir'],
+        ['public-ijazah-program-studi', 'Program Studi'],
+        ['public-ijazah-fakultas', 'Fakultas'],
+        ['public-ijazah-nomor-wa', 'Nomor HP / WA'],
+        ['public-ijazah-nik', 'Nomor Induk Kependudukan'],
+        ['public-ijazah-nama-ibu', 'Nama Ibu Kandung'],
+        ['public-ijazah-alamat-ktp', 'Alamat Sesuai KTP'],
+        ['public-ijazah-alamat-domisili', 'Alamat Domisili']
+      ];
+      fields.forEach(([id]) => {
+        const input = document.getElementById(id);
+        if (input) {
+          input.classList.remove('border-rose-500', 'ring-1', 'ring-rose-300');
+          input.removeAttribute('aria-invalid');
+        }
+      });
+      const missing = [];
+      let firstMissingInput = null;
+      fields.forEach(([id, label]) => {
+        const input = document.getElementById(id);
+        if (!input || !String(input.value || '').trim()) {
+          missing.push(label);
+          if (!firstMissingInput && input) firstMissingInput = input;
+          if (input) {
+            input.classList.add('border-rose-500', 'ring-1', 'ring-rose-300');
+            input.setAttribute('aria-invalid', 'true');
+          }
+        }
+      });
+      if (!missing.length) return null;
+
+      const panel = document.getElementById('public-ujikom-ijazah-form-panel');
+      if (panel) {
+        panel.classList.remove('hidden');
+        publicUjikomIjazahFormOpen = true;
+      }
+      syncPublicUjikomIjazahIdentity();
+
+      if (firstMissingInput) {
+        setTimeout(() => {
+          firstMissingInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          firstMissingInput.focus({ preventScroll: true });
+        }, 0);
+      }
+      showToast(`Formulir Ijazah belum lengkap. Lengkapi: ${missing.join(', ')}.`, 'error');
+      return missing;
+    }
+
     function readPublicUjikomIjazahForm() {
       const get = id => String(document.getElementById(id)?.value || '').trim();
       return {
@@ -11363,6 +11415,11 @@
         [nim, nama] = (document.getElementById('public-nim')?.value || '').split('|');
       }
       if (!nim || !nama) { showToast(serviceKey === 'sidangAkhir' ? 'Pilih mahasiswa dengan status Sempro Disetujui.' : 'Pilih mahasiswa terlebih dahulu.', serviceKey === 'sidangAkhir' ? 'warning' : 'error'); return; }
+      if (serviceKey === 'ujikom') {
+        syncPublicUjikomIjazahIdentity();
+        const missingIjazahFields = validatePublicUjikomIjazahForm();
+        if (missingIjazahFields) return;
+      }
       const publicBuktiPembayaranPayload = publicBuktiPembayaran ? {
         name: publicBuktiPembayaran.name,
         type: publicBuktiPembayaran.type,
