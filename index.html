@@ -11429,7 +11429,7 @@
               ${fields}
               ${publicPaymentField}
               ${!['ppl', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir'].includes(serviceKey) ? `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Catatan Tambahan</label><textarea id="public-catatan" rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Informasi atau berkas pendukung"></textarea></div>` : ''}
-              <div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-press inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="send" class="w-4 h-4"></i>Kirim Pengajuan</button></div>
+              <div class="sm:col-span-2 flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between"><p id="public-draft-status" class="text-[11px] font-medium text-slate-500">Draft tersimpan otomatis di perangkat ini</p><div class="flex justify-end gap-2"><button type="button" onclick="clearPublicDraftForm('${serviceKey}', '${slug}')" class="btn-press rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Bersihkan Draft</button><button type="submit" class="btn-press inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="send" class="w-4 h-4"></i>Kirim Pengajuan</button></div></div>
             </div>
           </form>
         </div></div>`;
@@ -11437,7 +11437,193 @@
         mainContent?.querySelector('#public-email')?.closest('div')?.remove();
         mainContent?.querySelector('#public-catatan')?.closest('div')?.remove();
       }
+      restorePublicDraft(serviceKey, slug);
+      const publicForm = mainContent?.querySelector('form');
+      if (publicForm) {
+        publicForm.addEventListener('input', () => savePublicDraft(serviceKey, slug));
+        publicForm.addEventListener('change', () => savePublicDraft(serviceKey, slug));
+      }
       refreshIcons();
+    }
+
+    function getPublicDraftKey(serviceKey, slug = '') {
+      return `pundakprodi-public-draft:${String(serviceKey || 'portal')}:${normalizePortalSlug(slug || window.location.pathname)}`;
+    }
+
+    function readPublicDraft(serviceKey, slug = '') {
+      try {
+        const raw = localStorage.getItem(getPublicDraftKey(serviceKey, slug));
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function savePublicDraft(serviceKey, slug = '') {
+      try {
+        const form = document.querySelector('#main-content form');
+        if (!form) return;
+        const values = {};
+        form.querySelectorAll('input[id], textarea[id], select[id]').forEach(control => {
+          if (control.type === 'file') return;
+          if (control.type === 'checkbox' || control.type === 'radio') values[control.id] = { checked: control.checked };
+          else values[control.id] = { value: control.value };
+        });
+        const panel = document.getElementById('public-ujikom-ijazah-form-panel');
+        const payload = {
+          values,
+          ijazahFormOpen: panel ? !panel.classList.contains('hidden') : false,
+          paymentProof: publicBuktiPembayaran?.data ? publicBuktiPembayaran : null,
+          savedAt: new Date().toISOString()
+        };
+        localStorage.setItem(getPublicDraftKey(serviceKey, slug), JSON.stringify(payload));
+        const status = document.getElementById('public-draft-status');
+        if (status) status.textContent = 'Draft tersimpan otomatis di perangkat ini';
+      } catch {
+        const status = document.getElementById('public-draft-status');
+        if (status) status.textContent = 'Draft tidak dapat disimpan pada penyimpanan browser';
+      }
+    }
+
+    function clearPublicDraft(serviceKey, slug = '') {
+      try { localStorage.removeItem(getPublicDraftKey(serviceKey, slug)); } catch {}
+    }
+
+    function restorePublicDraft(serviceKey, slug = '') {
+      const draft = readPublicDraft(serviceKey, slug);
+      if (!draft || typeof draft !== 'object') return;
+      const values = draft.values && typeof draft.values === 'object' ? draft.values : {};
+      Object.entries(values).forEach(([id, state]) => {
+        const control = document.getElementById(id);
+        if (!control || control.type === 'file') return;
+        if (control.type === 'checkbox' || control.type === 'radio') control.checked = Boolean(state.checked);
+        else {
+          control.value = state.value || '';
+        }
+      });
+
+      if (serviceKey === 'ujikom') {
+        const waveSelect = document.getElementById('public-ujikom-gelombang');
+        if (waveSelect?.value) {
+          const activeWave = getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings)[0] || '';
+          if (!activeWave || waveSelect.value !== activeWave) waveSelect.value = '';
+        }
+        const panel = document.getElementById('public-ujikom-ijazah-form-panel');
+        if (panel) {
+          panel.classList.toggle('hidden', !draft.ijazahFormOpen);
+          publicUjikomIjazahFormOpen = Boolean(draft.ijazahFormOpen);
+        }
+        syncPublicUjikomIjazahIdentity();
+      }
+
+      if (draft.paymentProof?.data) {
+        publicBuktiPembayaran = draft.paymentProof;
+        const name = document.getElementById('public-bukti-pembayaran-name');
+        const preview = document.getElementById('public-bukti-pembayaran-preview');
+        if (name) name.textContent = `${draft.paymentProof.name || 'Bukti pembayaran'} • ${formatUjikomFileSize(Number(draft.paymentProof.size) || 0)}`;
+        if (preview) {
+          preview.classList.remove('hidden');
+          preview.innerHTML = `<div class="flex items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(draft.paymentProof.data)}" alt="Pratinjau bukti pembayaran" class="h-24 w-24 rounded-lg border border-slate-200 object-contain bg-white"><div class="min-w-0 flex-1"><p class="break-words text-xs font-semibold text-slate-700">${htmlEscape(draft.paymentProof.name || 'Bukti pembayaran')}</p><p class="mt-1 text-xs text-slate-500">Draft pemulihan otomatis</p></div></div>`;
+        }
+      }
+
+      const status = document.getElementById('public-draft-status');
+      if (status) status.textContent = 'Draft dipulihkan dari penyimpanan perangkat';
+    }
+
+    function clearPublicDraftForm(serviceKey, slug = '') {
+      clearPublicDraft(serviceKey, slug);
+      publicBuktiPembayaran = null;
+      revokePublicBuktiPembayaranPreview();
+      renderPublicPortalPage(serviceKey, slug);
+      showToast('Draft form berhasil dibersihkan.', 'success');
+    }
+
+    function getPublicDraftKey(serviceKey, slug = '') {
+      return `pundakprodi-public-draft:${String(serviceKey || 'portal')}:${normalizePortalSlug(slug || window.location.pathname)}`;
+    }
+
+    function readPublicDraft(serviceKey, slug = '') {
+      try {
+        const raw = localStorage.getItem(getPublicDraftKey(serviceKey, slug));
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function savePublicDraft(serviceKey, slug = '') {
+      try {
+        const form = document.querySelector('#main-content form');
+        if (!form) return;
+        const values = {};
+        form.querySelectorAll('input[id], textarea[id], select[id]').forEach(control => {
+          if (control.type === 'file') return;
+          values[control.id] = control.type === 'checkbox' || control.type === 'radio'
+            ? { checked: control.checked }
+            : { value: control.value };
+        });
+        const panel = document.getElementById('public-ujikom-ijazah-form-panel');
+        const payload = {
+          values,
+          ijazahFormOpen: panel ? !panel.classList.contains('hidden') : false,
+          paymentProof: publicBuktiPembayaran?.data ? publicBuktiPembayaran : null,
+          savedAt: new Date().toISOString()
+        };
+        localStorage.setItem(getPublicDraftKey(serviceKey, slug), JSON.stringify(payload));
+        const status = document.getElementById('public-draft-status');
+        if (status) status.textContent = 'Draft tersimpan otomatis di perangkat ini';
+      } catch {
+        const status = document.getElementById('public-draft-status');
+        if (status) status.textContent = 'Draft tidak dapat disimpan pada penyimpanan browser';
+      }
+    }
+
+    function clearPublicDraft(serviceKey, slug = '') {
+      try { localStorage.removeItem(getPublicDraftKey(serviceKey, slug)); } catch {}
+    }
+
+    function restorePublicDraft(serviceKey, slug = '') {
+      const draft = readPublicDraft(serviceKey, slug);
+      if (!draft || typeof draft !== 'object') return;
+      const values = draft.values && typeof draft.values === 'object' ? draft.values : {};
+      Object.entries(values).forEach(([id, state]) => {
+        const control = document.getElementById(id);
+        if (!control || control.type === 'file') return;
+        if (control.type === 'checkbox' || control.type === 'radio') control.checked = Boolean(state.checked);
+        else control.value = state.value || '';
+      });
+
+      if (serviceKey === 'ujikom') {
+        const panel = document.getElementById('public-ujikom-ijazah-form-panel');
+        if (panel) {
+          panel.classList.toggle('hidden', !draft.ijazahFormOpen);
+          publicUjikomIjazahFormOpen = Boolean(draft.ijazahFormOpen);
+        }
+        syncPublicUjikomIjazahIdentity();
+      }
+
+      if (draft.paymentProof?.data) {
+        publicBuktiPembayaran = draft.paymentProof;
+        const name = document.getElementById('public-bukti-pembayaran-name');
+        const preview = document.getElementById('public-bukti-pembayaran-preview');
+        if (name) name.textContent = `${draft.paymentProof.name || 'Bukti pembayaran'} • ${formatUjikomFileSize(Number(draft.paymentProof.size) || 0)}`;
+        if (preview) {
+          preview.classList.remove('hidden');
+          preview.innerHTML = `<div class="flex items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(draft.paymentProof.data)}" alt="Pratinjau bukti pembayaran" class="h-24 w-24 rounded-lg border border-slate-200 object-contain bg-white"><div class="min-w-0 flex-1"><p class="break-words text-xs font-semibold text-slate-700">${htmlEscape(draft.paymentProof.name || 'Bukti pembayaran')}</p><p class="mt-1 text-xs text-slate-500">Draft pemulihan otomatis</p></div></div>`;
+        }
+      }
+
+      const status = document.getElementById('public-draft-status');
+      if (status) status.textContent = 'Draft dipulihkan dari penyimpanan perangkat';
+    }
+
+    function clearPublicDraftForm(serviceKey, slug = '') {
+      clearPublicDraft(serviceKey, slug);
+      publicBuktiPembayaran = null;
+      revokePublicBuktiPembayaranPreview();
+      renderPublicPortalPage(serviceKey, slug);
+      showToast('Draft form berhasil dibersihkan.', 'success');
     }
 
     let publicMahasiswaIndex = -1;
