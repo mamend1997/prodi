@@ -1018,6 +1018,8 @@
     let pplInstansiIndex = -1;
     let currentPersuratanSlug = null;
     let persuratanActiveCategory = 'all';
+    let persuratanTemplates = {};
+    let activePersuratanEditorRange = null;
     let suratMonitoring = [];
 
     const publicServiceNames = {
@@ -1524,6 +1526,196 @@
       });
     }
 
+    async function loadPersuratanTemplates() {
+      let localTemplates = {};
+      try { localTemplates = JSON.parse(localStorage.getItem('pundakprodi-persuratan-templates') || '{}'); } catch {}
+      try {
+        const stored = await apiRequest('/api/app-state/persuratan-templates');
+        persuratanTemplates = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : localTemplates;
+      } catch {
+        persuratanTemplates = localTemplates;
+      }
+    }
+
+    const persuratanPlaceholderCategories = [
+      { title: 'Data Mahasiswa', items: [
+        ['nama_mahasiswa', 'Nama lengkap mahasiswa'], ['nim', 'Nomor induk mahasiswa'], ['nik', 'Nomor induk kependudukan'],
+        ['tempat_tanggal_lahir', 'Tempat dan tanggal lahir'], ['no_hp', 'Nomor telepon mahasiswa'], ['alamat', 'Alamat mahasiswa']
+      ] },
+      { title: 'Data Akademik & Pembimbing', items: [
+        ['pembimbing_1', 'Dosen pembimbing pertama'], ['pembimbing_2', 'Dosen pembimbing kedua'], ['penguji_1', 'Dosen penguji pertama'],
+        ['penguji_2', 'Dosen penguji kedua'], ['dpl', 'Dosen pembimbing lapangan'], ['lokasi', 'Lokasi kegiatan'], ['kelompok', 'Kelompok KKN'],
+        ['instansi_ppl', 'Instansi PPL'], ['judul', 'Judul penelitian atau kegiatan']
+      ] },
+      { title: 'Nomor, Tanggal & Identitas Prodi/Kampus', items: [
+        ['nomor_surat', 'Nomor surat atau SK'], ['tanggal_surat', 'Tanggal penerbitan surat'], ['tahun_akademik', 'Tahun akademik berjalan'],
+        ['nama_prodi', 'Nama program studi'], ['nama_fakultas', 'Nama fakultas'], ['nama_kampus', 'Nama perguruan tinggi'],
+        ['nama_penandatangan', 'Nama pejabat penandatangan']
+      ] }
+    ];
+
+    function getDefaultPersuratanTemplate(slug) {
+      const title = persuratanSlugs[slug]?.title || 'Surat';
+      return `<p style="text-align:center"><strong>${htmlEscape(title.toUpperCase())}</strong></p><p style="text-align:center">Nomor: {{nomor_surat}}</p><p>&nbsp;</p><p>Yang bertanda tangan di bawah ini menerangkan bahwa:</p><p>Nama: {{nama_mahasiswa}}<br>NIM: {{nim}}</p><p>&nbsp;</p><p>Demikian surat ini dibuat untuk dipergunakan sebagaimana mestinya.</p><p>&nbsp;</p><p style="text-align:center">{{tanggal_surat}}</p><p style="text-align:center">{{nama_penandatangan}}</p>`;
+    }
+
+    function getPersuratanTemplate(slug) {
+      return String(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug));
+    }
+
+    function renderPersuratanPlaceholders(query = '') {
+      const normalizedQuery = String(query || '').trim().toLocaleLowerCase('id-ID');
+      return persuratanPlaceholderCategories.map(category => {
+        const items = category.items.filter(([token, description]) => !normalizedQuery || `${token} ${description} ${category.title}`.toLocaleLowerCase('id-ID').includes(normalizedQuery));
+        if (!items.length) return '';
+        return `<section class="space-y-2"><h4 class="text-[11px] font-bold uppercase text-emerald-800">${htmlEscape(category.title)}</h4><div class="space-y-2">${items.map(([token, description]) => `<article class="rounded-lg border border-slate-200 bg-white p-2.5"><code class="block break-all text-[11px] font-semibold text-slate-800">{{${token}}}</code><p class="mt-1 text-[10px] leading-relaxed text-slate-500">${htmlEscape(description)}</p><div class="mt-2 flex gap-1.5"><button type="button" onmousedown="event.preventDefault()" onclick="insertPersuratanPlaceholder('{{${token}}}')" class="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-800">Sisipkan</button><button type="button" onclick="copyPersuratanPlaceholder('{{${token}}}', this)" class="rounded-md border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-600">Salin</button></div></article>`).join('')}</div></section>`;
+      }).join('') || '<p class="py-4 text-center text-xs text-slate-500">Variabel tidak ditemukan.</p>';
+    }
+
+    function rememberPersuratanEditorSelection() {
+      const editor = document.getElementById('persuratan-template-editor');
+      const selection = window.getSelection();
+      if (!editor || !selection?.rangeCount || !editor.contains(selection.anchorNode)) return;
+      activePersuratanEditorRange = selection.getRangeAt(0).cloneRange();
+    }
+
+    function insertPersuratanPlaceholder(token) {
+      const editor = document.getElementById('persuratan-template-editor');
+      if (!editor) return;
+      editor.focus();
+      const selection = window.getSelection();
+      if (activePersuratanEditorRange && editor.contains(activePersuratanEditorRange.startContainer)) {
+        selection.removeAllRanges();
+        selection.addRange(activePersuratanEditorRange);
+      }
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : document.createRange();
+      if (!selection?.rangeCount) range.selectNodeContents(editor), range.collapse(false);
+      range.deleteContents();
+      const text = document.createTextNode(token);
+      range.insertNode(text);
+      range.setStartAfter(text);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      activePersuratanEditorRange = range.cloneRange();
+      updatePersuratanTemplatePreview();
+    }
+
+    async function copyPersuratanPlaceholder(token, button) {
+      try {
+        await navigator.clipboard.writeText(token);
+      } catch {
+        const field = document.createElement('textarea');
+        field.value = token;
+        field.style.position = 'fixed';
+        field.style.opacity = '0';
+        document.body.append(field);
+        field.select();
+        document.execCommand('copy');
+        field.remove();
+      }
+      const originalLabel = button.textContent;
+      button.textContent = 'Tersalin';
+      window.setTimeout(() => { if (button.isConnected) button.textContent = originalLabel; }, 1400);
+    }
+
+    function runPersuratanEditorCommand(command, value = null) {
+      document.getElementById('persuratan-template-editor')?.focus();
+      if (activePersuratanEditorRange) {
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(activePersuratanEditorRange);
+      }
+      document.execCommand(command, false, value);
+      rememberPersuratanEditorSelection();
+      updatePersuratanTemplatePreview();
+    }
+
+    function renderPersuratanTemplateEditor(slug) {
+      const template = getPersuratanTemplate(slug);
+      const sampleValues = getPersuratanPlaceholderValues(slug, { nama: 'Nadia Putri Maharani', nim: '230101014', nomor: getNextPersuratanNumber(slug) });
+      const preview = resolvePersuratanTemplate(template, sampleValues);
+      return `<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Edit Format</h3><p class="mt-1 text-xs text-slate-500">Format tersimpan per jenis surat dan digunakan saat ekspor.</p></div><div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_270px]"><div class="min-w-0 p-3 sm:p-4"><div class="mb-3 flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-[#f7fcf9] p-2"><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('bold')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold">B</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('italic')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs italic">I</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('underline')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs underline">U</button><span class="mx-1 border-l border-slate-200"></span><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyLeft')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Rata kiri</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyCenter')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Tengah</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyRight')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Rata kanan</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('insertUnorderedList')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Daftar</button></div><div id="persuratan-template-editor" contenteditable="true" role="textbox" aria-label="Editor format surat" onkeyup="rememberPersuratanEditorSelection()" onmouseup="rememberPersuratanEditorSelection()" oninput="rememberPersuratanEditorSelection();updatePersuratanTemplatePreview()" class="min-h-[420px] rounded-lg border border-slate-300 bg-white p-5 text-sm leading-7 text-slate-800 outline-none focus:border-emerald-500 sm:p-8" style="font-family:'Times New Roman',serif">${template}</div><div class="mt-3 flex flex-wrap justify-end gap-2"><button type="button" onclick="resetPersuratanTemplate('${htmlEscape(slug)}')" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Reset ke Default</button><button type="button" onclick="savePersuratanTemplate('${htmlEscape(slug)}')" class="btn-press inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white"><i data-lucide="save" class="h-4 w-4"></i>Simpan Format</button></div><div class="mt-4 border-t border-slate-100 pt-4"><h4 class="text-xs font-bold text-slate-800">Pratinjau Data Contoh</h4><div id="persuratan-template-preview" class="mt-2 min-h-28 rounded-lg border border-slate-200 bg-[#fffefb] p-4 text-sm leading-6" style="font-family:'Times New Roman',serif">${preview}</div></div></div><aside class="border-t border-slate-100 bg-[#f7fcf9] p-3 lg:border-l lg:border-t-0"><label for="persuratan-placeholder-search" class="block text-xs font-semibold text-slate-700">Variabel</label><input id="persuratan-placeholder-search" type="search" oninput="filterPersuratanPlaceholders()" placeholder="Cari variabel..." class="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-500"><div id="persuratan-placeholder-list" class="mt-3 max-h-[560px] space-y-4 overflow-y-auto pr-1">${renderPersuratanPlaceholders()}</div></aside></div></section>`;
+    }
+
+    function filterPersuratanPlaceholders() {
+      const search = document.getElementById('persuratan-placeholder-search');
+      const list = document.getElementById('persuratan-placeholder-list');
+      if (list) list.innerHTML = renderPersuratanPlaceholders(search?.value || '');
+    }
+
+    function getPersuratanPlaceholderValues(slug, record = {}) {
+      const identity = String(record.nim || record.nama || '').toLocaleLowerCase('id-ID');
+      const related = Object.values(appData).flat().find(item => [item.nim, item.nama].some(value => String(value || '').toLocaleLowerCase('id-ID') === identity)) || {};
+      const today = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      return {
+        nama_mahasiswa: record.nama || related.nama || 'Nama Mahasiswa', nim: record.nim || related.nim || 'NIM', nik: related.nik || '',
+        tempat_tanggal_lahir: [related.tempatLahir, related.tanggalLahir].filter(Boolean).join(', '), no_hp: related.noHp || related.telepon || '', alamat: related.alamat || '',
+        pembimbing_1: related.pembimbing1 || '', pembimbing_2: related.pembimbing2 || '', penguji_1: related.penguji1 || '', penguji_2: related.penguji2 || '',
+        dpl: related.dpl || related.pembimbingLapangan || '', lokasi: related.lokasiDesa || related.lokasi || '', kelompok: related.kelompok || '', instansi_ppl: related.instansi || '', judul: related.judul || '',
+        nomor_surat: record.nomor || getNextPersuratanNumber(slug), tanggal_surat: today, tahun_akademik: `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`,
+        nama_prodi: prodiIdentity.name || '', nama_fakultas: prodiIdentity.faculty || '', nama_kampus: campusIdentity.name || campusIdentity.abbreviation || '',
+        nama_penandatangan: activeProfile?.name || 'Pejabat Penandatangan'
+      };
+    }
+
+    function resolvePersuratanTemplate(template, values) {
+      return String(template || '').replace(/{{\s*([a-z0-9_]+)\s*}}/gi, (token, key) => htmlEscape(values[key] ?? token));
+    }
+
+    function updatePersuratanTemplatePreview() {
+      const editor = document.getElementById('persuratan-template-editor');
+      const preview = document.getElementById('persuratan-template-preview');
+      if (!editor || !preview || !currentPersuratanSlug) return;
+      preview.innerHTML = resolvePersuratanTemplate(editor.innerHTML, getPersuratanPlaceholderValues(currentPersuratanSlug, { nama: 'Nadia Putri Maharani', nim: '230101014', nomor: getNextPersuratanNumber(currentPersuratanSlug) }));
+    }
+
+    async function savePersuratanTemplate(slug) {
+      const editor = document.getElementById('persuratan-template-editor');
+      if (!editor) return;
+      persuratanTemplates[slug] = editor.innerHTML;
+      const serialized = JSON.stringify(persuratanTemplates);
+      try { localStorage.setItem('pundakprodi-persuratan-templates', serialized); } catch {}
+      try {
+        await apiRequest('/api/app-state/persuratan-templates', { method: 'PUT', body: serialized });
+        showToast('Format surat berhasil disimpan.', 'success');
+      } catch (error) {
+        showToast(`Format tersimpan di perangkat ini; sinkronisasi server gagal: ${error.message}`, 'warning');
+      }
+    }
+
+    async function resetPersuratanTemplate(slug) {
+      if (!window.confirm('Reset format surat ini ke template default?')) return;
+      persuratanTemplates[slug] = getDefaultPersuratanTemplate(slug);
+      const editor = document.getElementById('persuratan-template-editor');
+      if (editor) editor.innerHTML = persuratanTemplates[slug];
+      updatePersuratanTemplatePreview();
+      await savePersuratanTemplate(slug);
+    }
+
+    function downloadPersuratanDocument(slug, recordId, format) {
+      const record = suratMonitoring.find(item => String(item.id) === String(recordId));
+      if (!record) return;
+      const values = getPersuratanPlaceholderValues(slug, record);
+      const body = resolvePersuratanTemplate(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug), values);
+      const content = `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat')}</title><style>body{font-family:'Times New Roman',serif;color:#111;line-height:1.6}main{max-width:760px;margin:0 auto;padding:24px}.kop{text-align:center}.body{margin-top:28px}.signature{text-align:center;margin:48px auto 0}</style></head><body><main>${renderKopHtml()}<div class="body">${body}</div><div class="signature">${htmlEscape(values.tanggal_surat)}<br><br><br><strong>${htmlEscape(values.nama_penandatangan)}</strong></div></main></body></html>`;
+      if (format === 'word') {
+        const url = URL.createObjectURL(new Blob(['\ufeff', content], { type: 'application/msword;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${normalizePortalSlug(persuratanSlugs[slug]?.title || 'surat')}_${String(record.nomor || '').replace(/[^a-z0-9-]/gi, '_')}.doc`;
+        document.body.append(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
+      const printWindow = window.open('', '_blank', 'width=1000,height=800');
+      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
+      printWindow.document.open();
+      printWindow.document.write(content.replace('</head>', '<style>@media print{main{padding:0}}</style></head>'));
+      printWindow.document.close();
+      printWindow.addEventListener('load', () => printWindow.print(), { once: true });
+    }
+
     function setPersuratanCategory(category) {
       persuratanActiveCategory = category === 'all' || persuratanCategoryOrder.some(item => item.id === category) ? category : 'all';
       renderCurrentView(false);
@@ -1551,10 +1743,11 @@
       return `<div class="space-y-3"><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="border-b border-slate-200 bg-[#f9fbfa] px-4 py-4 sm:px-5"><h1 class="font-display text-base font-bold text-slate-900">Penerbitan Surat &amp; SK Otomatis</h1><p class="mt-1 text-xs text-slate-600">Pilih kategori untuk menampilkan dokumen.</p></div><div class="border-b border-slate-100 px-3 py-3"><div role="tablist" aria-label="Kategori persuratan" class="flex gap-2 overflow-x-auto pb-1">${tabMarkup}</div></div></section><div class="space-y-5">${content}</div></div>`;
     }
 
-    function openPersuratanSlug(slug) {
+    async function openPersuratanSlug(slug) {
       if (!persuratanSlugs[slug]) return;
       currentPersuratanSlug = slug;
       window.history.pushState(null, '', `/persuratan/${slug}`);
+      await loadPersuratanTemplates();
       renderCurrentView(false);
     }
 
@@ -1602,20 +1795,16 @@
       catch (error) { suratMonitoring = suratMonitoring.filter(item => item !== record); showToast(error.message, 'error'); }
     }
 
-    renderPersuratanDetailView = function renderPersuratanDetailViewUnified(slug) {
+    renderPersuratanDetailView = function renderPersuratanDetailViewWithEditor(slug) {
       const config = persuratanSlugs[slug];
       if (!config) return '<p class="text-sm text-slate-500">Jenis persuratan tidak ditemukan.</p>';
-      const isPplSk = slug === 'sk-pembimbing-ppl';
-      const isAttendance = slug === 'daftar-hadir-ppl';
       const records = suratMonitoring.filter(item => item.slug === slug);
-      const action = isPplSk
+      const action = slug === 'sk-pembimbing-ppl'
         ? `<form onsubmit="issuePplAppointmentSk(event)" class="flex flex-col gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs leading-relaxed text-slate-600">Keputusan memakai data PPL aktif dan melampirkan daftar mahasiswa yang dikelompokkan menurut DPL.</p><button type="submit" class="btn-press inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="stamp" class="h-4 w-4"></i>Buat &amp; Monitoring</button></form>`
-        : isAttendance
-          ? `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="text-sm font-bold text-slate-900">Daftar Hadir Pembekalan PPL</h3><p class="mt-1 text-xs text-slate-600">Data peserta dan template kop/tanda tangan terpusat digunakan pada setiap hasil.</p><div class="mt-4 flex flex-wrap gap-2"><button type="button" onclick="downloadPplDocument('attendance','word')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white">Unduh Word</button><button type="button" onclick="downloadPplDocument('attendance','pdf')" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Cetak / PDF</button></div></section>`
-          : `<form onsubmit="createPersuratanMonitoring(event,'${htmlEscape(slug)}')" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Nama / NIM mahasiswa<input id="persuratan-student-identity" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" placeholder="Nama atau NIM"></label><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button></form>`;
-      const rows = records.map(record => `<tr><td class="px-3 py-3 font-mono text-xs">${htmlEscape(record.nomor || '-')}</td><td class="px-3 py-3 text-sm font-semibold">${htmlEscape(record.nama || record.nim || '-')}</td><td class="px-3 py-3 text-xs text-slate-600">${htmlEscape(record.createdAt ? new Date(record.createdAt).toLocaleDateString('id-ID') : '-')}</td><td class="px-3 py-3"><span class="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">${htmlEscape(record.status || 'Diterbitkan')}</span></td><td class="px-3 py-3 text-right">${isPplSk ? `<div class="flex justify-end gap-1.5"><button type="button" onclick="downloadPplDocument('sk','word','${htmlEscape(record.pplId || '')}','${htmlEscape(record.nomor || '')}')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadPplDocument('sk','pdf','${htmlEscape(record.pplId || '')}','${htmlEscape(record.nomor || '')}')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div>` : '—'}</td></tr>`).join('');
+        : `<form onsubmit="createPersuratanMonitoring(event,'${htmlEscape(slug)}')" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Nama / NIM mahasiswa<input id="persuratan-student-identity" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" placeholder="Nama atau NIM"></label><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button></form>`;
+      const rows = records.map(record => `<tr><td class="px-3 py-3 font-mono text-xs">${htmlEscape(record.nomor || '-')}</td><td class="px-3 py-3 text-sm font-semibold">${htmlEscape(record.nama || record.nim || '-')}</td><td class="px-3 py-3 text-xs text-slate-600">${htmlEscape(record.createdAt ? new Date(record.createdAt).toLocaleDateString('id-ID') : '-')}</td><td class="px-3 py-3"><span class="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">${htmlEscape(record.status || 'Diterbitkan')}</span></td><td class="px-3 py-3"><div class="flex justify-end gap-1.5"><button type="button" onclick="downloadPersuratanDocument('${htmlEscape(slug)}','${htmlEscape(record.id)}','word')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadPersuratanDocument('${htmlEscape(slug)}','${htmlEscape(record.id)}','pdf')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div></td></tr>`).join('');
       const monitoring = records.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[640px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="px-3 py-3">No. Agenda</th><th class="px-3 py-3">Mahasiswa</th><th class="px-3 py-3">Dibuat</th><th class="px-3 py-3">Status</th><th class="px-3 py-3 text-right">Dokumen</th></tr></thead><tbody class="divide-y divide-slate-100">${rows}</tbody></table></div>` : '<p class="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Belum ada dokumen dalam monitoring.</p>';
-      return `<div class="space-y-4"><section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><p class="text-xs font-semibold text-emerald-800">Persuratan / ${htmlEscape(config.title)}</p><h2 class="mt-1 font-display text-base font-bold text-slate-900">${htmlEscape(config.title)}</h2><p class="mt-1 text-xs leading-relaxed text-slate-600">${htmlEscape(config.description)}</p><div class="mt-4">${action}</div></section>${!isAttendance ? `<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Monitoring Penerbitan</h3></div><div class="p-4 sm:p-5">${monitoring}</div></section>` : ''}<div><button type="button" onclick="navigate('persuratan')" class="btn-press inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke Persuratan</button></div></div>`;
+      return `<div class="space-y-4"><section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><p class="text-xs font-semibold text-emerald-800">Persuratan / ${htmlEscape(config.title)}</p><h2 class="mt-1 font-display text-base font-bold text-slate-900">${htmlEscape(config.title)}</h2><p class="mt-1 text-xs leading-relaxed text-slate-600">${htmlEscape(config.description)}</p><div class="mt-4">${action}</div></section>${renderPersuratanTemplateEditor(slug)}<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Monitoring Penerbitan</h3></div><div class="p-4 sm:p-5">${monitoring}</div></section><div><button type="button" onclick="navigate('persuratan')" class="btn-press inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke Persuratan</button></div></div>`;
     };
 
     async function loadInstansiPpl() {
@@ -3252,6 +3441,7 @@
       if (persuratanSlugMatch) {
         const slug = persuratanSlugMatch[1];
         if (persuratanSlugs[slug]) {
+          await loadPersuratanTemplates();
           currentPersuratanSlug = slug;
           applyRoute('persuratan', !initial);
           return;
@@ -4851,6 +5041,11 @@
           buttons.forEach(button => {
             const label = button.getAttribute('aria-label') || button.title || button.textContent.trim() || 'Detail';
             const normalizedLabel = label.toLowerCase();
+            const clickHandler = button.getAttribute('onclick') || '';
+            if (clickHandler.includes("openDetailModal('kkn'")) {
+              button.type = 'button';
+              button.setAttribute('onclick', `event.preventDefault();event.stopPropagation();${clickHandler}`);
+            }
             const icon = normalizedLabel.includes('detail') ? 'eye'
               : normalizedLabel.includes('edit') ? 'pencil'
                 : normalizedLabel.includes('hapus') ? 'trash-2'
@@ -5236,6 +5431,20 @@
       showModalElement();
     }
 
+    openDetailModal = function openKknCoreDetailModal(dataKey, itemId) {
+      if (dataKey !== 'kkn') { showToast('Detail untuk modul ini belum tersedia.', 'warning'); return; }
+      const item = (appData.kkn || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      const history = getPortalStatusHistory(item, 'kkn').slice().reverse();
+      const historyMarkup = history.map(entry => `<li class="border-l-2 border-emerald-200 pl-3"><p class="text-xs font-semibold text-slate-800">${htmlEscape(entry.label || getPortalStatusLabel(entry.status))} <span class="font-normal text-slate-500">· ${htmlEscape(entry.actor || 'Sistem')}</span></p>${entry.note ? `<p class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-600">${htmlEscape(entry.note)}</p>` : ''}</li>`).join('');
+      document.getElementById('modal-title').textContent = `Detail Pengajuan KKN — ${item.nama || item.nim || ''}`;
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-list" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div><p class="text-[11px] font-semibold text-slate-500">NIM</p><p class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(item.nim || 'Belum diisi')}</p></div><div><p class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</p><p class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(item.nama || 'Belum diisi')}</p></div><div><p class="text-[11px] font-semibold text-slate-500">Lokasi Desa / Posko</p><p class="mt-1 break-words text-sm text-slate-800">${htmlEscape(item.lokasiDesa || 'Belum ditentukan')}</p></div><div><p class="text-[11px] font-semibold text-slate-500">Kelompok</p><p class="mt-1 break-words text-sm text-slate-800">${htmlEscape(item.kelompok || 'Belum ditentukan')}</p></div><div class="sm:col-span-2"><p class="text-[11px] font-semibold text-slate-500">Dosen Pembimbing Lapangan (DPL)</p><p class="mt-1 break-words text-sm text-slate-800">${htmlEscape(item.dpl || item.pembimbingLapangan || 'Belum ditentukan')}</p></div><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(item.status)}</div></div></section>${historyMarkup ? `<section class="rounded-xl border border-slate-200 p-3"><h4 class="text-xs font-bold text-slate-800">Riwayat Status</h4><ol class="mt-3 space-y-3">${historyMarkup}</ol></section>` : ''}</div>`;
+      const canVerify = currentRole === 'kaprodi' || currentRole === 'staf';
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${canVerify ? `<button type="button" onclick="processItemAction('kkn','${htmlEscape(item.id)}','DISETUJUI')" class="btn-press rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white">Setujui</button><button type="button" onclick="openWorkflowNoteModal('kkn','${htmlEscape(item.id)}','REVISI')" class="btn-press rounded-xl border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900">Minta Revisi</button><button type="button" onclick="openWorkflowNoteModal('kkn','${htmlEscape(item.id)}','DITOLAK')" class="btn-press rounded-xl border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">Tolak</button>` : ''}`;
+      showModalElement();
+    };
+
     async function handleKknDetailProofChange(input, itemId) {
       const file = input?.files?.[0];
       if (!file) return;
@@ -5376,12 +5585,11 @@
 
     function standardizePublicPortalHeader(dataKey, mode = 'submission', root = document.getElementById('main-content')) {
       if (!root) return;
-      const header = root.querySelector('header');
       const template = document.createElement('template');
       template.innerHTML = PublicPortalHeader(dataKey, mode);
       const banner = template.content.firstElementChild;
-      if (header) header.replaceWith(banner);
-      else root.prepend(banner);
+      root.querySelectorAll('header, div.bg-gradient-to-br').forEach(header => header.remove());
+      root.prepend(banner);
       stylePublicPortalActions(root);
       refreshIcons();
     }
@@ -10177,6 +10385,16 @@
         ppl: 'PPL', kkn: 'KKN', ujikom: 'Uji Komprehensif',
         skripsiJudul: 'Judul Skripsi', skripsiSempro: 'Sempro', sidangAkhir: 'Sidang Akhir'
       };
+      if (dataKey === 'kkn') {
+        await Promise.all([loadMahasiswaFromDatabase(), loadLecturersFromDatabase()]);
+        kknPaymentProofDraft = null;
+        document.getElementById('modal-title').textContent = source === 'mandiri' ? 'Ajukan Mandiri — KKN' : 'Tambah Pengajuan — KKN';
+        document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-plus" class="w-5 h-5"></i>';
+        document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderKknIdentityFields('kkn-add')}${renderKknSharedFields('kkn-add')}</div>`;
+        document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveKknSubmission('${htmlEscape(source)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Pengajuan</button>`;
+        showModalElement();
+        return;
+      }
       const firstStudent = appData.mahasiswaAktif[0];
       const lecturerOptions = (lecturers.length ? lecturers : daftarDosen.map(d => ({ id: d.id, name: d.nama })))
         .map(d => `<option value="${d.name || d.nama}">${d.name || d.nama}</option>`).join('');
@@ -11073,6 +11291,8 @@
       const backdrop = document.getElementById('modal-backdrop');
       const panel = document.getElementById('modal-panel');
 
+      if (panel) panel.onclick = event => event.stopPropagation();
+      if (backdrop) backdrop.onclick = event => event.stopPropagation();
       backdrop.classList.remove('modal-backdrop-exit');
       panel.classList.remove('modal-panel-exit');
       backdrop.classList.add('modal-backdrop-enter');
@@ -12235,6 +12455,17 @@
 
       if (serviceKey === 'surveiKepuasan') {
         renderPublicSatisfactionSurveyPage();
+        return;
+      }
+
+      if (serviceKey === 'kkn') {
+        const draftKey = getKknDraftKey();
+        let draft = {};
+        try { draft = JSON.parse(localStorage.getItem(draftKey) || '{}'); } catch {}
+        kknPaymentProofDraft = draft.buktiPembayaran || null;
+        if (mainContent) mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${PublicPortalHeader('kkn', 'submission')}<form id="kkn-public-form" oninput="saveKknPublicDraft()" onsubmit="submitPublicKkn(event)" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><section class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderKknIdentityFields('kkn-public', draft)}${renderKknSharedFields('kkn-public', draft)}</section><div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onclick="clearKknPublicDraft()" class="btn-press rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-slate-700">Bersihkan Draft</button><button type="button" onclick="goToKknStatusFromForm()" class="btn-press rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Cek Status KKN</button><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Kirim Pengajuan</button></div><p id="kkn-draft-saved" class="text-right text-[11px] text-slate-400" aria-live="polite"></p></form></div></div>`;
+        stylePublicPortalActions(mainContent);
+        refreshIcons();
         return;
       }
 
