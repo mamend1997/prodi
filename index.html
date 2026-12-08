@@ -3530,15 +3530,15 @@
       const countKaprodi = rawList.filter(i => i.status === 'MENUNGGU_KAPRODI').length;
       const countDone = rawList.filter(i => i.status === 'DISETUJUI').length;
 
-      if (dataKey === 'ppl') return renderPplTableView(filteredList, rawList);
-      if (dataKey === 'ujikom') return renderUjikomTableView(filteredList, rawList);
-      if (dataKey === 'skripsiJudul') return renderSkripsiJudulTableView(filteredList, rawList);
-      if (dataKey === 'skripsiSempro') return renderSemproTableView(filteredList, rawList);
-      if (dataKey === 'sidangAkhir') return renderSidangAkhirTableView(filteredList, rawList);
+      if (dataKey === 'ppl') return renderIconOnlyActionButtons(renderPplTableView(filteredList, rawList));
+      if (dataKey === 'ujikom') return renderIconOnlyActionButtons(renderUjikomTableView(filteredList, rawList));
+      if (dataKey === 'skripsiJudul') return renderIconOnlyActionButtons(renderSkripsiJudulTableView(filteredList, rawList));
+      if (dataKey === 'skripsiSempro') return renderIconOnlyActionButtons(renderSemproTableView(filteredList, rawList));
+      if (dataKey === 'sidangAkhir') return renderIconOnlyActionButtons(renderSidangAkhirTableView(filteredList, rawList));
 
       const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds[dataKey]?.has(item.id));
 
-      return `
+      return renderIconOnlyActionButtons(`
         <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
           
           <!-- Search & Workflow Actions -->
@@ -3554,12 +3554,12 @@
                 class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all"
               >
             </div>
-            ${currentRole === 'staf' ? `<div class="flex flex-wrap items-center gap-2 shrink-0">
+            ${currentRole === 'staf' ? `<div class="flex flex-wrap items-center gap-2 shrink-0">${dataKey === 'kkn' ? renderServiceExportDropdownMarkup('kkn') : ''}
               <button onclick="openPublicPortalModal('${dataKey}')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button>
-              <button onclick="openLayananSubmissionModal('${dataKey}', 'staf')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah / Input Pengajuan</button>
-            </div>` : `<div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button onclick="openLayananSubmissionModal('${dataKey}', 'staf')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button>
+            </div>` : `<div class="flex flex-wrap items-center gap-2 shrink-0">${dataKey === 'kkn' ? renderServiceExportDropdownMarkup('kkn') : ''}
               <button onclick="openPublicPortalModal('${dataKey}')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button>
-              <button onclick="openLayananSubmissionModal('${dataKey}', 'mandiri')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="send" class="w-4 h-4"></i>Ajukan Mandiri</button>
+              <button onclick="openLayananSubmissionModal('${dataKey}', 'mandiri')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button>
             </div>`}
           </div>
 
@@ -3594,7 +3594,83 @@
           </div>
         </div>
         ${renderFloatingSelectionBar((selectedServiceIds[dataKey]?.size || 0), 'pengajuan', `clearServiceSelection('${dataKey}')`, `openBulkDeleteServiceConfirm('${dataKey}')`)}
-      `;
+      `);
+    }
+
+    function renderIconOnlyActionButtons(markup) {
+      const template = document.createElement('template');
+      template.innerHTML = markup;
+      template.content.querySelectorAll('table').forEach(table => {
+        const headers = [...(table.querySelector('thead tr')?.children || [])];
+        const actionHeader = headers.find(cell => ['aksi', 'tindakan'].includes(cell.textContent.trim().toLowerCase()));
+        if (!actionHeader) return;
+        actionHeader.textContent = 'Aksi';
+        actionHeader.classList.add('w-32', 'text-right');
+        table.querySelectorAll('tbody tr').forEach(row => {
+          const actionCell = row.lastElementChild;
+          const buttons = [...(actionCell?.querySelectorAll('button') || [])];
+          if (!buttons.length) return;
+          actionCell.classList.add('w-32', 'text-right', 'align-top');
+          const actionGroup = document.createElement('div');
+          actionGroup.className = 'flex items-center justify-end gap-1.5';
+          buttons.forEach(button => {
+            const label = button.getAttribute('aria-label') || button.title || button.textContent.trim() || 'Detail';
+            const normalizedLabel = label.toLowerCase();
+            const icon = normalizedLabel.includes('detail') ? 'eye'
+              : normalizedLabel.includes('edit') ? 'pencil'
+                : normalizedLabel.includes('hapus') ? 'trash-2'
+                  : button.querySelector('[data-lucide]')?.getAttribute('data-lucide') || 'eye';
+            button.setAttribute('aria-label', label);
+            button.title = label;
+            button.classList.remove('px-2.5', 'px-3', 'px-3.5', 'px-4', 'py-2');
+            button.classList.add('inline-flex', 'h-9', 'w-9', 'shrink-0', 'items-center', 'justify-center', 'p-0');
+            button.innerHTML = `<i data-lucide="${icon}" aria-hidden="true" class="h-4 w-4"></i>`;
+            actionGroup.append(button);
+          });
+          actionCell.replaceChildren(actionGroup);
+        });
+      });
+      return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
+    }
+
+    function openKknEditModal(itemId) {
+      const item = (appData.kkn || []).find(record => record.id === itemId);
+      if (!item) return;
+      document.getElementById('modal-title').textContent = 'Edit Pengajuan KKN';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input value="${htmlEscape(item.nama || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Program / Skema KKN</label><input id="kkn-edit-program" value="${htmlEscape(item.jenisKKN || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Lokasi Desa</label><input id="kkn-edit-lokasi" value="${htmlEscape(item.lokasiDesa || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Kelompok</label><input id="kkn-edit-kelompok" value="${htmlEscape(item.kelompok || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Periode</label><input id="kkn-edit-periode" value="${htmlEscape(item.periode || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Dosen Pembimbing</label><input id="kkn-edit-dpl" value="${htmlEscape(item.dpl || item.pembimbingLapangan || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Status Pembayaran</label><input id="kkn-edit-status-bayar" value="${htmlEscape(item.statusBayar || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div></div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveKknEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Perubahan</button>`;
+      showModalElement();
+    }
+
+    async function saveKknEdit(itemId) {
+      const item = (appData.kkn || []).find(record => record.id === itemId);
+      if (!item) return;
+      item.jenisKKN = document.getElementById('kkn-edit-program')?.value.trim() || 'Belum Diisi';
+      item.lokasiDesa = document.getElementById('kkn-edit-lokasi')?.value.trim() || 'Belum Ditentukan';
+      item.kelompok = document.getElementById('kkn-edit-kelompok')?.value.trim() || 'Belum Ditentukan';
+      item.periode = document.getElementById('kkn-edit-periode')?.value.trim() || 'Belum Ditentukan';
+      item.dpl = document.getElementById('kkn-edit-dpl')?.value.trim() || 'Belum Ditentukan';
+      item.statusBayar = document.getElementById('kkn-edit-status-bayar')?.value.trim() || 'Belum Dicek';
+      try {
+        await saveAcademicWorkflows();
+        closeModal();
+        renderCurrentView(false);
+        showToast('Data pengajuan KKN berhasil diperbarui.', 'success');
+      } catch (error) { showToast(error.message, 'error'); }
+    }
+
+    function openDeleteKknConfirm(itemId) {
+      const item = (appData.kkn || []).find(record => record.id === itemId);
+      if (!item) return;
+      openConfirmModal('Hapus Pengajuan KKN', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
+        appData.kkn = appData.kkn.filter(record => record.id !== itemId);
+        try {
+          await saveAcademicWorkflows();
+          renderCurrentView(false);
+          showToast('Pengajuan KKN berhasil dihapus.', 'success');
+        } catch (error) { showToast(error.message, 'error'); }
+      });
     }
 
     function renderSemproTableView(filteredList, rawList) {
@@ -3602,7 +3678,7 @@
       const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedIds.has(item.id));
       const selectedCount = [...selectedIds].filter(id => rawList.some(item => item.id === id)).length;
       return `<div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
-        <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, atau judul penelitian..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><div class="flex flex-wrap items-center gap-2 self-start lg:self-auto"><button onclick="openPublicPortalModal('skripsiSempro')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('skripsiSempro', 'staf')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button></div></div>
+        <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, atau judul penelitian..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><div class="flex flex-wrap items-center gap-2 self-start lg:self-auto">${renderServiceExportDropdownMarkup('skripsiSempro')}<button onclick="openPublicPortalModal('skripsiSempro')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('skripsiSempro', 'staf')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button></div></div>
         <div class="overflow-x-auto"><table class="w-full min-w-[1180px] text-left border-collapse"><thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600"><th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('skripsiSempro', this.checked)" ${allVisibleSelected ? 'checked' : ''} id="select-all-skripsiSempro" class="accent-emerald-700"></th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-4">Judul Penelitian</th><th class="py-3.5 px-4">Dosen Pembimbing 1</th><th class="py-3.5 px-4">Dosen Pembimbing 2</th><th class="py-3.5 px-4">Status</th><th class="py-3.5 px-4 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">
         ${filteredList.length ? filteredList.map(item => `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('skripsiSempro', '${item.id}', this.checked)" ${selectedIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-4 text-slate-800 align-top"><p class="break-words font-semibold leading-relaxed">${htmlEscape(item.judul || 'Belum Diisi')}</p></td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</td><td class="py-4 px-4 align-top">${renderStatusBadge(item.status)}</td><td class="py-4 px-4 align-top"><div class="flex flex-wrap justify-end gap-1.5"><button onclick="openDetailModal('skripsiSempro', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openSemproEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button><button onclick="openDeleteSemproConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus</button></div></td></tr>`).join('') : '<tr><td colspan="8" class="py-10 text-center text-sm text-slate-500">Tidak ada pengajuan Sempro.</td></tr>'}
         </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan Sempro', "clearServiceSelection('skripsiSempro')", "openBulkDeleteServiceConfirm('skripsiSempro')")}`;
@@ -3651,7 +3727,7 @@
       const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds.sidangAkhir?.has(item.id));
       const selectedCount = [...(selectedServiceIds.sidangAkhir || new Set())].filter(id => rawList.some(item => item.id === id)).length;
       return `<div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
-        <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, atau pembimbing..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><button onclick="openLayananSubmissionModal('sidangAkhir', 'staf')" class="btn-press inline-flex items-center gap-2 self-start px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button></div>
+        <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, atau pembimbing..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><div class="flex flex-wrap items-center gap-2 self-start lg:self-auto">${renderServiceExportDropdownMarkup('sidangAkhir')}<button onclick="openPublicPortalModal('sidangAkhir')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('sidangAkhir', 'staf')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button></div></div>
         <div class="overflow-x-auto"><table class="w-full min-w-[1080px] text-left border-collapse"><thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600"><th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('sidangAkhir', this.checked)" ${allVisibleSelected ? 'checked' : ''} id="select-all-sidangAkhir" class="accent-emerald-700"></th><th class="w-16 py-3.5 px-3">No</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Nama Mahasiswa</th><th class="py-3.5 px-4">Pembimbing Skripsi 1</th><th class="py-3.5 px-4">Pembimbing Skripsi 2</th><th class="py-3.5 px-4">Status</th><th class="py-3.5 px-4 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">
         ${filteredList.length ? filteredList.map((item, index) => `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('sidangAkhir', '${item.id}', this.checked)" ${selectedServiceIds.sidangAkhir?.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600 align-top">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</td><td class="py-4 px-4 align-top">${renderStatusBadge(item.status)}</td><td class="py-4 px-4 align-top"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('sidangAkhir', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openSidangAkhirEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button><button onclick="openDeleteSidangAkhirConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus</button></div></td></tr>`).join('') : '<tr><td colspan="8" class="py-10 text-center text-sm text-slate-500">Tidak ada pengajuan Sidang Akhir.</td></tr>'}
         </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan Sidang Akhir', "clearServiceSelection('sidangAkhir')", "openBulkDeleteServiceConfirm('sidangAkhir')")}</div>`;
@@ -4055,6 +4131,211 @@
       const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan pengesahan" style="max-height:20mm;max-width:45mm;object-fit:contain">` : '';
       const content = `<article class="document-page"><style>.proposal-list{margin:0;padding-left:5mm}.proposal-list li{margin:0 0 2mm;line-height:1.3}.doc-table td:first-child{text-align:center}.skripsi-sign{break-inside:avoid;page-break-inside:avoid}</style>${renderKopHtml()}<h1 class="attachment-title">DATA PENGAJUAN JUDUL SKRIPSI</h1><table class="doc-table"><thead><tr>${['No', 'NIM', 'Nama Mahasiswa', 'Usulan Judul Skripsi', 'Status'].map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table><div class="sign-block skripsi-sign">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
       openPplPrintDocument('DATA PENGAJUAN JUDUL SKRIPSI', content, false, printWindow);
+    }
+
+    function renderServiceExportDropdownMarkup(dataKey) {
+      return `<div class="relative"><button type="button" onclick="toggleServiceExportDropdown(event, '${dataKey}')" class="btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700"><i data-lucide="download" class="w-4 h-4"></i>Export<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button><div id="service-export-dropdown-${dataKey}" class="service-export-dropdown hidden absolute right-0 top-[calc(100%+8px)] z-30 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportServiceExcel('${dataKey}')" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i>Export Excel (.xlsx)</button><button onclick="exportServiceWord('${dataKey}')" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-text" class="w-4 h-4"></i>Export Word (.docx)</button><button onclick="exportServicePdf('${dataKey}')" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="printer" class="w-4 h-4"></i>Export PDF (Cetak / Simpan PDF)</button></div></div>`;
+    }
+
+    function toggleServiceExportDropdown(event, dataKey) {
+      event?.stopPropagation();
+      document.querySelectorAll('.service-export-dropdown').forEach(menu => menu.classList.add('hidden'));
+      document.getElementById(`service-export-dropdown-${dataKey}`)?.classList.toggle('hidden');
+    }
+
+    function closeServiceExportDropdown(dataKey) {
+      document.getElementById(`service-export-dropdown-${dataKey}`)?.classList.add('hidden');
+    }
+
+    function getServiceExportReport(dataKey) {
+      const reportSettings = {
+        kkn: {
+          title: 'DATA PENGAJUAN KULIAH KERJA NYATA',
+          headers: ['No', 'NIM', 'Nama Mahasiswa', 'Program KKN', 'Lokasi Desa', 'Kelompok', 'Dosen Pembimbing', 'Status'],
+          values: item => [item.nim || '-', item.nama || '-', item.jenisKKN || 'Belum Ditentukan', item.lokasiDesa || 'Belum Ditentukan', item.kelompok || 'Belum Ditentukan', item.dpl || item.pembimbingLapangan || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
+        },
+        skripsiSempro: {
+          title: 'DATA PENGAJUAN SEMINAR PROPOSAL',
+          headers: ['No', 'NIM', 'Nama Mahasiswa', 'Judul Penelitian', 'Dosen Pembimbing 1', 'Dosen Pembimbing 2', 'Jadwal Sempro', 'Ruangan', 'Penguji 1', 'Penguji 2', 'Status'],
+          values: item => [item.nim || '-', item.nama || '-', item.judul || 'Belum Diisi', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', item.jadwalSempro || 'Belum Ditentukan', item.ruangan || 'Belum Ditentukan', item.penguji1 || 'Belum Ditentukan', item.penguji2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
+        },
+        sidangAkhir: {
+          title: 'DATA PENGAJUAN SIDANG AKHIR',
+          headers: ['No', 'NIM', 'Nama Mahasiswa', 'Judul Penelitian', 'Dosen Pembimbing 1', 'Dosen Pembimbing 2', 'Jadwal Sidang', 'Ruangan', 'Ketua Penguji', 'Anggota Penguji', 'Status'],
+          values: item => [item.nim || '-', item.nama || '-', item.judul || 'Belum Diisi', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', item.jadwalSidang || 'Belum Ditentukan', item.ruangan || 'Belum Ditentukan', item.ketuaPenguji || 'Belum Ditentukan', item.anggotaPenguji || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
+        }
+      }[dataKey];
+      if (!reportSettings) return { title: 'DATA PENGAJUAN', headers: [], rows: [] };
+      const query = String(searchQuery || '').toLowerCase();
+      const records = (appData[dataKey] || []).filter(item => {
+        const matchesStatus = filterStatus === 'ALL' || item.status === filterStatus;
+        const matchesSearch = !query || [item.nama, item.nim, item.instansi, item.judul, item.skema, item.lokasiDesa].some(value => String(value || '').toLowerCase().includes(query));
+        return matchesStatus && matchesSearch;
+      });
+      return { title: reportSettings.title, headers: reportSettings.headers, rows: records.map((item, index) => [index + 1, ...reportSettings.values(item)]) };
+    }
+
+    function getServiceExportRows(report) {
+      return report.rows.length ? report.rows : [report.headers.map((_, index) => index === 0 ? '—' : index === 1 ? 'Belum ada data pengajuan.' : '—')];
+    }
+
+    async function exportServiceExcel(dataKey) {
+      closeServiceExportDropdown(dataKey);
+      await ensureDocumentSettingsLoaded();
+      const report = getServiceExportReport(dataKey);
+      const rows = getServiceExportRows(report);
+      const approval = getUjikomExportApproval();
+      const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
+      const logoImage = await normalizeExportImageDataUrl(kopSettings.logo);
+      const signatureImage = await normalizeExportImageDataUrl(approval.signature);
+      if (!window.ExcelJS) { showToast('Generator Excel belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
+      try {
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet(dataKey, { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+        worksheet.columns = report.headers.map((_, index) => ({ width: index === 0 ? 8 : index === 1 ? 17 : 26 }));
+        const addImage = (dataUrl, options) => {
+          const match = String(dataUrl || '').match(/^data:image\/(png|jpe?g);base64,/i);
+          if (!match) return false;
+          worksheet.addImage(workbook.addImage({ base64: dataUrl, extension: match[1].toLowerCase().replace('jpg', 'jpeg') }), options);
+          return true;
+        };
+        let rowCursor = 1;
+        const fullKopEmbedded = kopSettings.mode === 'image' && kopSettings.fullImage && addImage(fullKopImage, { tl: { col: 0, row: 0 }, ext: { width: 900 * Math.min(100, Number(kopSettings.width) || 100) / 100, height: Math.max(70, (Number(kopSettings.height) || 2.4) * 37.8) } });
+        if (fullKopEmbedded) {
+          for (let row = 1; row <= 6; row++) worksheet.getRow(row).height = 18;
+          rowCursor = 7;
+        } else {
+          (kopSettings.rows || defaultKopSettings.rows).forEach((line, index) => {
+            const rowNumber = index + 1;
+            worksheet.mergeCells(rowNumber, 2, rowNumber, report.headers.length);
+            const cell = worksheet.getCell(rowNumber, 2);
+            cell.value = line.text || '';
+            cell.font = { name: line.font || 'Times New Roman', size: Number(line.size) || 10, bold: line.style === 'bold', italic: line.style === 'italic', color: { argb: `FF${/^#[0-9a-f]{6}$/i.test(line.color) ? line.color.slice(1) : '000000'}` } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            worksheet.getRow(rowNumber).height = Math.max(18, (Number(line.size) || 10) * 1.6);
+          });
+          if (logoImage) addImage(logoImage, { tl: { col: 0, row: 0 }, ext: { width: 68, height: 68 } });
+          rowCursor = Math.max(7, (kopSettings.rows || defaultKopSettings.rows).length + 2);
+        }
+        worksheet.mergeCells(rowCursor, 1, rowCursor, report.headers.length);
+        const titleCell = worksheet.getCell(rowCursor, 1);
+        titleCell.value = report.title;
+        titleCell.font = { name: 'Times New Roman', size: 15, bold: true };
+        titleCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        worksheet.getRow(rowCursor++).height = 30;
+        rowCursor++;
+        const border = { style: 'thin', color: { argb: 'FFB8C7C0' } };
+        const headerRow = worksheet.getRow(rowCursor++);
+        report.headers.forEach((header, index) => {
+          const cell = headerRow.getCell(index + 1);
+          cell.value = header;
+          cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF064E3B' } };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE7F5EF' } };
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          cell.border = { top: border, bottom: border, left: border, right: border };
+        });
+        rows.forEach(row => {
+          const excelRow = worksheet.getRow(rowCursor++);
+          row.forEach((value, index) => {
+            const cell = excelRow.getCell(index + 1);
+            cell.value = value;
+            cell.font = { name: 'Times New Roman', size: 10 };
+            cell.alignment = { vertical: 'top', wrapText: true, horizontal: index === 0 ? 'center' : 'left' };
+            cell.border = { top: border, bottom: border, left: border, right: border };
+          });
+        });
+        rowCursor += 2;
+        const placeRow = worksheet.getRow(rowCursor++);
+        worksheet.mergeCells(placeRow.number, Math.max(1, report.headers.length - 2), placeRow.number, report.headers.length);
+        placeRow.getCell(Math.max(1, report.headers.length - 2)).value = `${approval.place}, ${approval.date}`;
+        placeRow.getCell(Math.max(1, report.headers.length - 2)).alignment = { horizontal: 'center' };
+        const roleRow = worksheet.getRow(rowCursor++);
+        worksheet.mergeCells(roleRow.number, Math.max(1, report.headers.length - 2), roleRow.number, report.headers.length);
+        roleRow.getCell(Math.max(1, report.headers.length - 2)).value = approval.role;
+        roleRow.getCell(Math.max(1, report.headers.length - 2)).alignment = { horizontal: 'center' };
+        if (signatureImage) addImage(signatureImage, { tl: { col: Math.max(0, report.headers.length - 3), row: rowCursor - 1 }, ext: { width: 110, height: 58 } });
+        rowCursor += 3;
+        const nameRow = worksheet.getRow(rowCursor++);
+        worksheet.mergeCells(nameRow.number, Math.max(1, report.headers.length - 2), nameRow.number, report.headers.length);
+        nameRow.getCell(Math.max(1, report.headers.length - 2)).value = approval.name;
+        nameRow.getCell(Math.max(1, report.headers.length - 2)).font = { name: 'Times New Roman', size: 10, bold: true, underline: true };
+        nameRow.getCell(Math.max(1, report.headers.length - 2)).alignment = { horizontal: 'center' };
+        const identityRow = worksheet.getRow(rowCursor++);
+        worksheet.mergeCells(identityRow.number, Math.max(1, report.headers.length - 2), identityRow.number, report.headers.length);
+        identityRow.getCell(Math.max(1, report.headers.length - 2)).value = `${approval.identityLabel}. ${approval.identity}`;
+        identityRow.getCell(Math.max(1, report.headers.length - 2)).alignment = { horizontal: 'center' };
+        worksheet.pageSetup.printArea = `A1:${String.fromCharCode(64 + report.headers.length)}${rowCursor}`;
+        const buffer = await workbook.xlsx.writeBuffer();
+        const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        const link = document.createElement('a'); link.href = url; link.download = `data_${dataKey}.xlsx`; document.body.appendChild(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Data pengajuan berhasil diekspor ke Excel.', 'success');
+      } catch (error) {
+        console.error(`Gagal mengekspor ${dataKey} ke Excel`, error);
+        showToast('Dokumen Excel gagal dibuat. Periksa konfigurasi kop dan coba kembali.', 'error');
+      }
+    }
+
+    async function exportServiceWord(dataKey) {
+      closeServiceExportDropdown(dataKey);
+      await ensureDocumentSettingsLoaded();
+      if (!window.docx) { showToast('Generator Word belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
+      try {
+        const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header } = window.docx;
+        const report = getServiceExportReport(dataKey);
+        const rows = getServiceExportRows(report);
+        const approval = getUjikomExportApproval();
+        const font = 'Times New Roman';
+        const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
+        const logoImage = await normalizeExportImageDataUrl(kopSettings.logo);
+        const signatureImage = await normalizeExportImageDataUrl(approval.signature);
+        const border = { style: BorderStyle.SINGLE, size: 1, color: 'B8C7C0' };
+        const borders = { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border };
+        const invisibleBorders = Object.fromEntries(Object.keys(borders).map(key => [key, { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }]));
+        const paragraph = (value, options = {}) => new Paragraph({ children: [new TextRun({ text: String(value ?? ''), font, size: 20, ...(options.bold ? { bold: true } : {}) })], alignment: options.alignment, spacing: { before: options.before || 0, after: options.after ?? 80 } });
+        const imageRun = (dataUrl, width = 64, height = 64) => {
+          const match = String(dataUrl || '').match(/^data:image\/(png|jpe?g);base64,(.+)$/i);
+          return match ? new ImageRun({ data: Uint8Array.from(atob(match[2]), character => character.charCodeAt(0)), transformation: { width, height } }) : null;
+        };
+        const headerChildren = [];
+        if (kopSettings.mode === 'image' && kopSettings.fullImage) {
+          const image = imageRun(fullKopImage, 680 * Math.min(100, Number(kopSettings.width) || 100) / 100, Math.max(50, (Number(kopSettings.height) || 2.4) * 37.8));
+          if (image) headerChildren.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [image] }));
+        }
+        if (!headerChildren.length) {
+          const configuredRows = (kopSettings.rows || defaultKopSettings.rows).map(row => new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: row.text || '', font: row.font || font, size: (Number(row.size) || 10) * 2, bold: row.style === 'bold', italics: row.style === 'italic', color: /^#[0-9a-f]{6}$/i.test(row.color) ? row.color.slice(1) : '000000' })], spacing: { after: 0 } }));
+          const logo = imageRun(logoImage);
+          headerChildren.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: invisibleBorders, rows: [new TableRow({ children: [new TableCell({ width: { size: 14, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: logo ? [logo] : [new TextRun('')] })] }), new TableCell({ width: { size: 86, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: configuredRows })] })] }));
+        }
+        const tableRows = [new TableRow({ tableHeader: true, children: report.headers.map(header => new TableCell({ borders, children: [paragraph(header, { bold: true })] })) }), ...rows.map(row => new TableRow({ children: row.map(value => new TableCell({ borders, children: [paragraph(value)] })) }))];
+        const children = [paragraph(report.title, { alignment: AlignmentType.CENTER, bold: true, before: 240, after: 260 }), new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: tableRows }), paragraph(`${approval.place}, ${approval.date}`, { alignment: AlignmentType.RIGHT, before: 360, after: 80 }), paragraph(approval.role, { alignment: AlignmentType.RIGHT, after: 0 })];
+        const signature = imageRun(signatureImage, 112, 56);
+        children.push(signature ? new Paragraph({ alignment: AlignmentType.RIGHT, children: [signature] }) : paragraph('\n\n\n', { alignment: AlignmentType.RIGHT, after: 0 }));
+        children.push(paragraph(approval.name, { alignment: AlignmentType.RIGHT, bold: true, after: 0 }), paragraph(`${approval.identityLabel}. ${approval.identity}`, { alignment: AlignmentType.RIGHT }));
+        const documentFile = new Document({ sections: [{ properties: { page: { size: { width: 16838, height: 11906 }, margin: { top: 1500, bottom: 1300, left: 850, right: 850 } } }, headers: { default: new Header({ children: headerChildren }) }, children }] });
+        const blob = await Packer.toBlob(documentFile);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a'); link.href = url; link.download = `data_${dataKey}.docx`; document.body.appendChild(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Data pengajuan berhasil diekspor ke Word.', 'success');
+      } catch (error) {
+        console.error(`Gagal mengekspor ${dataKey} ke Word`, error);
+        showToast('Dokumen Word gagal dibuat. Periksa konfigurasi kop dan coba kembali.', 'error');
+      }
+    }
+
+    async function exportServicePdf(dataKey) {
+      closeServiceExportDropdown(dataKey);
+      const printWindow = window.open('', '_blank', 'width=1100,height=800');
+      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
+      await ensureDocumentSettingsLoaded();
+      const report = getServiceExportReport(dataKey);
+      const rows = report.rows.length ? report.rows : [report.headers.map((_, index) => index === 0 ? '—' : index === 1 ? 'Belum ada data pengajuan.' : '—')];
+      const tableRows = rows.map(row => `<tr>${row.map((value, index) => `<td${index === 0 ? ' style="text-align:center"' : ''}>${htmlEscape(value)}</td>`).join('')}</tr>`).join('');
+      const approval = getUjikomExportApproval();
+      const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan pengesahan" style="max-height:20mm;max-width:45mm;object-fit:contain">` : '';
+      const content = `<article class="document-page landscape">${renderKopHtml()}<h1 class="attachment-title">${htmlEscape(report.title)}</h1><table class="doc-table"><thead><tr>${report.headers.map(header => `<th>${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table><div class="sign-block">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
+      openPplPrintDocument(report.title, content, true, printWindow);
     }
 
     function renderUjikomExportDropdownMarkup() {
@@ -5147,10 +5428,10 @@
             <p class="text-[11px] text-slate-400 mt-1">Ajuan: ${item.tanggalAjuan}</p>
           </td>
           <td class="py-4 px-6 align-top text-right">
-            <button onclick="openDetailModal('${dataKey}', '${item.id}')" class="btn-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold ${actionBtnClass}">
+            ${dataKey === 'kkn' ? `<div class="flex justify-end gap-1.5"><button onclick="openDetailModal('kkn', '${item.id}')" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openKknEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold">Edit</button><button onclick="openDeleteKknConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold">Hapus</button></div>` : `<button onclick="openDetailModal('${dataKey}', '${item.id}')" class="btn-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold ${actionBtnClass}">
               <i data-lucide="${isActionNeeded ? 'check-square' : 'eye'}" class="w-3.5 h-3.5"></i>
               <span>${actionBtnLabel}</span>
-            </button>
+            </button>`}
           </td>
         </tr>
       `;
