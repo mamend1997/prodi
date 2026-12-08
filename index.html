@@ -787,6 +787,14 @@
     let pendingConfirmAction = null;
     let filterStatus = 'ALL';
     let searchQuery = '';
+    const defaultUjikomGelombangSettings = {
+      '1': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00' },
+      '2': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00' },
+      '3': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00' }
+    };
+    let ujikomGelombangSettings = JSON.parse(localStorage.getItem('pundakprodi-ujikom-gelombang') || 'null') || structuredClone(defaultUjikomGelombangSettings);
+    let layananUjikomIjazah = null;
+    let publicUjikomIjazah = null;
     let selectedPplIds = new Set();
     let pplFiltersOpen = false;
     let pplFilterInstansi = 'ALL';
@@ -980,6 +988,18 @@
       });
     }
 
+    function normalizeUjikomRecord(item) {
+      const rawGelombang = String(item?.gelombang || '1');
+      const waveMatch = rawGelombang.match(/[123]/);
+      return {
+        ...item,
+        gelombang: waveMatch ? waveMatch[0] : '1',
+        penguji1: String(item?.penguji1 || item?.asesor || '').trim() || 'Belum Ditentukan',
+        penguji2: String(item?.penguji2 || '').trim() || 'Belum Ditentukan',
+        berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: null, ...(item?.berkas || {}) }
+      };
+    }
+
     async function loadAcademicWorkflows() {
       try {
         const stored = await apiRequest('/api/app-state/academic-workflows');
@@ -995,7 +1015,7 @@
                   kecamatan: String(residence?.kecamatan || item?.kecamatan || '').trim(),
                   kotaKabupaten: String(residence?.kotaKabupaten || item?.kotaKabupaten || '').trim()
                 } };
-              }) : stored[key];
+              }) : key === 'ujikom' ? stored[key].map(normalizeUjikomRecord) : stored[key];
             }
           });
         }
@@ -1184,39 +1204,33 @@
           id: 'UJK-2026-081',
           nim: '220101012',
           nama: 'Muhammad Ilham Akbar',
-          skema: 'Uji Komprehensif Bidang Rekayasa Perangkat Lunak & Basis Data',
-          tuk: 'Ruang Ujian Komprehensif 1',
-          jadwalAsesmen: '15 Des 2026 • 08:00 WIB',
-          asesor: 'Dr. Siti Aminah, S.T., M.T.',
-          berkas: { ktm: true, transkrip: true, portofolio: true, sertifikatPendamping: true },
+          gelombang: '1',
+          penguji1: 'Dr. Siti Aminah, S.T., M.T.',
+          penguji2: 'Dr. Hendra Wijaya, M.Kom.',
+          berkas: { ktm: true, transkrip: true, portofolio: true, sertifikatPendamping: true, ijazah: null },
           status: 'MENUNGGU_KAPRODI',
-          catatan: 'Syarat kelulusan mata kuliah inti (132 SKS) telah diverifikasi Staf Prodi.',
           tanggalAjuan: '05 Des 2026'
         },
         {
           id: 'UJK-2026-082',
           nim: '220101025',
           nama: 'Putri Indah Lestari',
-          skema: 'Uji Komprehensif Bidang Kecerdasan Buatan & Sains Data',
-          tuk: 'Ruang Ujian Komprehensif 2',
-          jadwalAsesmen: 'Belum Dijadwalkan',
-          asesor: 'Belum Ditentukan',
-          berkas: { ktm: true, transkrip: true, portofolio: true, sertifikatPendamping: false },
+          gelombang: '2',
+          penguji1: 'Belum Ditentukan',
+          penguji2: 'Belum Ditentukan',
+          berkas: { ktm: true, transkrip: true, portofolio: true, sertifikatPendamping: false, ijazah: null },
           status: 'MENUNGGU_STAF',
-          catatan: 'Menunggu verifikasi transkrip nilai mata kuliah prasyarat oleh Staf.',
           tanggalAjuan: '06 Des 2026'
         },
         {
           id: 'UJK-2026-083',
           nim: '220101044',
           nama: 'Reza Pahlevi',
-          skema: 'Uji Komprehensif Bidang Jaringan Komputer & Keamanan Siber',
-          tuk: 'Lab Jaringan Komputer',
-          jadwalAsesmen: '16 Des 2026 • 09:00 WIB',
-          asesor: 'Budi Santoso, M.Cs.',
-          berkas: { ktm: true, transkrip: true, portofolio: true, sertifikatPendamping: true },
+          gelombang: '3',
+          penguji1: 'Budi Santoso, M.Cs.',
+          penguji2: 'Ahmad Fauzi, Ph.D.',
+          berkas: { ktm: true, transkrip: true, portofolio: true, sertifikatPendamping: true, ijazah: null },
           status: 'DISETUJUI',
-          catatan: 'Lulus verifikasi dan kartu peserta ujian komprehensif telah diterbitkan.',
           tanggalAjuan: '02 Des 2026'
         }
       ],
@@ -3478,7 +3492,8 @@
                             (item.instansi && item.instansi.toLowerCase().includes(q)) ||
                             (item.judul && item.judul.toLowerCase().includes(q)) ||
                             (item.skema && item.skema.toLowerCase().includes(q)) ||
-                            (item.lokasiDesa && item.lokasiDesa.toLowerCase().includes(q));
+                            (item.lokasiDesa && item.lokasiDesa.toLowerCase().includes(q)) ||
+                            (dataKey === 'ujikom' && [item.gelombang, item.penguji1, item.penguji2, item.asesor].some(value => String(value || '').toLowerCase().includes(q)));
         return matchStatus && matchSearch;
       });
 
@@ -3488,6 +3503,7 @@
       const countDone = rawList.filter(i => i.status === 'DISETUJUI').length;
 
       if (dataKey === 'ppl') return renderPplTableView(filteredList, rawList);
+      if (dataKey === 'ujikom') return renderUjikomTableView(filteredList, rawList);
 
       const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds[dataKey]?.has(item.id));
 
@@ -3548,6 +3564,89 @@
         </div>
         ${renderFloatingSelectionBar((selectedServiceIds[dataKey]?.size || 0), 'pengajuan', `clearServiceSelection('${dataKey}')`, `openBulkDeleteServiceConfirm('${dataKey}')`)}
       `;
+    }
+
+    function getUjikomGelombang(item) {
+      return normalizeUjikomRecord(item).gelombang;
+    }
+
+    function getUjikomGelombangSchedule(value) {
+      const settings = ujikomGelombangSettings[String(value)] || {};
+      if (!settings.tanggal) return 'Jadwal belum ditentukan';
+      const date = formatPplDateForDisplay(settings.tanggal);
+      const time = [settings.jamMulai, settings.jamAkhir].filter(Boolean).join(' - ');
+      return `${date}${time ? ` • ${time}` : ''}`;
+    }
+
+    async function loadUjikomGelombangSettings() {
+      try {
+        const stored = await apiRequest('/api/app-state/ujikom-gelombang');
+        if (stored && typeof stored === 'object') {
+          ujikomGelombangSettings = { ...structuredClone(defaultUjikomGelombangSettings), ...stored };
+          localStorage.setItem('pundakprodi-ujikom-gelombang', JSON.stringify(ujikomGelombangSettings));
+        }
+      } catch {}
+    }
+
+    function renderUjikomTableView(filteredList, rawList) {
+      const list = filteredList.map(normalizeUjikomRecord);
+      const allSelected = list.length > 0 && list.every(item => selectedServiceIds.ujikom?.has(item.id));
+      const selectedCount = [...(selectedServiceIds.ujikom || new Set())].filter(id => rawList.some(item => item.id === id)).length;
+      const actions = currentRole === 'staf'
+        ? `<button onclick="openPublicPortalModal('ujikom')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openUjikomGelombangModal()" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-white text-emerald-800 text-xs font-semibold"><i data-lucide="calendar-days" class="w-4 h-4"></i>Gelombang</button><button onclick="openLayananSubmissionModal('ujikom', 'staf')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button>`
+        : `<button onclick="openPublicPortalModal('ujikom')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openUjikomGelombangModal()" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-white text-emerald-800 text-xs font-semibold"><i data-lucide="calendar-days" class="w-4 h-4"></i>Gelombang</button><button onclick="openLayananSubmissionModal('ujikom', 'mandiri')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="send" class="w-4 h-4"></i>Ajukan Mandiri</button>`;
+      return `<div class="space-y-4"><div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+        <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM atau nama mahasiswa..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><div class="flex flex-wrap gap-2">${actions}</div></div>
+        <div class="overflow-x-auto"><table class="w-full min-w-[1180px] text-left border-collapse"><thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600"><th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('ujikom', this.checked)" ${allSelected ? 'checked' : ''} class="accent-emerald-700"></th><th class="w-14 py-3.5 px-3">No</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">Gelombang</th><th class="py-3.5 px-3">Penguji 1</th><th class="py-3.5 px-3">Penguji 2</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-4 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">
+        ${list.length ? list.map((item, index) => `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center"><input type="checkbox" onchange="toggleServiceSelection('ujikom','${item.id}',this.checked)" ${selectedServiceIds.ujikom?.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-3"><span class="inline-flex px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-100 text-xs font-semibold">Gelombang ${getUjikomGelombang(item)}</span></td><td class="py-4 px-3">${htmlEscape(item.penguji1 || 'Belum Ditentukan')}</td><td class="py-4 px-3">${htmlEscape(item.penguji2 || 'Belum Ditentukan')}</td><td class="py-4 px-3">${renderStatusBadge(item.status)}</td><td class="py-4 px-4"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('ujikom','${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openUjikomEditModal('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteUjikomConfirm('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('') : '<tr><td colspan="9" class="py-10 text-center text-sm text-slate-500">Tidak ada pengajuan Uji Komprehensif.</td></tr>'}
+        </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan Uji Komprehensif', "clearServiceSelection('ujikom')", "openBulkDeleteServiceConfirm('ujikom')")}</div>`;
+    }
+
+    async function openUjikomGelombangModal() {
+      await loadUjikomGelombangSettings();
+      const waveFields = ['1', '2', '3'].map(wave => {
+        const settings = ujikomGelombangSettings[wave] || defaultUjikomGelombangSettings[wave];
+        return `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-emerald-100 bg-[#f9fbfa] p-4"><div class="sm:col-span-3"><h4 class="text-sm font-bold text-emerald-900">Gelombang ${wave}</h4></div><label class="text-xs font-semibold text-slate-600">Tanggal Pelaksanaan<input id="ujikom-gelombang-${wave}-tanggal" type="date" value="${htmlEscape(settings.tanggal || '')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Mulai<input id="ujikom-gelombang-${wave}-mulai" type="time" value="${htmlEscape(settings.jamMulai || '08:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label><label class="text-xs font-semibold text-slate-600">Jam Akhir<input id="ujikom-gelombang-${wave}-akhir" type="time" value="${htmlEscape(settings.jamAkhir || '11:00')}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"></label></div>`;
+      }).join('');
+      document.getElementById('modal-title').textContent = 'Pengaturan Gelombang Uji Komprehensif';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="calendar-days" class="w-5 h-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-3">${waveFields}</div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveUjikomGelombangSettings()" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white"><i data-lucide="save" class="mr-1 inline h-4 w-4"></i>Simpan Jadwal</button>`;
+      showModalElement();
+      refreshIcons();
+    }
+
+    async function saveUjikomGelombangSettings() {
+      const payload = {};
+      for (const wave of ['1', '2', '3']) {
+        const jamMulai = document.getElementById(`ujikom-gelombang-${wave}-mulai`)?.value || '';
+        const jamAkhir = document.getElementById(`ujikom-gelombang-${wave}-akhir`)?.value || '';
+        if (jamMulai && jamAkhir && jamAkhir <= jamMulai) { showToast(`Jam akhir Gelombang ${wave} harus setelah jam mulai.`, 'error'); return; }
+        payload[wave] = { tanggal: document.getElementById(`ujikom-gelombang-${wave}-tanggal`)?.value || '', jamMulai, jamAkhir };
+      }
+      ujikomGelombangSettings = payload;
+      localStorage.setItem('pundakprodi-ujikom-gelombang', JSON.stringify(payload));
+      try {
+        await apiRequest('/api/app-state/ujikom-gelombang', { method: 'PUT', body: JSON.stringify(payload) });
+        showToast('Jadwal Gelombang Uji Komprehensif berhasil disimpan.', 'success');
+        closeModal();
+        renderCurrentView(false);
+      } catch (error) {
+        showToast(`Jadwal tersimpan di perangkat ini; sinkronisasi server gagal: ${error.message}`, 'warning');
+      }
+    }
+
+    function openDeleteUjikomConfirm(itemId) {
+      const item = appData.ujikom.find(record => record.id === itemId);
+      if (!item) return;
+      openConfirmModal('Hapus Pengajuan Uji Komprehensif', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
+        appData.ujikom = appData.ujikom.filter(record => record.id !== itemId);
+        try {
+          await saveAcademicWorkflows();
+          renderCurrentView(false);
+          showToast('Pengajuan Uji Komprehensif berhasil dihapus.', 'success');
+        } catch (error) { showToast(error.message, 'error'); }
+      });
     }
 
     const pplStatusLabels = {
@@ -4032,7 +4131,7 @@
       const visible = appData[dataKey].filter(item => {
         const matchStatus = filterStatus === 'ALL' || item.status === filterStatus;
         const q = searchQuery.toLowerCase();
-        const matchSearch = !q || [item.nama, item.nim, item.instansi, item.judul, item.skema, item.lokasiDesa].some(v => String(v || '').toLowerCase().includes(q));
+        const matchSearch = !q || [item.nama, item.nim, item.instansi, item.judul, item.skema, item.lokasiDesa, item.gelombang, item.penguji1, item.penguji2, item.asesor].some(v => String(v || '').toLowerCase().includes(q));
         return matchStatus && matchSearch;
       });
       visible.forEach(item => checked ? selectedServiceIds[dataKey].add(item.id) : selectedServiceIds[dataKey].delete(item.id));
@@ -5243,6 +5342,10 @@
       document.getElementById('layanan-mahasiswa-nim').value = nim;
       document.getElementById('layanan-mahasiswa-nama').value = nama;
       document.getElementById('layanan-mahasiswa-input').value = `${nama} — ${nim}`;
+      const ujikomNim = document.getElementById('ujikom-form-nim');
+      const ujikomNama = document.getElementById('ujikom-form-nama');
+      if (ujikomNim) ujikomNim.value = nim;
+      if (ujikomNama) ujikomNama.value = nama;
       document.getElementById('layanan-mahasiswa-list')?.classList.add('hidden');
       document.getElementById('layanan-mahasiswa-input')?.setAttribute('aria-expanded', 'false');
     }
@@ -5300,7 +5403,98 @@
       } else if (event.key === 'Escape') list.classList.add('hidden');
     }
 
-    function openLayananSubmissionModal(dataKey, source = 'staf') {
+    const ujikomStatusOptions = [
+      ['MENUNGGU_STAF', 'Verifikasi Staf'],
+      ['MENUNGGU_KAPRODI', 'Menunggu ACC Kaprodi'],
+      ['DISETUJUI', 'Disetujui'],
+      ['REVISI', 'Perlu Revisi'],
+      ['DITOLAK', 'Ditolak']
+    ];
+
+    function renderUjikomStudentFields(item = null) {
+      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="ujikom-form-nim" value="${htmlEscape(item?.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="ujikom-form-nama" value="${htmlEscape(item?.nama || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div></div>`;
+    }
+
+    function renderUjikomFields(item = null, target = 'layanan') {
+      const lecturerList = (lecturers.length ? lecturers : daftarDosen.map(dosen => ({ name: dosen.nama }))).map(dosen => dosen.name || dosen.nama);
+      const lecturerOptionsFor = selected => lecturerList.map(name => `<option value="${htmlEscape(name)}" ${selected === name ? 'selected' : ''}>${htmlEscape(name)}</option>`).join('');
+      const selectedWave = getUjikomGelombang(item || { gelombang: '1' });
+      const selectedStatus = item?.status || 'MENUNGGU_STAF';
+      const ijazah = target === 'public' ? publicUjikomIjazah : layananUjikomIjazah;
+      const prefix = target === 'public' ? 'public' : 'layanan';
+      return `${renderUjikomStudentFields(item)}
+        <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-ujikom-gelombang" onchange="updateUjikomGelombangDisplay('${prefix}')" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm">${['1','2','3'].map(wave => `<option value="${wave}" ${selectedWave === wave ? 'selected' : ''}>Gelombang ${wave}</option>`).join('')}</select><p class="mt-1 text-[11px] text-slate-500" id="${prefix}-ujikom-gelombang-jadwal">${htmlEscape(getUjikomGelombangSchedule(selectedWave))}</p></div>
+        <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Status</label><select id="${prefix}-ujikom-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm">${ujikomStatusOptions.map(([value, label]) => `<option value="${value}" ${selectedStatus === value ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+        <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Penguji 1</label><select id="${prefix}-ujikom-penguji1" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"><option value="">Belum Ditentukan</option>${lecturerOptionsFor(item?.penguji1 || item?.asesor || '')}</select></div>
+        <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Penguji 2</label><select id="${prefix}-ujikom-penguji2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"><option value="">Belum Ditentukan</option>${lecturerOptionsFor(item?.penguji2 || '')}</select></div>
+        <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Upload Ijazah (PDF/JPG/PNG, maks. 4 MB)</label><input id="${prefix}-ujikom-ijazah" type="file" accept="application/pdf,image/jpeg,image/png" onchange="handleUjikomIjazahUpload(this,'${target}')" class="block w-full text-xs"><p id="${prefix}-ujikom-ijazah-name" class="mt-1.5 text-xs text-slate-500">${htmlEscape(ijazah?.name || 'Belum ada file dipilih')}</p></div>`;
+    }
+
+    function handleUjikomIjazahUpload(input, target = 'layanan') {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type) || file.size > 4 * 1024 * 1024) {
+        showToast('Ijazah harus PDF, JPG, atau PNG berukuran maksimal 4 MB.', 'error');
+        input.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const uploaded = { name: file.name, type: file.type, data: reader.result };
+        if (target === 'public') publicUjikomIjazah = uploaded;
+        else layananUjikomIjazah = uploaded;
+        const name = document.getElementById(`${target === 'public' ? 'public' : 'layanan'}-ujikom-ijazah-name`);
+        if (name) name.textContent = file.name;
+      };
+      reader.onerror = () => showToast('File ijazah tidak dapat dibaca.', 'error');
+      reader.readAsDataURL(file);
+    }
+
+    function updateUjikomGelombangDisplay(prefix = 'layanan') {
+      const wave = document.getElementById(`${prefix}-ujikom-gelombang`)?.value || '1';
+      const label = document.getElementById(`${prefix}-ujikom-gelombang-jadwal`);
+      if (label) label.textContent = getUjikomGelombangSchedule(wave);
+    }
+
+    async function openUjikomEditModal(itemId) {
+      const sourceItem = appData.ujikom.find(record => record.id === itemId);
+      if (!sourceItem) return;
+      await loadUjikomGelombangSettings();
+      const item = normalizeUjikomRecord(sourceItem);
+      layananUjikomIjazah = item.berkas?.ijazah || null;
+      document.getElementById('modal-title').textContent = 'Edit Pengajuan Uji Komprehensif';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">${renderUjikomFields(item, 'layanan')}</div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveUjikomEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white"><i data-lucide="save" class="mr-1 inline h-4 w-4"></i>Simpan Perubahan</button>`;
+      showModalElement();
+      refreshIcons();
+    }
+
+    async function saveUjikomEdit(itemId) {
+      const item = appData.ujikom.find(record => record.id === itemId);
+      if (!item) return;
+      const nim = document.getElementById('ujikom-form-nim')?.value || '';
+      const nama = document.getElementById('ujikom-form-nama')?.value || '';
+      if (!nim || !nama) { showToast('NIM dan Nama mahasiswa wajib terisi.', 'error'); return; }
+      Object.assign(item, {
+        nim,
+        nama,
+        gelombang: document.getElementById('layanan-ujikom-gelombang')?.value || '1',
+        penguji1: document.getElementById('layanan-ujikom-penguji1')?.value || 'Belum Ditentukan',
+        penguji2: document.getElementById('layanan-ujikom-penguji2')?.value || 'Belum Ditentukan',
+        status: document.getElementById('layanan-ujikom-status')?.value || item.status,
+        berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ...(item.berkas || {}), ijazah: layananUjikomIjazah || item.berkas?.ijazah || null }
+      });
+      try {
+        await saveAcademicWorkflows();
+        closeModal();
+        renderCurrentView(false);
+        showToast('Pengajuan Uji Komprehensif berhasil diperbarui.', 'success');
+      } catch (error) { showToast(error.message, 'error'); }
+    }
+
+    async function openLayananSubmissionModal(dataKey, source = 'staf') {
+      if (dataKey === 'ujikom') await loadUjikomGelombangSettings();
       const categoryNames = {
         ppl: 'PPL', kkn: 'KKN', ujikom: 'Uji Komprehensif',
         skripsiJudul: 'Pengajuan Judul', skripsiSempro: 'Sempro', sidangAkhir: 'Sidang Akhir'
@@ -5327,11 +5521,8 @@
           <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Periode KKN</label><input id="layanan-periode" placeholder="Contoh: Ganjil 2026/2027" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
           <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Dosen Pembimbing Lapangan (DPL)</label><select id="layanan-pembimbing" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Belum Ditentukan</option>${lecturerOptions}</select></div>`;
       } else if (dataKey === 'ujikom') {
-        specificFields = `
-          <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Bidang Uji Komprehensif</label><input id="layanan-skema" placeholder="Bidang / rumpun ujian" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
-          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Ruang / TUK</label><input id="layanan-lokasi" placeholder="Ruang ujian" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
-          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Jadwal Uji</label><input id="layanan-periode" placeholder="Contoh: 18 Des 2026 • 09:00 WIB" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
-          <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Dosen Penguji</label><select id="layanan-pembimbing" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Belum Ditentukan</option>${lecturerOptions}</select></div>`;
+        layananUjikomIjazah = null;
+        specificFields = renderUjikomFields(null, 'layanan');
       } else if (dataKey === 'skripsiJudul') {
         specificFields = `
           <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Usulan Judul</label><input id="layanan-judul" placeholder="Judul penelitian" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
@@ -5358,7 +5549,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>
           ${specificFields}
-          <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Catatan / Keterangan</label><textarea id="layanan-catatan" rows="3" placeholder="Catatan pengajuan atau kelengkapan berkas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div>
+          ${dataKey !== 'ujikom' ? '<div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Catatan / Keterangan</label><textarea id="layanan-catatan" rows="3" placeholder="Catatan pengajuan atau kelengkapan berkas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div>' : ''}
         </div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveLayananSubmission('${dataKey}', '${source}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Pengajuan</button>`;
       showModalElement();
@@ -5372,7 +5563,7 @@
       };
       let nim = '';
       let nama = '';
-      if (dataKey === 'ppl') {
+      if (dataKey === 'ppl' || dataKey === 'ujikom') {
         nim = document.getElementById('layanan-mahasiswa-nim')?.value || '';
         nama = document.getElementById('layanan-mahasiswa-nama')?.value || '';
       } else {
@@ -5405,7 +5596,7 @@
         Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasi: valueOrDefault('layanan-lokasi', 'Belum Diisi'), tanggalMulai, tanggalAkhir, periode: formatPplPeriode({ tanggalMulai, tanggalAkhir }), keteranganKerja: statusKerja, statusKerja, tempatBekerja, tempatTinggalSaatIni, pembimbingLapangan: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
       }
       else if (dataKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('layanan-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('layanan-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('layanan-periode', 'Belum Ditentukan'), dpl: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
-      else if (dataKey === 'ujikom') Object.assign(item, { skema: valueOrDefault('layanan-skema', 'Belum Diisi'), tuk: valueOrDefault('layanan-lokasi', 'Belum Ditentukan'), jadwalAsesmen: valueOrDefault('layanan-periode', 'Belum Dijadwalkan'), asesor: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false } });
+      else if (dataKey === 'ujikom') Object.assign(item, { gelombang: document.getElementById('layanan-ujikom-gelombang')?.value || '1', penguji1: document.getElementById('layanan-ujikom-penguji1')?.value || 'Belum Ditentukan', penguji2: document.getElementById('layanan-ujikom-penguji2')?.value || 'Belum Ditentukan', status: document.getElementById('layanan-ujikom-status')?.value || 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: layananUjikomIjazah } });
       else if (dataKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: valueOrDefault('layanan-judul', 'Belum Diisi'), bidangKajian: valueOrDefault('layanan-bidang', 'Belum Ditentukan'), abstrak: valueOrDefault('layanan-ringkasan', 'Belum Diisi'), kemiripanTopik: 'Belum Dicek', pembimbing1: valueOrDefault('layanan-pembimbing', ''), pembimbing2: '' });
       else if (dataKey === 'skripsiSempro') Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', jumlahBimbingan: 'Belum Dicek', jadwalSempro: valueOrDefault('layanan-periode', ''), ruangan: '', penguji1: valueOrDefault('layanan-penguji', ''), penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
       else Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('layanan-periode', ''), ruangan: '', ketuaPenguji: valueOrDefault('layanan-penguji', ''), anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
@@ -5608,9 +5799,11 @@
       return { alamat, desaKelurahan, kecamatan, kotaKabupaten };
     }
 
-    function openDetailModal(dataKey, itemId) {
-      const item = appData[dataKey].find(i => i.id === itemId);
-      if (!item) return;
+    async function openDetailModal(dataKey, itemId) {
+      const sourceItem = appData[dataKey].find(i => i.id === itemId);
+      if (!sourceItem) return;
+      if (dataKey === 'ujikom') await loadUjikomGelombangSettings();
+      const item = dataKey === 'ujikom' ? normalizeUjikomRecord(sourceItem) : sourceItem;
 
       const modalTitle = document.getElementById('modal-title');
       const modalBody = document.getElementById('modal-body');
@@ -5670,32 +5863,16 @@
           ])}
         `;
       } else if (dataKey === 'ujikom') {
+        const ijazah = item.berkas?.ijazah;
+        const wave = getUjikomGelombang(item);
         specificHtml = `
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-[#f7faf8] p-4 rounded-xl border border-slate-200/80">
-            <div><span class="text-slate-500 block">Bidang Uji Komprehensif</span><strong class="text-slate-900 text-sm">${item.skema}</strong></div>
-            <div><span class="text-slate-500 block">Ruang Ujian</span><strong class="text-slate-900">${item.tuk}</strong></div>
-            <div><span class="text-slate-500 block">Jadwal Ujian</span><strong class="text-emerald-800">${item.jadwalAsesmen}</strong></div>
-            <div><span class="text-slate-500 block">Dosen Penguji</span><strong class="text-slate-900">${item.asesor}</strong></div>
+            <div><span class="text-slate-500 block">Gelombang</span><strong class="text-slate-900 text-sm">Gelombang ${wave}</strong></div>
+            <div><span class="text-slate-500 block">Jadwal Gelombang</span><strong class="text-emerald-800">${htmlEscape(getUjikomGelombangSchedule(wave))}</strong></div>
+            <div><span class="text-slate-500 block">Penguji 1</span><strong class="text-slate-900">${htmlEscape(item.penguji1 || 'Belum Ditentukan')}</strong></div>
+            <div><span class="text-slate-500 block">Penguji 2</span><strong class="text-slate-900">${htmlEscape(item.penguji2 || 'Belum Ditentukan')}</strong></div>
+            <div class="sm:col-span-2"><span class="text-slate-500 block">Ijazah</span>${ijazah?.data ? `<a href="${htmlEscape(ijazah.data)}" download="${htmlEscape(ijazah.name || 'ijazah')}" class="font-semibold text-emerald-700 underline">${htmlEscape(ijazah.name || 'Unduh file ijazah')}</a>` : '<strong class="text-slate-700">Belum diunggah</strong>'}</div>
           </div>
-          ${renderChecklistBerkas([
-            { label: 'Kartu Tanda Mahasiswa (KTM) Aktif', valid: item.berkas.ktm },
-            { label: 'Transkrip Lulus Mata Kuliah Inti', valid: item.berkas.transkrip },
-            { label: 'Lembar Bebas Tunggakan Administrasi', valid: item.berkas.portofolio }
-          ])}
-          ${item.status !== 'DISETUJUI' ? `
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Jadwal Uji Komprehensif</label>
-                <input type="text" id="input-jadwal-ujikom" value="${item.jadwalAsesmen === 'Belum Dijadwalkan' ? '18 Des 2026 • 09:00 WIB' : item.jadwalAsesmen}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:border-emerald-500 outline-none">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Dosen Penguji Komprehensif</label>
-                <select id="input-asesor-ujikom" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
-                  ${daftarDosen.map(d => `<option value="${d.nama}" ${item.asesor === d.nama ? 'selected' : ''}>${d.nama}</option>`).join('')}
-                </select>
-              </div>
-            </div>
-          ` : ''}
         `;
       } else if (dataKey === 'skripsiJudul') {
         specificHtml = `
@@ -5845,10 +6022,10 @@
 
         ${specificHtml}
 
-        <div>
+        ${dataKey !== 'ujikom' ? `<div>
           <label class="block text-xs font-semibold text-slate-700 mb-1.5">Catatan Akademik / Keterangan</label>
           <textarea id="modal-catatan-input" rows="2" class="w-full px-3.5 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl focus:border-emerald-500 outline-none" placeholder="Tuliskan catatan untuk mahasiswa atau bagian administrasi...">${item.catatan || ''}</textarea>
-        </div>
+        </div>` : ''}
       `;
 
       let footerButtons = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70">Tutup</button>`;
@@ -6140,13 +6317,6 @@
         item.anggotaPenguji = ap || '-';
       }
 
-      if (dataKey === 'ujikom') {
-        const jdw = document.getElementById('input-jadwal-ujikom')?.value;
-        const asr = document.getElementById('input-asesor-ujikom')?.value;
-        if (jdw) item.jadwalAsesmen = jdw;
-        if (asr) item.asesor = asr;
-      }
-
       if (currentRole === 'staf' && newStatus === 'MENUNGGU_KAPRODI' && item.berkas) {
         Object.keys(item.berkas).forEach(k => item.berkas[k] = true);
       }
@@ -6284,6 +6454,7 @@
       loadSuratMonitoring();
       loadInstansiPpl();
       loadPublicPortalLinks();
+      loadUjikomGelombangSettings();
       loadAcademicWorkflows().then(() => {
         if (['ppl','kkn','ujikom','skripsi-judul','sempro','sidang-akhir'].includes(window.location.pathname.replace(/^\//, ''))) {
           renderCurrentView(false);
@@ -6412,6 +6583,10 @@
       return dataUrlMatch && dataUrlMatch[1].length > 64 ? logoUrl : '';
     }
 
+    function renderPublicUjikomFields() {
+      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5"><option value="1">Gelombang 1</option><option value="2">Gelombang 2</option><option value="3">Gelombang 3</option></select></div><div><label class="block text-xs font-semibold text-slate-700">Upload Ijazah (PDF/JPG/PNG, maks. 4 MB)</label><input id="public-ujikom-ijazah" type="file" accept="application/pdf,image/jpeg,image/png" required onchange="handleUjikomIjazahUpload(this,'public')" class="mt-1.5 block w-full text-xs"><p id="public-ujikom-ijazah-name" class="mt-1.5 text-xs text-slate-500">Belum ada file dipilih</p></div>`;
+    }
+
     function renderPublicPortalPage(serviceKey, slug) {
       document.documentElement.classList.add('public-portal-route');
       const sidebar = document.getElementById('sidebar');
@@ -6438,25 +6613,32 @@
       }
 
       const title = publicServiceNames[serviceKey];
+      publicMahasiswaSearchNameOnly = serviceKey === 'ujikom';
+      if (serviceKey === 'ujikom') publicUjikomIjazah = null;
       let fields = '';
       if (serviceKey === 'ppl') fields = `<div class="sm:col-span-2"><div class="text-xs font-bold text-slate-700 mb-2">Tempat Tinggal Saat Ini</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="text-xs font-semibold text-slate-700">Alamat</label><input id="public-alamat" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Alamat jalan / RT-RW / nomor rumah"></div><div><label class="text-xs font-semibold text-slate-700">Desa/Kelurahan</label><input id="public-desa-kelurahan" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Desa atau kelurahan"></div><div><label class="text-xs font-semibold text-slate-700">Kecamatan</label><input id="public-kecamatan" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Kecamatan"></div><div><label class="text-xs font-semibold text-slate-700">Kota/Kabupaten</label><input id="public-kota-kabupaten" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Kota atau kabupaten"></div></div></div><div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4"><div><label class="text-xs font-semibold text-slate-700">Status Kerja</label><select id="public-status-kerja" onchange="togglePplStatusKerja(this.value, 'public-tempat-bekerja-wrap')" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="Belum Bekerja">Belum Bekerja</option><option value="Sudah Bekerja">Sudah Bekerja</option></select></div><div id="public-tempat-bekerja-wrap" class="hidden"><label class="text-xs font-semibold text-slate-700">Tempat Bekerja</label><input id="public-tempat-bekerja" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Nama/tempat bekerja"></div></div>`;
       else if (serviceKey === 'kkn') fields = `<div><label class="text-xs font-semibold text-slate-700">Jenis / Skema KKN</label><input id="public-instansi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Lokasi Desa / Posko</label><input id="public-lokasi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Kelompok / Periode</label><input id="public-periode" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
-      else if (serviceKey === 'ujikom') fields = `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Bidang Uji Komprehensif</label><input id="public-judul" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Ruang / TUK</label><input id="public-lokasi" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Waktu yang Diinginkan</label><input id="public-periode" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
+      else if (serviceKey === 'ujikom') fields = renderPublicUjikomFields();
       else fields = `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Judul / Usulan</label><textarea id="public-judul" required rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div><div><label class="text-xs font-semibold text-slate-700">Bidang Kajian</label><input id="public-bidang" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Jadwal / Ruang (opsional)</label><input id="public-periode" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
 
       const campusDisplayName = String(campusIdentity.name || campusIdentity.abbreviation || 'PUNDAKPRODI').trim();
       const rawProdiName = String(prodiIdentity.name || prodiIdentity.faculty || '').trim();
       const prodiDisplayName = rawProdiName ? (/^prodi\b/i.test(rawProdiName) ? rawProdiName : `Prodi ${rawProdiName}`) : 'Prodi Program Studi';
+      const publicStudentField = ['ppl', 'ujikom'].includes(serviceKey)
+        ? `<div class="sm:col-span-2 relative" id="public-mahasiswa-combobox"><label for="public-mahasiswa-input" class="text-xs font-semibold text-slate-700">${serviceKey === 'ujikom' ? 'Nama Mahasiswa' : 'Pilih Mahasiswa'}</label><input id="public-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-mahasiswa-list" placeholder="${serviceKey === 'ujikom' ? 'Ketik nama mahasiswa' : 'Ketik nama atau NIM mahasiswa'}" oninput="filterPublicMahasiswa(this.value)" onkeydown="handlePublicMahasiswaKeydown(event)" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="public-nim" type="hidden"><input id="public-nama" type="hidden"><div id="public-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>`
+        : `<div><label class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><select id="public-nim" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white">${appData.mahasiswaAktif.map(m => `<option value="${m.nim}|${m.nama}">${m.nim} — ${m.nama}</option>`).join('')}</select></div>`;
+      const publicContactField = serviceKey === 'ujikom' ? '' : `<div><label class="text-xs font-semibold text-slate-700">${serviceKey === 'ppl' ? 'No. WA' : 'Email / Kontak'}</label><input id="public-email" ${serviceKey === 'ppl' ? 'type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="20" onkeydown="if(event.key.length===1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) event.preventDefault()" oninput="this.value=this.value.replace(/\\D/g, \'\')" onpaste="event.preventDefault(); this.value=(event.clipboardData?.getData(\'text\') || \'\').replace(/\\D/g, \'\').slice(0,20)"' : 'type="email"'} required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="${serviceKey === 'ppl' ? 'Contoh: 081234567890' : 'nama@example.com'}"></div>`;
+      const publicFormTitle = serviceKey === 'ppl' ? 'FORM PENDATAAN PPL MAHASISWA' : `Pengajuan ${title}`;
 
       if (mainContent) mainContent.innerHTML = `
         <div class="min-h-[80vh] py-4 sm:py-8"><div class="max-w-3xl mx-auto">
-          <div class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7 sm:py-8"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 shadow-sm sm:h-20 sm:w-20">${getPublicProdiLogoUrl() ? `<img src="${htmlEscape(getPublicProdiLogoUrl())}" alt="Logo ${htmlEscape(prodiIdentity.name || 'Program Studi')}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0 flex-1"><p class="break-words text-base font-bold leading-snug text-white sm:text-lg md:text-xl">${htmlEscape(campusDisplayName)}</p><p class="mt-1 break-words text-sm font-semibold leading-snug text-emerald-50 sm:text-base md:text-lg">${htmlEscape(prodiDisplayName)}</p><h1 class="mt-2 break-words font-display text-lg font-bold leading-tight sm:text-xl md:text-2xl">${serviceKey === 'ppl' ? 'FORM PENDATAAN PPL MAHASISWA' : `Portal Pengajuan ${htmlEscape(title)}`}</h1></div></div></div>
+          <div class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7 sm:py-8"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 shadow-sm sm:h-20 sm:w-20">${getPublicProdiLogoUrl() ? `<img src="${htmlEscape(getPublicProdiLogoUrl())}" alt="Logo ${htmlEscape(prodiIdentity.name || 'Program Studi')}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0 flex-1"><p class="break-words text-base font-bold leading-snug text-white sm:text-lg md:text-xl">${htmlEscape(campusDisplayName)}</p><p class="mt-1 break-words text-sm font-semibold leading-snug text-emerald-50 sm:text-base md:text-lg">${htmlEscape(prodiDisplayName)}</p><h1 class="mt-2 break-words font-display text-lg font-bold leading-tight sm:text-xl md:text-2xl">${htmlEscape(publicFormTitle)}</h1></div></div></div>
           <form onsubmit="submitPublicPortal(event, '${serviceKey}')" class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-7">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              ${serviceKey === 'ppl' ? `<div class="sm:col-span-2 relative" id="public-mahasiswa-combobox"><label for="public-mahasiswa-input" class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><input id="public-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-mahasiswa-list" placeholder="Ketik nama atau NIM mahasiswa" oninput="filterPublicMahasiswa(this.value)" onkeydown="handlePublicMahasiswaKeydown(event)" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="public-nim" type="hidden"><input id="public-nama" type="hidden"><div id="public-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>` : `<div><label class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><select id="public-nim" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white">${appData.mahasiswaAktif.map(m => `<option value="${m.nim}|${m.nama}">${m.nim} — ${m.nama}</option>`).join('')}</select></div>`}
-              <div><label class="text-xs font-semibold text-slate-700">${serviceKey === 'ppl' ? 'No. WA' : 'Email / Kontak'}</label><input id="public-email" ${serviceKey === 'ppl' ? 'type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="20" onkeydown="if(event.key.length===1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) event.preventDefault()" oninput="this.value=this.value.replace(/\\D/g, \'\')" onpaste="event.preventDefault(); this.value=(event.clipboardData?.getData(\'text\') || \'\').replace(/\\D/g, \'\').slice(0,20)"' : 'type="email"'} required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="${serviceKey === 'ppl' ? 'Contoh: 081234567890' : 'nama@example.com'}"></div>
+              ${publicStudentField}
+              ${publicContactField}
               ${fields}
-              ${serviceKey !== 'ppl' ? `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Catatan Tambahan</label><textarea id="public-catatan" rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Informasi atau berkas pendukung"></textarea></div>` : ''}
+              ${serviceKey !== 'ppl' && serviceKey !== 'ujikom' ? `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Catatan Tambahan</label><textarea id="public-catatan" rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Informasi atau berkas pendukung"></textarea></div>` : ''}
               <div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-press inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="send" class="w-4 h-4"></i>Kirim Pengajuan</button></div>
             </div>
           </form>
@@ -6466,6 +6648,7 @@
 
     let publicMahasiswaIndex = -1;
     let publicMahasiswaMatches = [];
+    let publicMahasiswaSearchNameOnly = false;
 
     function filterPublicMahasiswa(value) {
       const input = document.getElementById('public-mahasiswa-input');
@@ -6475,7 +6658,7 @@
       document.getElementById('public-nama').value = '';
       publicMahasiswaIndex = -1;
       const q = String(value || '').trim().toLowerCase();
-      publicMahasiswaMatches = appData.mahasiswaAktif.filter(m => !q || String(m.nama || '').toLowerCase().includes(q) || String(m.nim || '').toLowerCase().includes(q)).slice(0, 8);
+      publicMahasiswaMatches = appData.mahasiswaAktif.filter(m => !q || String(m.nama || '').toLowerCase().includes(q) || (!publicMahasiswaSearchNameOnly && String(m.nim || '').toLowerCase().includes(q))).slice(0, 8);
       input.setAttribute('aria-expanded', publicMahasiswaMatches.length ? 'true' : 'false');
       list.classList.toggle('hidden', publicMahasiswaMatches.length === 0);
       list.innerHTML = publicMahasiswaMatches.length ? publicMahasiswaMatches.map((m, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectPublicMahasiswa('${m.nim}', '${m.nama.replace(/'/g, "\\'")}')" class="w-full px-3 py-2.5 text-left hover:bg-emerald-50 text-sm ${index === publicMahasiswaIndex ? 'bg-emerald-50' : ''}"><span class="font-semibold text-slate-800">${m.nama}</span><span class="block text-xs text-slate-500 font-mono mt-0.5">${m.nim}</span></button>`).join('') : `<div class="px-3 py-3 text-xs text-slate-500">Mahasiswa tidak ditemukan</div>`;
@@ -6486,6 +6669,10 @@
       document.getElementById('public-nama').value = nama;
       const input = document.getElementById('public-mahasiswa-input');
       if (input) input.value = `${nama} — ${nim}`;
+      const ujikomNim = document.getElementById('public-ujikom-nim');
+      const ujikomNama = document.getElementById('public-ujikom-nama');
+      if (ujikomNim) ujikomNim.value = nim;
+      if (ujikomNama) ujikomNama.value = nama;
       const list = document.getElementById('public-mahasiswa-list');
       if (list) list.classList.add('hidden');
       if (input) input.setAttribute('aria-expanded', 'false');
@@ -6524,13 +6711,14 @@
       event.preventDefault();
       let nim = '';
       let nama = '';
-      if (serviceKey === 'ppl') {
+      if (serviceKey === 'ppl' || serviceKey === 'ujikom') {
         nim = document.getElementById('public-nim')?.value || '';
         nama = document.getElementById('public-nama')?.value || '';
       } else {
         [nim, nama] = (document.getElementById('public-nim')?.value || '').split('|');
       }
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
+      if (serviceKey === 'ujikom' && !publicUjikomIjazah) { showToast('Upload ijazah mahasiswa terlebih dahulu.', 'error'); return; }
       const prefix = { ppl: 'PPL', kkn: 'KKN', ujikom: 'UJK', skripsiJudul: 'JDL', skripsiSempro: 'SMP', sidangAkhir: 'SDG' }[serviceKey];
       const item = { id: `${prefix}-PUB-${Date.now()}`, nim, nama, status: 'MENUNGGU_STAF', sumberPengajuan: 'mandiri-publik', catatan: 'Pengajuan mandiri melalui Portal Publik, menunggu verifikasi Staf Prodi.', noWa: (document.getElementById('public-email')?.value || '').replace(/\D/g, ''), tanggalAjuan: new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()) };
       if (serviceKey === 'ppl') {
@@ -6546,7 +6734,7 @@
         Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: '', lokasi: '', periode: 'Belum Ditentukan', keteranganKerja: statusKerja, statusKerja, tempatBekerja, tempatTinggalSaatIni, noWa, pembimbingLapangan: 'Belum Ditentukan', berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
       }
       else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-periode', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
-      else if (serviceKey === 'ujikom') Object.assign(item, { skema: valueOrDefault('public-judul', 'Belum Diisi'), tuk: valueOrDefault('public-lokasi', 'Belum Ditentukan'), jadwalAsesmen: valueOrDefault('public-periode', 'Belum Dijadwalkan'), asesor: 'Belum Ditentukan', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false } });
+      else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: document.getElementById('public-ujikom-gelombang')?.value || '1', penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: publicUjikomIjazah } });
       else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: valueOrDefault('public-judul', 'Belum Diisi'), bidangKajian: valueOrDefault('public-bidang', 'Belum Ditentukan'), abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', jumlahBimbingan: 'Belum Dicek', jadwalSempro: valueOrDefault('public-periode', ''), ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
       else Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('public-periode', ''), ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
