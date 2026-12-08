@@ -9843,14 +9843,17 @@
 
       if (currentRole === 'staf') {
         if (item.status === 'MENUNGGU_STAF' || item.status === 'REVISI') {
-          const missingForwardFields = getAcademicForwardMissingFields(dataKey, item, 'MENUNGGU_KAPRODI');
+          const missingForwardFields = getMissingVerificationFields(dataKey, item, 'MENUNGGU_KAPRODI');
           const isForwardDisabled = missingForwardFields.length > 0;
           const forwardTitle = isForwardDisabled ? `Lengkapi: ${missingForwardFields.join(', ')}` : 'Verifikasi dan teruskan pengajuan';
+          const missingWarningAttributes = isForwardDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')"` : '';
           footerButtons += `
-            <button id="verifikasi-valid-button" type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')" ${isForwardDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} title="${htmlEscape(forwardTitle)}" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:from-emerald-700 disabled:hover:to-emerald-600">
+            <span ${missingWarningAttributes} class="inline-flex" ${isForwardDisabled ? 'title="Klik untuk melihat daftar data yang belum lengkap"' : ''}>
+              <button id="verifikasi-valid-button" type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')" ${isForwardDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} title="${htmlEscape(forwardTitle)}" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:from-emerald-700 disabled:hover:to-emerald-600">
               <i data-lucide="check-circle" class="w-4 h-4"></i>
-              <span>Verifikasi Valid & Teruskan</span>
-            </button>
+                <span>Verifikasi Valid & Teruskan</span>
+              </button>
+            </span>
           `;
         } else if (item.status === 'DISETUJUI') {
           footerButtons += `
@@ -10091,7 +10094,7 @@
       return !normalized || ['belum ditentukan', 'belum diisi', 'belum dipilih', '-', '0'].includes(normalized);
     }
 
-    function validateAcademicForwardCompleteness(dataKey, item, newStatus) {
+    function validateVerificationReadiness(dataKey, item, newStatus) {
       if (dataKey === 'skripsiJudul' || !['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) return [];
       const missing = [];
       const proof = item.berkas?.buktiPembayaran;
@@ -10134,6 +10137,18 @@
       return [...new Set(missing)];
     }
 
+    function getMissingVerificationFields(dataKey, item, newStatus) {
+      return getAcademicForwardMissingFields(dataKey, item, newStatus);
+    }
+
+    function showVerificationMissingWarning(dataKey, itemId, newStatus) {
+      const item = appData[dataKey]?.find(record => record.id === itemId);
+      if (!item) return;
+      const missingFields = getMissingVerificationFields(dataKey, item, newStatus);
+      if (!missingFields.length) return;
+      showToast(`Data belum lengkap! Lengkapi terlebih dahulu: ${missingFields.join(', ')}.`, 'error');
+    }
+
     function getAcademicForwardMissingFields(dataKey, item, newStatus) {
       if (dataKey === 'skripsiJudul') return [];
       const detailItem = {
@@ -10166,12 +10181,20 @@
         if (jadwal) detailItem.jadwalSempro = jadwal;
         if (ruangan) detailItem.ruangan = ruangan;
       }
-      return validateAcademicForwardCompleteness(dataKey, detailItem, newStatus);
+      return validateVerificationReadiness(dataKey, detailItem, newStatus);
     }
 
     async function processItemAction(dataKey, itemId, newStatus, explicitNote = '') {
       const item = appData[dataKey].find(i => i.id === itemId);
       if (!item) return;
+
+      if (dataKey !== 'skripsiJudul' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) {
+        const missingFields = getMissingVerificationFields(dataKey, item, newStatus);
+        if (missingFields.length) {
+          showToast(`Data belum lengkap! Lengkapi terlebih dahulu: ${missingFields.join(', ')}.`, 'error');
+          return;
+        }
+      }
       if (currentRole !== 'kaprodi' && isWorkflowRecordApproved(dataKey, item)) {
         showToast('Status sudah Disetujui Kaprodi; Operator tidak dapat mengubahnya.', 'warning');
         return;
@@ -10218,7 +10241,7 @@
       }
 
       if (dataKey !== 'skripsiJudul' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) {
-        const missing = validateAcademicForwardCompleteness(dataKey, item, newStatus);
+        const missing = validateVerificationReadiness(dataKey, item, newStatus);
         if (missing.length) {
           showToast(`Verifikasi valid dibatalkan. Lengkapi: ${missing.join(', ')}.`, 'error');
           return;
