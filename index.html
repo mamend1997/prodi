@@ -3760,8 +3760,8 @@
           const proposalsCell = row.children[4];
           const proposals = getSkripsiJudulProposals(filteredList[index]);
           proposalsCell.innerHTML = proposals.length > 1
-            ? `<ol class="list-decimal space-y-2 pl-5 marker:text-emerald-700">${proposals.map(proposal => `<li class="break-words leading-relaxed">${htmlEscape(proposal)}</li>`).join('')}</ol>`
-            : `<p class="break-words leading-relaxed font-semibold text-slate-800">${htmlEscape(proposals[0] || 'Belum ada usulan judul')}</p>`;
+            ? `<ol class="list-decimal space-y-2 pl-5 marker:text-emerald-700">${proposals.map(proposal => `<li class="break-words font-normal leading-relaxed text-slate-800">${htmlEscape(proposal)}</li>`).join('')}</ol>`
+            : `<p class="break-words font-normal leading-relaxed text-slate-800">${htmlEscape(proposals[0] || 'Belum ada usulan judul')}</p>`;
           const statusCell = document.createElement('td');
           statusCell.className = 'py-4 px-4 align-top';
           statusCell.innerHTML = renderSkripsiJudulStatusBadge(filteredList[index]);
