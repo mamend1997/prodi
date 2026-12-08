@@ -4092,6 +4092,32 @@
       return `${date}${time ? ` • ${time}` : ''}`;
     }
 
+    function isUjikomGelombangPast(value, now = new Date()) {
+      const settings = ujikomGelombangSettings[String(value)] || {};
+      const dateMatch = String(settings.tanggal || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!dateMatch) return false;
+      const [, yearText, monthText, dayText] = dateMatch;
+      const year = Number(yearText);
+      const month = Number(monthText) - 1;
+      const day = Number(dayText);
+      const scheduledDate = new Date(year, month, day);
+      if (scheduledDate.getFullYear() !== year || scheduledDate.getMonth() !== month || scheduledDate.getDate() !== day) return false;
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (scheduledDate < today) return true;
+      if (scheduledDate > today) return false;
+      const endTime = String(settings.jamAkhir || '').match(/^(\d{2}):(\d{2})$/);
+      if (!endTime) return false;
+      const endDateTime = new Date(year, month, day, Number(endTime[1]), Number(endTime[2]));
+      return endDateTime <= now;
+    }
+
+    function validateUjikomGelombangSelection(value, existingValue = null) {
+      if (!isUjikomGelombangPast(value)) return true;
+      if (existingValue != null && getUjikomGelombang({ gelombang: value }) === getUjikomGelombang({ gelombang: existingValue })) return true;
+      showToast('Gelombang yang sudah terlewat tidak dapat dipilih. Pilih gelombang yang masih aktif.', 'error');
+      return false;
+    }
+
     function getUjikomGelombangLabel(value) {
       const settings = ujikomGelombangSettings[String(value)] || {};
       return `Gelombang ${value}${settings.tanggal ? ` — ${getUjikomGelombangSchedule(value)}` : ''}`;
@@ -4100,7 +4126,11 @@
     function renderUjikomGelombangOptions(selectedWave) {
       const waves = getUjikomGelombangNumbers();
       if (!waves.includes(String(selectedWave))) waves.push(String(selectedWave));
-      return waves.map(wave => `<option value="${htmlEscape(wave)}" ${String(selectedWave) === wave ? 'selected' : ''}>${htmlEscape(getUjikomGelombangLabel(wave))}</option>`).join('');
+      return waves.map(wave => {
+        const isPast = isUjikomGelombangPast(wave);
+        const disabledAttributes = isPast ? 'disabled class="text-slate-400"' : '';
+        return `<option value="${htmlEscape(wave)}" ${String(selectedWave) === wave ? 'selected' : ''} ${disabledAttributes}>${htmlEscape(getUjikomGelombangLabel(wave))}${isPast ? ' (Sudah Terlewat)' : ''}</option>`;
+      }).join('');
     }
 
     async function loadUjikomGelombangSettings() {
@@ -7247,10 +7277,12 @@
       const nim = document.getElementById('ujikom-form-nim')?.value || '';
       const nama = document.getElementById('ujikom-form-nama')?.value || '';
       if (!nim || !nama) { showToast('NIM dan Nama mahasiswa wajib terisi.', 'error'); return; }
+      const selectedWave = document.getElementById('layanan-ujikom-gelombang')?.value || getUjikomGelombang(item);
+      if (!validateUjikomGelombangSelection(selectedWave, item.gelombang)) return;
       Object.assign(item, {
         nim,
         nama,
-        gelombang: document.getElementById('layanan-ujikom-gelombang')?.value || '1',
+        gelombang: selectedWave,
         penguji1: document.getElementById('layanan-ujikom-penguji1')?.value || 'Belum Ditentukan',
         penguji2: document.getElementById('layanan-ujikom-penguji2')?.value || 'Belum Ditentukan',
         berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ...(item.berkas || {}), ijazah: layananUjikomIjazah || item.berkas?.ijazah || null }
@@ -7337,6 +7369,8 @@
         [nim, nama] = selected.split('|');
       }
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
+      const ujikomWave = dataKey === 'ujikom' ? document.getElementById('layanan-ujikom-gelombang')?.value || '1' : '';
+      if (dataKey === 'ujikom' && !validateUjikomGelombangSelection(ujikomWave)) return;
       const proposedTitles = dataKey === 'skripsiJudul' ? readSkripsiJudulProposals('layanan') : [];
       if (dataKey === 'skripsiJudul' && !proposedTitles.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
       const prefix = { ppl: 'PPL', kkn: 'KKN', ujikom: 'UJK', skripsiJudul: 'JDL', skripsiSempro: 'SMP', sidangAkhir: 'SDG' }[dataKey];
@@ -7364,7 +7398,7 @@
         Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasi: valueOrDefault('layanan-lokasi', 'Belum Diisi'), tanggalMulai, tanggalAkhir, periode: formatPplPeriode({ tanggalMulai, tanggalAkhir }), keteranganKerja: statusKerja, statusKerja, tempatBekerja, tempatTinggalSaatIni, pembimbingLapangan: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
       }
       else if (dataKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('layanan-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('layanan-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('layanan-periode', 'Belum Ditentukan'), dpl: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
-      else if (dataKey === 'ujikom') Object.assign(item, { gelombang: document.getElementById('layanan-ujikom-gelombang')?.value || '1', penguji1: document.getElementById('layanan-ujikom-penguji1')?.value || 'Belum Ditentukan', penguji2: document.getElementById('layanan-ujikom-penguji2')?.value || 'Belum Ditentukan', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: layananUjikomIjazah } });
+      else if (dataKey === 'ujikom') Object.assign(item, { gelombang: ujikomWave, penguji1: document.getElementById('layanan-ujikom-penguji1')?.value || 'Belum Ditentukan', penguji2: document.getElementById('layanan-ujikom-penguji2')?.value || 'Belum Ditentukan', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: layananUjikomIjazah } });
       else if (dataKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (dataKey === 'skripsiSempro') Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', jumlahBimbingan: 'Belum Dicek', jadwalSempro: valueOrDefault('layanan-periode', ''), ruangan: '', penguji1: valueOrDefault('layanan-penguji', ''), penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
       else Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('layanan-periode', ''), ruangan: '', ketuaPenguji: valueOrDefault('layanan-penguji', ''), anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
@@ -8578,6 +8612,8 @@
         [nim, nama] = (document.getElementById('public-nim')?.value || '').split('|');
       }
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
+      const publicUjikomWave = serviceKey === 'ujikom' ? document.getElementById('public-ujikom-gelombang')?.value || '1' : '';
+      if (serviceKey === 'ujikom' && !validateUjikomGelombangSelection(publicUjikomWave)) return;
       const proposedTitles = serviceKey === 'skripsiJudul' ? readSkripsiJudulProposals('public') : [];
       if (serviceKey === 'skripsiJudul' && !proposedTitles.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
       if (serviceKey === 'ujikom') {
@@ -8612,7 +8648,7 @@
         Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: '', lokasi: '', periode: 'Belum Ditentukan', keteranganKerja: statusKerja, statusKerja, tempatBekerja, tempatTinggalSaatIni, noWa, pembimbingLapangan: 'Belum Ditentukan', berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
       }
       else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-periode', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
-      else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: document.getElementById('public-ujikom-gelombang')?.value || '1', penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: publicUjikomIjazah } });
+      else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: publicUjikomWave, penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: publicUjikomIjazah } });
       else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', jumlahBimbingan: 'Belum Dicek', jadwalSempro: valueOrDefault('public-periode', ''), ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
       else Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('public-periode', ''), ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
