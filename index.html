@@ -3533,6 +3533,7 @@
       if (dataKey === 'ppl') return renderPplTableView(filteredList, rawList);
       if (dataKey === 'ujikom') return renderUjikomTableView(filteredList, rawList);
       if (dataKey === 'skripsiJudul') return renderSkripsiJudulTableView(filteredList, rawList);
+      if (dataKey === 'skripsiSempro') return renderSemproTableView(filteredList, rawList);
       if (dataKey === 'sidangAkhir') return renderSidangAkhirTableView(filteredList, rawList);
 
       const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds[dataKey]?.has(item.id));
@@ -3594,6 +3595,56 @@
         </div>
         ${renderFloatingSelectionBar((selectedServiceIds[dataKey]?.size || 0), 'pengajuan', `clearServiceSelection('${dataKey}')`, `openBulkDeleteServiceConfirm('${dataKey}')`)}
       `;
+    }
+
+    function renderSemproTableView(filteredList, rawList) {
+      const selectedIds = selectedServiceIds.skripsiSempro || new Set();
+      const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedIds.has(item.id));
+      const selectedCount = [...selectedIds].filter(id => rawList.some(item => item.id === id)).length;
+      return `<div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+        <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, atau judul penelitian..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><div class="flex flex-wrap items-center gap-2 self-start lg:self-auto"><button onclick="openPublicPortalModal('skripsiSempro')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('skripsiSempro', 'staf')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button></div></div>
+        <div class="overflow-x-auto"><table class="w-full min-w-[1180px] text-left border-collapse"><thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600"><th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('skripsiSempro', this.checked)" ${allVisibleSelected ? 'checked' : ''} id="select-all-skripsiSempro" class="accent-emerald-700"></th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-4">Judul Penelitian</th><th class="py-3.5 px-4">Dosen Pembimbing 1</th><th class="py-3.5 px-4">Dosen Pembimbing 2</th><th class="py-3.5 px-4">Status</th><th class="py-3.5 px-4 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">
+        ${filteredList.length ? filteredList.map(item => `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('skripsiSempro', '${item.id}', this.checked)" ${selectedIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-4 text-slate-800 align-top"><p class="break-words font-semibold leading-relaxed">${htmlEscape(item.judul || 'Belum Diisi')}</p></td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</td><td class="py-4 px-4 align-top">${renderStatusBadge(item.status)}</td><td class="py-4 px-4 align-top"><div class="flex flex-wrap justify-end gap-1.5"><button onclick="openDetailModal('skripsiSempro', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openSemproEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button><button onclick="openDeleteSemproConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus</button></div></td></tr>`).join('') : '<tr><td colspan="8" class="py-10 text-center text-sm text-slate-500">Tidak ada pengajuan Sempro.</td></tr>'}
+        </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan Sempro', "clearServiceSelection('skripsiSempro')", "openBulkDeleteServiceConfirm('skripsiSempro')")}`;
+    }
+
+    function openSemproEditModal(itemId) {
+      const item = (appData.skripsiSempro || []).find(record => record.id === itemId);
+      if (!item) return;
+      document.getElementById('modal-title').textContent = 'Edit Pengajuan Sempro';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input value="${htmlEscape(item.nama || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Judul Penelitian</label><textarea id="sempro-edit-judul" rows="3" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">${htmlEscape(item.judul || '')}</textarea></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Dosen Pembimbing 1</label><input id="sempro-edit-pembimbing1" value="${htmlEscape(item.pembimbing1 || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Dosen Pembimbing 2</label><input id="sempro-edit-pembimbing2" value="${htmlEscape(item.pembimbing2 || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div></div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveSemproEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Perubahan</button>`;
+      showModalElement();
+    }
+
+    async function saveSemproEdit(itemId) {
+      const item = (appData.skripsiSempro || []).find(record => record.id === itemId);
+      if (!item) return;
+      const judul = document.getElementById('sempro-edit-judul')?.value.trim();
+      if (!judul) { showToast('Judul penelitian wajib diisi.', 'error'); return; }
+      item.judul = judul;
+      item.pembimbing1 = document.getElementById('sempro-edit-pembimbing1')?.value.trim() || 'Belum Ditentukan';
+      item.pembimbing2 = document.getElementById('sempro-edit-pembimbing2')?.value.trim() || 'Belum Ditentukan';
+      try {
+        await saveAcademicWorkflows();
+        closeModal();
+        renderCurrentView(false);
+        showToast('Data pengajuan Sempro berhasil diperbarui.', 'success');
+      } catch (error) { showToast(error.message, 'error'); }
+    }
+
+    function openDeleteSemproConfirm(itemId) {
+      const item = (appData.skripsiSempro || []).find(record => record.id === itemId);
+      if (!item) return;
+      openConfirmModal('Hapus Pengajuan Sempro', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
+        appData.skripsiSempro = appData.skripsiSempro.filter(record => record.id !== itemId);
+        try {
+          await saveAcademicWorkflows();
+          renderCurrentView(false);
+          showToast('Pengajuan Sempro berhasil dihapus.', 'success');
+        } catch (error) { showToast(error.message, 'error'); }
+      });
     }
 
     function renderSidangAkhirTableView(filteredList, rawList) {
@@ -5350,7 +5401,10 @@
 
     function setLaporanTab(tab) {
       laporanActiveTab = tab;
-      laporanFilters.modul = ({ ringkasan: 'ALL', ppl: 'ppl', ujikom: 'ujikom', judulSidang: 'ALL', dosen: 'dosen' })[tab] || 'ALL';
+      laporanFilters = {
+        modul: ({ ringkasan: 'ALL', ppl: 'ppl', ujikom: 'ujikom', judulSidang: 'ALL', dosen: 'dosen' })[tab] || 'ALL',
+        gelombang: 'ALL', status: 'ALL', angkatanKelas: 'ALL', dosen: 'ALL'
+      };
       renderCurrentView(false);
     }
 
@@ -5392,7 +5446,7 @@
       return renderLaporanTable('Ringkasan Modul', ['Modul', 'Jumlah Pengajuan', 'Isi Rekap'], summaryRows);
     }
 
-    function renderLaporanView() {
+    function renderLaporanViewLegacy() {
       const kpis = getLaporanKpis();
       const activeFilters = Object.values(laporanFilters).filter(value => value !== 'ALL').length;
       const moduleOptions = [['ppl', 'PPL'], ['ujikom', 'Uji Komprehensif'], ['skripsiJudul', 'Pengajuan Judul'], ['sidangAkhir', 'Sidang Akhir'], ['dosen', 'Sebaran Dosen']];
@@ -5404,6 +5458,16 @@
       const select = (key, label, allLabel, options) => `<label class="block text-xs font-semibold text-slate-600">${label}<select id="laporan-filter-${key}" onchange="setLaporanFilter('${key}', this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"><option value="ALL">${allLabel}</option>${options.map(([value, text]) => `<option value="${htmlEscape(value)}" ${laporanFilters[key] === value ? 'selected' : ''}>${htmlEscape(text)}</option>`).join('')}</select></label>`;
       const tabs = [['ringkasan', 'Ringkasan'], ['ppl', 'PPL'], ['ujikom', 'Uji Komprehensif'], ['judulSidang', 'Judul & Sidang'], ['dosen', 'Sebaran Dosen']];
       return `<div class="space-y-5"><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">${kpis.map(renderLaporanKpiCard).join('')}</section><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-4 sm:px-5"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-display text-sm font-bold text-slate-900">Filter & Ekspor Laporan</h2><p class="mt-1 text-xs text-slate-500">Rekap diperbarui langsung dari data modul.</p></div><div class="flex items-center gap-2"><button onclick="${activeFilters ? 'resetLaporanFilters()' : 'setLaporanTab(\'ringkasan\')'}" class="btn-press rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">${activeFilters ? 'Reset Filter' : 'Bersihkan'}</button><div class="relative"><button type="button" onclick="toggleLaporanExportDropdown(event)" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export${activeFilters ? `<span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1 text-[10px]">${activeFilters}</span>` : ''}<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></button><div id="laporan-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] z-30 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportLaporanExcel()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Excel (.xlsx)</button><button onclick="exportLaporanWord()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Word (.docx)</button><button onclick="exportLaporanPdf()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export PDF (Cetak / Simpan PDF)</button></div></div></div></div><div class="grid grid-cols-1 gap-3 border-b border-slate-100 bg-[#f9fbfa] px-4 py-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 sm:px-5">${select('modul', 'Modul / Jenis Laporan', 'Semua Modul', moduleOptions)}${select('gelombang', 'Gelombang', 'Semua Gelombang', waveOptions)}${select('status', 'Status', 'Semua Status', statusOptions)}${select('angkatanKelas', 'Angkatan / Kelas', 'Semua Angkatan / Kelas', cohortOptions)}${select('dosen', 'Dosen', 'Semua Dosen', lecturerOptions)}</div><div class="flex gap-1 overflow-x-auto px-3 pt-2" role="tablist">${tabs.map(([tab, label]) => `<button role="tab" aria-selected="${laporanActiveTab === tab}" onclick="setLaporanTab('${tab}')" class="shrink-0 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${laporanActiveTab === tab ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-500 hover:text-emerald-800'}">${label}</button>`).join('')}</div></section><div id="laporan-active-content" class="space-y-4">${renderLaporanActiveContent()}</div></div>`;
+    }
+
+    function renderLaporanView() {
+      const kpis = getLaporanKpis();
+      const tabs = [['ringkasan', 'Ringkasan'], ['ppl', 'PPL'], ['ujikom', 'Uji Komprehensif'], ['judulSidang', 'Judul & Sidang'], ['dosen', 'Sebaran Dosen']];
+      const tabButtons = tabs.map(([tab, label]) => {
+        const active = laporanActiveTab === tab;
+        return `<button type="button" role="tab" id="laporan-tab-${tab}" aria-selected="${active}" aria-controls="laporan-active-content" tabindex="${active ? '0' : '-1'}" onclick="setLaporanTab('${tab}')" class="shrink-0 rounded-lg border px-3.5 py-2.5 text-xs font-semibold transition-colors ${active ? 'border-emerald-800 bg-emerald-800 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800'}">${label}</button>`;
+      }).join('');
+      return `<div class="space-y-5"><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">${kpis.map(renderLaporanKpiCard).join('')}</section><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-5"><div><h2 class="font-display text-sm font-bold text-slate-900">Laporan</h2><p class="mt-1 text-xs text-slate-500">Rekap diperbarui langsung dari data modul.</p></div><div class="relative"><button type="button" onclick="toggleLaporanExportDropdown(event)" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></button><div id="laporan-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] z-30 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportLaporanExcel()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Excel (.xlsx)</button><button onclick="exportLaporanWord()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Word (.docx)</button><button onclick="exportLaporanPdf()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export PDF (Cetak / Simpan PDF)</button></div></div></div><div class="flex flex-wrap gap-2 border-b border-slate-100 bg-[#f9fbfa] px-4 py-3 sm:px-5" role="tablist" aria-label="Kategori laporan">${tabButtons}</div></section><div id="laporan-active-content" role="tabpanel" aria-labelledby="laporan-tab-${laporanActiveTab}" class="space-y-4">${renderLaporanActiveContent()}</div></div>`;
     }
 
     function toggleLaporanExportDropdown(event) {
