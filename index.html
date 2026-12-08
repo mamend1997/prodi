@@ -875,7 +875,12 @@
         const stored = await apiRequest('/api/app-state/academic-workflows');
         if (stored && typeof stored === 'object') {
           ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir'].forEach(key => {
-            if (Array.isArray(stored[key])) appData[key] = stored[key];
+            if (Array.isArray(stored[key])) {
+              appData[key] = key === 'ppl' ? stored[key].map(item => {
+                const statusKerja = normalizeStatusKerja(item.statusKerja || item.keteranganKerja);
+                return { ...item, statusKerja, keteranganKerja: statusKerja, tempatBekerja: statusKerja === 'Sudah Bekerja' ? (item.tempatBekerja || '') : '' };
+              }) : stored[key];
+            }
           });
         }
       } catch {
@@ -3253,13 +3258,15 @@
                 <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
                 <input type="text" id="module-search-input" value="${searchQuery}" oninput="handleSearch(this.value)" placeholder="Cari NIM, Nama, Instansi PPL..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
               </div>
-              ${currentRole === 'staf' ? `<div class="flex flex-wrap gap-2 shrink-0"><button onclick="navigate('ppl-instansi')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="building-2" class="w-4 h-4"></i>Daftar Instansi</button><button onclick="openPublicPortalModal('ppl')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('ppl', 'staf')" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah / Input Pengajuan</button></div>` : `<div class="flex flex-wrap gap-2 shrink-0"><button onclick="navigate('ppl-instansi')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="building-2" class="w-4 h-4"></i>Daftar Instansi</button><button onclick="openPublicPortalModal('ppl')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('ppl', 'mandiri')" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold shrink-0"><i data-lucide="send" class="w-4 h-4"></i>Ajukan Mandiri</button></div>`}
+              ${currentRole === 'staf' ? `<div class="flex flex-wrap gap-2 shrink-0"><button onclick="navigate('ppl-instansi')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="building-2" class="w-4 h-4"></i>Daftar Instansi</button>
+                <div class="relative"><button type="button" onclick="togglePplExportDropdown(event)" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="download" class="w-4 h-4"></i>Export<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button><div id="ppl-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] w-64 rounded-2xl border border-slate-200 bg-white shadow-elevated p-2 z-30"><button onclick="exportPplSuratExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Export Excel</small></span></button><button onclick="printPplSuratPdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Cetak / PDF</small></span></button><div class="border-t border-slate-100 my-1"></div><button onclick="exportPplPresenceExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="clipboard-list" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Excel</small></span></button><button onclick="printPplPresencePdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="printer" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Cetak/PDF</small></span></button></div></div>
+                <button onclick="openPublicPortalModal('ppl')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('ppl', 'staf')" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah / Input Pengajuan</button></div>` : `<div class="flex flex-wrap gap-2 shrink-0"><button onclick="navigate('ppl-instansi')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="building-2" class="w-4 h-4"></i>Daftar Instansi</button>${renderPplExportDropdownMarkup()}<button onclick="openPublicPortalModal('ppl')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('ppl', 'mandiri')" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold shrink-0"><i data-lucide="send" class="w-4 h-4"></i>Ajukan Mandiri</button></div>`}
             </div>
             <div class="overflow-x-auto">
               <table class="w-full min-w-[980px] text-left border-collapse">
                 <thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600">
                   <th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllPplSelection(this.checked)" ${allSelected ? 'checked' : ''} class="accent-emerald-700"></th>
-                  <th class="w-16 py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">Instansi & Lokasi PPL</th><th class="py-3.5 px-3">Keterangan</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-4 text-right">Aksi</th>
+                  <th class="w-16 py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">Instansi & Lokasi PPL</th><th class="py-3.5 px-3">Nama Dosen Pembimbing</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-4 text-right">Aksi</th>
                 </tr></thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                   ${filteredList.length === 0 ? `<tr><td colspan="7" class="py-12 text-center text-slate-500"><p class="font-semibold text-slate-700">Tidak ada data PPL ditemukan</p><p class="text-xs text-slate-400 mt-1">Ubah kata kunci pencarian atau tambah pengajuan baru.</p></td></tr>` : filteredList.map((item, index) => `
@@ -3268,7 +3275,7 @@
                       <td class="py-4 px-3 text-slate-600">${index + 1}</td>
                       <td class="py-4 px-3"><p class="font-bold text-slate-900">${item.nama}</p><p class="text-xs text-slate-500 font-mono mt-0.5">${item.nim}</p></td>
                       <td class="py-4 px-3"><p class="font-semibold text-slate-800">${item.instansi}</p><p class="text-xs text-slate-500 mt-0.5">${item.lokasi}</p></td>
-                      <td class="py-4 px-3"><span class="inline-flex px-2.5 py-1 rounded-lg text-xs font-semibold ${item.keteranganKerja === 'Sudah Kerja' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-700 border border-slate-200'}">${item.keteranganKerja || 'Belum Kerja'}</span></td>
+                      <td class="py-4 px-3"><p class="font-semibold text-slate-800">${item.pembimbingLapangan || 'Belum Ditentukan'}</p></td>
                       <td class="py-4 px-3">${renderStatusBadge(item.status)}<p class="text-[11px] text-slate-400 mt-1">Ajuan: ${item.tanggalAjuan}</p></td>
                       <td class="py-4 px-4"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('ppl', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openPplEditModal('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeletePplConfirm('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td>
                     </tr>`).join('')}
@@ -3278,6 +3285,78 @@
           </div>
           ${renderFloatingSelectionBar(selectedCount, 'pengajuan PPL', 'clearPplSelection()', 'openBulkDeletePplConfirm()')}
         </div>`;
+    }
+
+    function exportPplSuratExcel() {
+      const rows = appData.ppl.map((item, index) => [index + 1, item.nama, item.nim, item.instansi, item.lokasi, item.pembimbingLapangan || 'Belum Ditentukan', item.status, normalizeStatusKerja(item.statusKerja || item.keteranganKerja), item.tempatBekerja || '']);
+      if (window.XLSX) {
+        const sheet = XLSX.utils.aoa_to_sheet([['No', 'Nama', 'NIM', 'Instansi', 'Lokasi', 'Dosen Pembimbing', 'Status', 'Status Kerja', 'Tempat Bekerja'], ...rows]);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, sheet, 'Surat PPL');
+        XLSX.writeFile(workbook, 'rekap_surat_ppl.xlsx');
+      } else {
+        const csv = ['No,Nama,NIM,Instansi,Lokasi,Dosen Pembimbing,Status,Status Kerja,Tempat Bekerja', ...rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(','))].join('\n');
+        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'rekap_surat_ppl.csv'; link.click(); URL.revokeObjectURL(link.href);
+      }
+      document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
+      showToast('Rekap Surat PPL berhasil diekspor.', 'success');
+    }
+
+    function printPplSuratPdf() {
+      document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
+      exportPplPrintView('Surat PPL', appData.ppl.map((item, index) => [index + 1, item.nama, item.nim, item.instansi, item.lokasi, item.pembimbingLapangan || 'Belum Ditentukan', item.status]).map(row => row.map(value => `<td>${value}</td>`).join('')));
+    }
+
+    function exportPplPresenceExcel() {
+      const grouped = {};
+      appData.ppl.forEach(item => { const key = item.instansi || 'Belum Ditentukan'; (grouped[key] ||= []).push(item); });
+      if (window.XLSX) {
+        const workbook = XLSX.utils.book_new();
+        Object.entries(grouped).forEach(([instansi, items]) => {
+          const rows = items.map((item, index) => [index + 1, item.nama, item.nim, item.pembimbingLapangan || 'Belum Ditentukan', '', '']);
+          const sheet = XLSX.utils.aoa_to_sheet([['Daftar Hadir PPL'], ['Instansi', instansi], [], ['No', 'Nama', 'NIM', 'Dosen Pembimbing', 'Tanggal', 'Tanda Tangan'], ...rows]);
+          XLSX.utils.book_append_sheet(workbook, sheet, instansi.slice(0, 31));
+        });
+        XLSX.writeFile(workbook, 'daftar_hadir_ppl_per_instansi.xlsx');
+      } else {
+        const rows = appData.ppl.map((item, index) => [index + 1, item.nama, item.nim, item.instansi, item.pembimbingLapangan || 'Belum Ditentukan', '', '']);
+        const csv = ['No,Nama,NIM,Instansi,Dosen Pembimbing,Tanggal,Tanda Tangan', ...rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(','))].join('\n');
+        const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })); link.download = 'daftar_hadir_ppl_per_instansi.csv'; link.click(); URL.revokeObjectURL(link.href);
+      }
+      document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
+      showToast('Daftar hadir PPL berhasil diekspor.', 'success');
+    }
+
+    function printPplPresencePdf() {
+      document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
+      const rows = appData.ppl.map((item, index) => [index + 1, item.nama, item.nim, item.instansi, item.pembimbingLapangan || 'Belum Ditentukan', '', '']);
+      exportPplPrintView('Daftar Hadir PPL per Instansi', rows.map(row => row.map(value => `<td>${value}</td>`).join('')), ['No', 'Nama', 'NIM', 'Instansi', 'Dosen Pembimbing', 'Tanggal', 'Tanda Tangan']);
+    }
+
+    function exportPplPrintView(title, rowHtml, headers = ['No', 'Nama', 'NIM', 'Instansi', 'Lokasi', 'Dosen Pembimbing', 'Status']) {
+      const printWindow = window.open('', '_blank', 'width=1000,height=700');
+      if (!printWindow) { showToast('Izinkan popup untuk mencetak PDF.', 'warning'); return; }
+      printWindow.document.write(`<!doctype html><html><head><title>${title}</title><style>body{font-family:Inter,Arial,sans-serif;color:#0f172a;margin:24px}h1{text-align:center;color:#064e3b}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left}th{background:#ecfdf5}@media print{@page{size:A4 landscape;margin:12mm}}</style></head><body><h1>${title}</h1><table><thead><tr>${headers.map(header => `<th>${header}</th>`).join('')}</tr></thead><tbody>${rowHtml.map(row => `<tr>${row}</tr>`).join('')}</tbody></table></body></html>`);
+      printWindow.document.close();
+      printWindow.onload = () => printWindow.print();
+    }
+
+    function normalizeStatusKerja(value) {
+      const normalized = String(value || '').trim().toLowerCase();
+      return normalized === 'sudah bekerja' || normalized === 'sudah kerja' ? 'Sudah Bekerja' : 'Belum Bekerja';
+    }
+
+    function renderPplExportDropdownMarkup() {
+      return `<div class="relative"><button type="button" onclick="togglePplExportDropdown(event)" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="download" class="w-4 h-4"></i>Export<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button><div id="ppl-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] w-64 rounded-2xl border border-slate-200 bg-white shadow-elevated p-2 z-30"><button onclick="exportPplSuratExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Export Excel</small></span></button><button onclick="printPplSuratPdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Cetak / PDF</small></span></button><div class="border-t border-slate-100 my-1"></div><button onclick="exportPplPresenceExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="clipboard-list" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Excel</small></span></button><button onclick="printPplPresencePdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="printer" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Cetak/PDF</small></span></button></div></div>`;
+    }
+
+    function togglePplExportDropdown(event) {
+      event?.stopPropagation();
+      const menu = document.getElementById('ppl-export-dropdown');
+      if (!menu) return;
+      menu.classList.toggle('hidden');
+      menu.classList.toggle('top-dropdown-enter', !menu.classList.contains('hidden'));
     }
 
     function togglePplSelection(id, checked) {
@@ -4475,7 +4554,8 @@
           <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Instansi PPL</label><select id="layanan-instansi" onchange="syncPplInstansiLocation(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">-- Pilih Instansi --</option>${instansiPpl.map(item => `<option value="${item.nama}" data-lokasi="${item.lokasi}">${item.nama} — Kuota ${Number(item.kuota || 0)}</option>`).join('')}</select></div>
           <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Lokasi PPL</label><input id="layanan-lokasi" readonly placeholder="Lokasi dipilih otomatis" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50"></div>
           <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Periode Pelaksanaan</label><input id="layanan-periode" placeholder="Contoh: 1 Feb 2026 - 30 Apr 2026" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
-          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Keterangan</label><select id="layanan-keterangan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="Belum Kerja">Belum Kerja</option><option value="Sudah Kerja">Sudah Kerja</option></select></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Status Kerja</label><select id="layanan-status-kerja" onchange="togglePplStatusKerja(this.value, 'layanan-tempat-bekerja-wrap')" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="Belum Bekerja">Belum Bekerja</option><option value="Sudah Bekerja">Sudah Bekerja</option></select></div>
+          <div id="layanan-tempat-bekerja-wrap" class="hidden"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Tempat Bekerja</label><input id="layanan-tempat-bekerja" placeholder="Nama/tempat bekerja" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
           <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Dosen Pembimbing Lapangan</label><select id="layanan-pembimbing" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Belum Ditentukan</option>${lecturerOptions}</select></div>`;
       } else if (dataKey === 'kkn') {
         specificFields = `
@@ -4540,7 +4620,11 @@
         tanggalAjuan: new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()),
         sumberPengajuan: source
       };
-      if (dataKey === 'ppl') Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasi: valueOrDefault('layanan-lokasi', 'Belum Diisi'), periode: valueOrDefault('layanan-periode', 'Belum Ditentukan'), keteranganKerja: valueOrDefault('layanan-keterangan', 'Belum Kerja'), pembimbingLapangan: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
+      if (dataKey === 'ppl') {
+        const statusKerja = normalizeStatusKerja(valueOrDefault('layanan-status-kerja', 'Belum Bekerja'));
+        const tempatBekerja = statusKerja === 'Sudah Bekerja' ? valueOrDefault('layanan-tempat-bekerja', '') : '';
+        Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasi: valueOrDefault('layanan-lokasi', 'Belum Diisi'), periode: valueOrDefault('layanan-periode', 'Belum Ditentukan'), keteranganKerja: statusKerja, statusKerja, tempatBekerja, pembimbingLapangan: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
+      }
       else if (dataKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('layanan-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('layanan-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('layanan-periode', 'Belum Ditentukan'), dpl: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
       else if (dataKey === 'ujikom') Object.assign(item, { skema: valueOrDefault('layanan-skema', 'Belum Diisi'), tuk: valueOrDefault('layanan-lokasi', 'Belum Ditentukan'), jadwalAsesmen: valueOrDefault('layanan-periode', 'Belum Dijadwalkan'), asesor: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false } });
       else if (dataKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: valueOrDefault('layanan-judul', 'Belum Diisi'), bidangKajian: valueOrDefault('layanan-bidang', 'Belum Ditentukan'), abstrak: valueOrDefault('layanan-ringkasan', 'Belum Diisi'), kemiripanTopik: 'Belum Dicek', pembimbing1: valueOrDefault('layanan-pembimbing', ''), pembimbing2: '' });
@@ -4577,12 +4661,22 @@
           <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Instansi PPL</label><select id="edit-ppl-instansi" onchange="syncPplInstansiLocation(this.value, 'edit-ppl-lokasi')" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">-- Pilih Instansi --</option>${instansiPpl.map(inst => `<option value="${inst.nama}" data-lokasi="${inst.lokasi}" ${item.instansi === inst.nama ? 'selected' : ''}>${inst.nama} — Kuota ${Number(inst.kuota || 0)}</option>`).join('')}</select></div>
           <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Lokasi PPL</label><input id="edit-ppl-lokasi" value="${item.lokasi || ''}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50"></div>
           <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Periode Pelaksanaan</label><input id="edit-ppl-periode" value="${item.periode || ''}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
-          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Keterangan</label><select id="edit-ppl-keterangan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="Belum Kerja" ${(item.keteranganKerja || 'Belum Kerja') === 'Belum Kerja' ? 'selected' : ''}>Belum Kerja</option><option value="Sudah Kerja" ${item.keteranganKerja === 'Sudah Kerja' ? 'selected' : ''}>Sudah Kerja</option></select></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Status Kerja</label><select id="edit-ppl-keterangan" onchange="togglePplStatusKerja(this.value, 'edit-ppl-tempat-bekerja-wrap')" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="Belum Bekerja" ${normalizeStatusKerja(item.statusKerja || item.keteranganKerja) === 'Belum Bekerja' ? 'selected' : ''}>Belum Bekerja</option><option value="Sudah Bekerja" ${normalizeStatusKerja(item.statusKerja || item.keteranganKerja) === 'Sudah Bekerja' ? 'selected' : ''}>Sudah Bekerja</option></select></div>
+          <div id="edit-ppl-tempat-bekerja-wrap" class="${normalizeStatusKerja(item.statusKerja || item.keteranganKerja) === 'Sudah Bekerja' ? '' : 'hidden'}"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Tempat Bekerja</label><input id="edit-ppl-tempat-bekerja" value="${item.tempatBekerja || ''}" placeholder="Nama/tempat bekerja" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
           <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Dosen Pembimbing Lapangan</label><select id="edit-ppl-pembimbing" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Belum Ditentukan</option>${lecturerOptions}</select></div>
           <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Catatan</label><textarea id="edit-ppl-catatan" rows="3" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">${item.catatan || ''}</textarea></div>
         </div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="savePplEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Perubahan</button>`;
       showModalElement();
+    }
+
+    function togglePplStatusKerja(status, wrapperId) {
+      const wrapper = document.getElementById(wrapperId);
+      const isWorking = normalizeStatusKerja(status) === 'Sudah Bekerja';
+      if (wrapper) wrapper.classList.toggle('hidden', !isWorking);
+      const inputId = wrapperId === 'layanan-tempat-bekerja-wrap' ? 'layanan-tempat-bekerja' : 'edit-ppl-tempat-bekerja';
+      const input = document.getElementById(inputId);
+      if (!isWorking && input) input.value = '';
     }
 
     function syncPplInstansiLocation(nama, lokasiInputId = 'layanan-lokasi') {
@@ -4602,7 +4696,9 @@
       item.instansi = document.getElementById('edit-ppl-instansi')?.value.trim() || 'Belum Diisi';
       item.lokasi = document.getElementById('edit-ppl-lokasi')?.value.trim() || 'Belum Diisi';
       item.periode = document.getElementById('edit-ppl-periode')?.value.trim() || 'Belum Ditentukan';
-      item.keteranganKerja = document.getElementById('edit-ppl-keterangan')?.value || 'Belum Kerja';
+      item.statusKerja = normalizeStatusKerja(document.getElementById('edit-ppl-keterangan')?.value);
+      item.keteranganKerja = item.statusKerja;
+      item.tempatBekerja = item.statusKerja === 'Sudah Bekerja' ? (document.getElementById('edit-ppl-tempat-bekerja')?.value.trim() || '') : '';
       item.pembimbingLapangan = document.getElementById('edit-ppl-pembimbing')?.value || 'Belum Ditentukan';
       item.catatan = document.getElementById('edit-ppl-catatan')?.value.trim() || item.catatan || '';
       try {
@@ -4641,13 +4737,10 @@
             <div><span class="text-slate-500 block">Instansi Tujuan</span><strong class="text-slate-900 text-sm">${item.instansi}</strong></div>
             <div><span class="text-slate-500 block">Lokasi Instansi</span><strong class="text-slate-900">${item.lokasi}</strong></div>
             <div><span class="text-slate-500 block">Periode Pelaksanaan</span><strong class="text-slate-900">${item.periode}</strong></div>
-            <div><span class="text-slate-500 block">Akademik Mahasiswa</span><strong class="text-slate-900">Semester ${item.semester} • IPK ${item.ipk} (${item.sksLulus} SKS)</strong></div>
+            <div><span class="text-slate-500 block">Dosen Pembimbing</span><strong class="text-slate-900">${item.pembimbingLapangan || 'Belum Ditentukan'}</strong></div>
+            <div><span class="text-slate-500 block">Status Kerja</span><strong class="text-slate-900">${normalizeStatusKerja(item.statusKerja || item.keteranganKerja)}</strong></div>
+            ${normalizeStatusKerja(item.statusKerja || item.keteranganKerja) === 'Sudah Bekerja' ? `<div class="sm:col-span-2"><span class="text-slate-500 block">Tempat Bekerja</span><strong class="text-slate-900">${item.tempatBekerja || '-'}</strong></div>` : ''}
           </div>
-          ${renderChecklistBerkas([
-            { label: 'Transkrip Nilai Sementara (Min. 100 SKS)', valid: item.berkas.transkrip },
-            { label: 'Draft Surat Pengantar Instansi', valid: item.berkas.suratPengantar },
-            { label: 'Proposal Rencana Kegiatan PPL', valid: item.berkas.proposalPPL }
-          ])}
         `;
       } else if (dataKey === 'kkn') {
         specificHtml = `
@@ -5238,7 +5331,11 @@
     // =========================================================================
     // 9. INITIALIZATION ON LOAD
     // =========================================================================
-    document.addEventListener('click', () => closeTopDropdowns());
+    document.addEventListener('click', (event) => {
+      closeTopDropdowns();
+      const exportMenu = document.getElementById('ppl-export-dropdown');
+      if (exportMenu && !exportMenu.classList.contains('hidden') && !event.target.closest('#ppl-export-dropdown')) exportMenu.classList.add('hidden');
+    });
 
     window.addEventListener('hashchange', () => syncRouteFromUrl(false));
     window.addEventListener('popstate', () => syncRouteFromUrl(false));
@@ -5404,7 +5501,7 @@
 
       const title = publicServiceNames[serviceKey];
       let fields = '';
-      if (serviceKey === 'ppl') fields = `<div><label class="text-xs font-semibold text-slate-700">Instansi PPL</label><select id="public-instansi" required onchange="syncPplInstansiLocation(this.value, 'public-lokasi')" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">-- Pilih Instansi --</option>${instansiPpl.map(item => `<option value="${item.nama}" data-lokasi="${item.lokasi}">${item.nama} — Kuota ${Number(item.kuota || 0)}</option>`).join('')}</select></div><div><label class="text-xs font-semibold text-slate-700">Lokasi PPL</label><input id="public-lokasi" required readonly class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50" placeholder="Lokasi dipilih otomatis"></div><div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Periode Pelaksanaan</label><input id="public-periode" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Contoh: 1 Feb 2026 - 30 Apr 2026"></div>`;
+      if (serviceKey === 'ppl') fields = `<div><label class="text-xs font-semibold text-slate-700">Instansi PPL</label><select id="public-instansi" required onchange="syncPplInstansiLocation(this.value, 'public-lokasi')" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">-- Pilih Instansi --</option>${instansiPpl.map(item => `<option value="${item.nama}" data-lokasi="${item.lokasi}">${item.nama} — Kuota ${Number(item.kuota || 0)}</option>`).join('')}</select></div><div><label class="text-xs font-semibold text-slate-700">Lokasi PPL</label><input id="public-lokasi" required readonly class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50" placeholder="Lokasi dipilih otomatis"></div><div><label class="text-xs font-semibold text-slate-700">Status Kerja</label><select id="public-status-kerja" onchange="togglePplStatusKerja(this.value, 'public-tempat-bekerja-wrap')" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="Belum Bekerja">Belum Bekerja</option><option value="Sudah Bekerja">Sudah Bekerja</option></select></div><div id="public-tempat-bekerja-wrap" class="hidden"><label class="text-xs font-semibold text-slate-700">Tempat Bekerja</label><input id="public-tempat-bekerja" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Nama/tempat bekerja"></div>`;
       else if (serviceKey === 'kkn') fields = `<div><label class="text-xs font-semibold text-slate-700">Jenis / Skema KKN</label><input id="public-instansi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Lokasi Desa / Posko</label><input id="public-lokasi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Kelompok / Periode</label><input id="public-periode" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
       else if (serviceKey === 'ujikom') fields = `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Bidang Uji Komprehensif</label><input id="public-judul" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Ruang / TUK</label><input id="public-lokasi" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Waktu yang Diinginkan</label><input id="public-periode" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
       else fields = `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Judul / Usulan</label><textarea id="public-judul" required rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div><div><label class="text-xs font-semibold text-slate-700">Bidang Kajian</label><input id="public-bidang" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Jadwal / Ruang (opsional)</label><input id="public-periode" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
@@ -5415,7 +5512,7 @@
           <form onsubmit="submitPublicPortal(event, '${serviceKey}')" class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-7">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div><label class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><select id="public-nim" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white">${appData.mahasiswaAktif.map(m => `<option value="${m.nim}|${m.nama}">${m.nim} — ${m.nama}</option>`).join('')}</select></div>
-              <div><label class="text-xs font-semibold text-slate-700">Email / Kontak</label><input id="public-email" type="email" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="nama@example.com"></div>
+              <div><label class="text-xs font-semibold text-slate-700">${serviceKey === 'ppl' ? 'No. WA' : 'Email / Kontak'}</label><input id="public-email" ${serviceKey === 'ppl' ? 'type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="20" onkeydown="if(event.key.length===1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) event.preventDefault()" oninput="this.value=this.value.replace(/\\D/g, \'\')" onpaste="event.preventDefault(); this.value=(event.clipboardData?.getData(\'text\') || \'\').replace(/\\D/g, \'\').slice(0,20)"' : 'type="email"'} required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="${serviceKey === 'ppl' ? 'Contoh: 081234567890' : 'nama@example.com'}"></div>
               ${fields}
               <div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Catatan Tambahan</label><textarea id="public-catatan" rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Informasi atau berkas pendukung"></textarea></div>
               <div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-press inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="send" class="w-4 h-4"></i>Kirim Pengajuan</button></div>
@@ -5431,7 +5528,12 @@
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
       const prefix = { ppl: 'PPL', kkn: 'KKN', ujikom: 'UJK', skripsiJudul: 'JDL', skripsiSempro: 'SMP', sidangAkhir: 'SDG' }[serviceKey];
       const item = { id: `${prefix}-PUB-${Date.now()}`, nim, nama, status: 'MENUNGGU_STAF', sumberPengajuan: 'mandiri-publik', catatan: document.getElementById('public-catatan')?.value.trim() || 'Pengajuan mandiri melalui Portal Publik, menunggu verifikasi Staf Prodi.', emailKontak: document.getElementById('public-email')?.value.trim() || '', tanggalAjuan: new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()) };
-      if (serviceKey === 'ppl') Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: valueOrDefault('public-instansi', 'Belum Diisi'), lokasi: valueOrDefault('public-lokasi', 'Belum Diisi'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), keteranganKerja: 'Belum Kerja', pembimbingLapangan: 'Belum Ditentukan', berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
+      if (serviceKey === 'ppl') {
+        const statusKerja = normalizeStatusKerja(document.getElementById('public-status-kerja')?.value);
+        const tempatBekerja = statusKerja === 'Sudah Bekerja' ? valueOrDefault('public-tempat-bekerja', '') : '';
+        const noWa = (document.getElementById('public-email')?.value || '').replace(/\D/g, '');
+        Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: valueOrDefault('public-instansi', 'Belum Diisi'), lokasi: valueOrDefault('public-lokasi', 'Belum Diisi'), periode: 'Belum Ditentukan', keteranganKerja: statusKerja, statusKerja, tempatBekerja, noWa, pembimbingLapangan: 'Belum Ditentukan', berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
+      }
       else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-periode', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
       else if (serviceKey === 'ujikom') Object.assign(item, { skema: valueOrDefault('public-judul', 'Belum Diisi'), tuk: valueOrDefault('public-lokasi', 'Belum Ditentukan'), jadwalAsesmen: valueOrDefault('public-periode', 'Belum Dijadwalkan'), asesor: 'Belum Ditentukan', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false } });
       else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: valueOrDefault('public-judul', 'Belum Diisi'), bidangKajian: valueOrDefault('public-bidang', 'Belum Ditentukan'), abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
