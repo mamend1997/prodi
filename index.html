@@ -1140,18 +1140,21 @@
     }
 
     function setStudentSurveyPeriodFilter(key, value) {
+      resetTablePage('survei');
       satisfactionSurveyFilters[key] = value;
       satisfactionSurveySelectedIds.clear();
       renderCurrentView(false);
     }
 
     function resetStudentSurveyFilters() {
+      resetTablePage('survei');
       satisfactionSurveyFilters = { semester: 'ALL', academicYear: 'ALL', search: '' };
       satisfactionSurveySelectedIds.clear();
       renderCurrentView(false);
     }
 
     function updateStudentSurveySearch(value) {
+      resetTablePage('survei');
       satisfactionSurveyFilters.search = value;
       satisfactionSurveySelectedIds.clear();
       renderStudentSatisfactionSurveyTable();
@@ -1253,15 +1256,17 @@
       const visibleIds = new Set(responses.map(response => response.id));
       const selectedVisibleCount = [...satisfactionSurveySelectedIds].filter(id => visibleIds.has(id)).length;
       const allVisibleSelected = responses.length > 0 && responses.every(response => satisfactionSurveySelectedIds.has(response.id));
+      const pagination = getPaginatedRows('survei', responses);
+      const pageResponses = pagination.pageItems;
       const headers = ['Checkbox', 'Semester', 'Tahun Akademik', 'Bagian A', 'Bagian B', 'Bagian C', 'Bagian D', 'Rata-rata', ...satisfactionSurveySuggestionFields.map(([, label]) => label), 'Aksi'];
-      const rows = responses.map(response => {
+      const rows = pageResponses.map((response, index) => {
         const sectionAverages = satisfactionSurveySections.map(section => getStudentSurveyResponseAverage(response, section.key));
         const validAverages = sectionAverages.filter(value => value !== null);
         const overall = validAverages.length ? validAverages.reduce((sum, value) => sum + value, 0) / validAverages.length : null;
         return `<tr class="align-top hover:bg-emerald-50/40"><td class="w-12 px-3 py-3 text-center"><input type="checkbox" aria-label="Pilih respon ${htmlEscape(response.semester)} ${htmlEscape(response.academicYear)}" onchange="toggleStudentSurveySelection('${htmlEscape(response.id)}', this.checked)" ${satisfactionSurveySelectedIds.has(response.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.semester || '-')}</td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.academicYear || '-')}</td>${sectionAverages.map(value => `<td class="px-3 py-3 text-sm font-semibold text-slate-800">${formatStudentSurveyScore(value)}</td>`).join('')}<td class="px-3 py-3 text-sm font-bold text-emerald-800">${formatStudentSurveyScore(overall)}</td>${satisfactionSurveySuggestionFields.map(([key]) => `<td class="min-w-52 whitespace-pre-wrap px-3 py-3 text-xs leading-relaxed text-slate-700">${htmlEscape(response.suggestions?.[key] || 'â€”')}</td>`).join('')}<td class="w-20 px-3 py-3 text-right"><button type="button" onclick="openStudentSurveyDetailModal('${htmlEscape(response.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Detail" aria-label="Detail survei"><i data-lucide="eye" class="h-4 w-4"></i></button></td></tr>`;
       }).join('');
       syncFloatingSelectionBar(satisfactionSurveySelectedIds.size, 'hasil survei', 'clearStudentSurveySelection()', 'openDeleteSelectedStudentSurveys()');
-      container.innerHTML = `<div class="overflow-x-auto"><table class="w-full min-w-[1400px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-12 px-3 py-3 text-center"><input type="checkbox" aria-label="Pilih semua hasil di halaman" onchange="toggleAllStudentSurveySelection(this.checked)" ${allVisibleSelected ? 'checked' : ''} class="accent-emerald-700"></th>${headers.slice(1).map((header, index) => `<th class="px-3 py-3 ${index >= 2 && index <= 6 ? 'text-center' : ''}">${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-100">${rows || `<tr><td colspan="${headers.length}" class="px-4 py-10 text-center text-sm text-slate-500">Tidak ada hasil untuk filter saat ini.</td></tr>`}</tbody></table></div>`;
+      container.innerHTML = `<div class="overflow-x-auto"><table class="w-full min-w-[1400px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-12 px-3 py-3 text-center"><input type="checkbox" aria-label="Pilih semua hasil di halaman" onchange="toggleAllStudentSurveySelection(this.checked)" ${allVisibleSelected ? 'checked' : ''} class="accent-emerald-700"></th>${headers.slice(1).map((header, index) => `<th class="px-3 py-3 ${index >= 2 && index <= 6 ? 'text-center' : ''}">${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-100">${rows || `<tr><td colspan="${headers.length}" class="px-4 py-10 text-center text-sm text-slate-500">Tidak ada hasil untuk filter saat ini.</td></tr>`}</tbody></table></div>${renderTablePagination('survei', pagination)}`;
       refreshIcons();
     }
 
@@ -1734,6 +1739,8 @@
     });
 
     // Filter khusus untuk Data Mahasiswa Aktif
+    const TABLE_PAGE_SIZE = 50;
+    let tablePaginationState = {};
     let mhsFilterPanelOpen = false;
     let mhsFilters = {
       angkatan: 'ALL',
@@ -3750,16 +3757,18 @@
     }
 
     function renderDataDosenView() {
-      const filtered = lecturers.filter(d => {
+      const filteredFull = lecturers.filter(d => {
         const q = searchQuery.toLowerCase();
         return !q || [d.nip, d.name, d.nidn, d.nuptk, d.email, d.phone].some(value => String(value || '').toLowerCase().includes(q));
       });
+      const pagination = getPaginatedRows('dosen', filteredFull);
+      const filtered = pagination.pageItems;
 
       return `
         <div class="space-y-5">
           <div class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
             <div class="p-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i><input oninput="searchQuery=this.value;renderCurrentView(false)" value="${searchQuery}" placeholder="Cari NIP, nama, NIDN..." class="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-emerald-500"></div>
+              <div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i><input oninput="resetTablePage('dosen');searchQuery=this.value;renderCurrentView(false)" value="${searchQuery}" placeholder="Cari NIP, nama, NIDN..." class="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-emerald-500"></div>
               <div class="flex flex-wrap gap-2 shrink-0">
                 <button onclick="openDosenImportModal()" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs sm:text-sm font-semibold"><i data-lucide="file-up" class="w-4 h-4"></i>Import</button>
                 <button onclick="openDosenFormModal()" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs sm:text-sm font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Dosen</button>
@@ -3800,6 +3809,7 @@
               </table>
             </div>
           </div>
+          ${renderTablePagination('dosen', pagination)}
           ${renderFloatingSelectionBar(selectedLecturerIds.size, 'dosen', 'clearLecturerSelection()', 'openBulkDeleteLecturerConfirm()')}
         </div>`;
     }
@@ -3963,7 +3973,9 @@
 
     function renderPplInstansiView() {
       const q = searchQuery.trim().toLowerCase();
-      const filtered = instansiPpl.filter(item => !q || [item.nama, item.lokasi, item.picName, item.picPhone].some(value => String(value || '').toLowerCase().includes(q)));
+      const filteredFull = instansiPpl.filter(item => !q || [item.nama, item.lokasi, item.picName, item.picPhone].some(value => String(value || '').toLowerCase().includes(q)));
+      const pagination = getPaginatedRows('instansi', filteredFull);
+      const filtered = pagination.pageItems;
       const allSelected = filtered.length > 0 && filtered.every(item => selectedInstansiIds.has(item.id));
       return `
         <div class="space-y-4">
@@ -3988,16 +4000,18 @@
                 </tr></thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                   ${filtered.length ? filtered.map((item, index) => `
-                    <tr class="hover:bg-emerald-50/35"><td class="py-4 px-4 text-center"><input type="checkbox" onchange="toggleInstansiSelection('${item.id}', this.checked)" ${selectedInstansiIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600">${index + 1}</td><td class="py-4 px-3 font-bold text-slate-900">${item.nama}</td><td class="py-4 px-3 text-slate-700">${item.lokasi}</td><td class="py-4 px-3 text-slate-700">${item.picName || '-'}</td><td class="py-4 px-3 font-mono text-slate-700">${item.picPhone || '-'}</td><td class="py-4 px-3 text-center"><span class="inline-flex min-w-12 justify-center px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">${Number(item.kuota || 0)}</span></td><td class="py-4 px-4"><div class="flex justify-end gap-1.5"><button onclick="openInstansiFormModal('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteInstansiConfirm('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('') : `<tr><td colspan="8" class="py-12 text-center"><p class="font-semibold text-slate-700">${q ? 'Instansi tidak ditemukan.' : 'Belum ada data instansi.'}</p>${q ? '<p class="text-xs text-slate-400 mt-1">Coba kata kunci nama atau lokasi lain.</p>' : ''}</td></tr>`}
+                    <tr class="hover:bg-emerald-50/35"><td class="py-4 px-4 text-center"><input type="checkbox" onchange="toggleInstansiSelection('${item.id}', this.checked)" ${selectedInstansiIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600">${pagination.start + index + 1}</td><td class="py-4 px-3 font-bold text-slate-900">${item.nama}</td><td class="py-4 px-3 text-slate-700">${item.lokasi}</td><td class="py-4 px-3 text-slate-700">${item.picName || '-'}</td><td class="py-4 px-3 font-mono text-slate-700">${item.picPhone || '-'}</td><td class="py-4 px-3 text-center"><span class="inline-flex min-w-12 justify-center px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">${Number(item.kuota || 0)}</span></td><td class="py-4 px-4"><div class="flex justify-end gap-1.5"><button onclick="openInstansiFormModal('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteInstansiConfirm('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('') : `<tr><td colspan="8" class="py-12 text-center"><p class="font-semibold text-slate-700">${q ? 'Instansi tidak ditemukan.' : 'Belum ada data instansi.'}</p>${q ? '<p class="text-xs text-slate-400 mt-1">Coba kata kunci nama atau lokasi lain.</p>' : ''}</td></tr>`}
                 </tbody>
               </table>
             </div>
           </div>
+          ${renderTablePagination('instansi', pagination)}
           ${renderFloatingSelectionBar(selectedInstansiIds.size, 'instansi', 'clearInstansiSelection()', 'openBulkDeleteInstansiConfirm()')}
         </div>`;
     }
 
     function handleInstansiSearch(value) {
+      resetTablePage('instansi');
       searchQuery = value;
       renderCurrentView(false);
       requestAnimationFrame(() => {
@@ -4323,11 +4337,13 @@
     }
 
     function setModuleFilter(dataKey, key, value) {
+      resetTablePage(`module:${dataKey}`);
       moduleFilters[dataKey][key] = value;
       renderCurrentView(false);
     }
 
     function resetModuleFilters(dataKey) {
+      resetTablePage(`module:${dataKey}`);
       Object.keys(moduleFilters[dataKey]).forEach(key => { moduleFilters[dataKey][key] = 'ALL'; });
       renderCurrentView(false);
     }
@@ -4359,19 +4375,21 @@
     // -------------------------------------------------------------------------
     function renderModuleTableView(dataKey, title) {
       const rawList = appData[dataKey];
-      const filteredList = getFilteredWorkflowRecords(dataKey);
+      const filteredListFull = getFilteredWorkflowRecords(dataKey);
+      const pagination = getPaginatedRows(`module:${dataKey}`, filteredListFull);
+      const filteredList = pagination.pageItems;
 
       const countAll = rawList.length;
       const countStaf = rawList.filter(i => i.status === 'MENUNGGU_STAF').length;
       const countKaprodi = rawList.filter(i => i.status === 'MENUNGGU_KAPRODI').length;
       const countDone = rawList.filter(i => i.status === 'DISETUJUI').length;
 
-      if (dataKey === 'ppl') return renderPplTableViewOrdered(filteredList, rawList);
-      if (dataKey === 'kkn') return renderIconOnlyActionButtons(renderModuleFilterControls(renderKknTableView(filteredList, rawList), dataKey, rawList));
-      if (dataKey === 'ujikom') return renderIconOnlyActionButtons(renderUjikomTableView(filteredList, rawList));
-      if (dataKey === 'skripsiJudul') return renderIconOnlyActionButtons(renderModuleFilterControls(renderSkripsiJudulTableView(filteredList, rawList), dataKey, rawList));
-      if (dataKey === 'skripsiSempro') return renderIconOnlyActionButtons(renderModuleFilterControls(renderSemproTableView(filteredList, rawList), dataKey, rawList));
-      if (dataKey === 'sidangAkhir') return renderIconOnlyActionButtons(renderModuleFilterControls(renderSidangAkhirTableView(filteredList, rawList), dataKey, rawList));
+      if (dataKey === 'ppl') return `${renderPplTableViewOrdered(filteredList, rawList)}${renderTablePagination(`module:${dataKey}`, pagination)}`;
+      if (dataKey === 'kkn') return `${renderIconOnlyActionButtons(renderModuleFilterControls(renderKknTableView(filteredList, rawList), dataKey, rawList))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
+      if (dataKey === 'ujikom') return `${renderIconOnlyActionButtons(renderUjikomTableView(filteredList, rawList))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
+      if (dataKey === 'skripsiJudul') return `${renderIconOnlyActionButtons(renderModuleFilterControls(renderSkripsiJudulTableView(filteredList, rawList), dataKey, rawList))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
+      if (dataKey === 'skripsiSempro') return `${renderIconOnlyActionButtons(renderModuleFilterControls(renderSemproTableView(filteredList, rawList), dataKey, rawList))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
+      if (dataKey === 'sidangAkhir') return `${renderIconOnlyActionButtons(renderModuleFilterControls(renderSidangAkhirTableView(filteredList, rawList), dataKey, rawList))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
 
       const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds[dataKey]?.has(item.id));
 
@@ -4425,12 +4443,13 @@
                       </div>
                     </td>
                   </tr>
-                ` : filteredList.map((item, idx) => renderTableRow(dataKey, item, idx)).join('')}
+                ` : filteredList.map((item, idx) => renderTableRow(dataKey, item, pagination.start + idx)).join('')}
               </tbody>
             </table>
           </div>
         </div>
         ${renderFloatingSelectionBar((selectedServiceIds[dataKey]?.size || 0), 'pengajuan', `clearServiceSelection('${dataKey}')`, `openBulkDeleteServiceConfirm('${dataKey}')`)}
+        ${renderTablePagination(`module:${dataKey}`, pagination)}
       `);
     }
 
@@ -5317,11 +5336,13 @@
     }
 
     function setUjikomFilter(key, value) {
+      resetTablePage('module:ujikom');
       ujikomFilters[key] = value;
       renderCurrentView(false);
     }
 
     function resetUjikomFilters() {
+      resetTablePage('module:ujikom');
       ujikomFilters = { gelombang: 'ALL', penguji1: 'ALL', penguji2: 'ALL', status: 'ALL' };
       renderCurrentView(false);
     }
@@ -7043,6 +7064,7 @@
     }
 
     function handleSearch(val) {
+      resetTablePage(`module:${currentView}`);
       searchQuery = val;
       renderCurrentView(false);
       const input = document.getElementById('module-search-input');
@@ -7228,7 +7250,9 @@
     function renderPersuratanDetailView(slug) {
       const config = persuratanSlugs[slug];
       if (!config) return renderPersuratanView();
-      const records = suratMonitoring.filter(item => item.slug === slug);
+      const recordsFull = suratMonitoring.filter(item => item.slug === slug);
+      const pagination = getPaginatedRows(`surat:${slug}`, recordsFull);
+      const records = pagination.pageItems;
       return `
         <div class="space-y-5">
           <div class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-6">
@@ -7246,10 +7270,11 @@
             <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3"><h3 class="font-display text-sm font-bold text-slate-900">Tabel Monitoring</h3><span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-100 text-xs font-semibold">${records.length} Dokumen</span></div>
             <div class="overflow-x-auto"><table class="w-full min-w-[800px] text-xs"><thead class="bg-[#f9fbfa] border-b border-slate-200 text-slate-600"><tr><th class="w-12 px-4 py-3 text-center"><input type="checkbox" onchange="toggleAllSuratMonitoringSelection('${slug}', this.checked)" class="accent-emerald-700"></th><th class="px-4 py-3 text-left">No</th><th class="px-3 py-3 text-left">Nama / NIM / Mahasiswa</th><th class="px-3 py-3 text-left">Nomor Agenda / Dokumen</th><th class="px-3 py-3 text-left">Tanggal / Jadwal</th><th class="px-3 py-3 text-left">Status Monitoring</th><th class="px-3 py-3 text-center">Aksi</th></tr></thead>
               <tbody class="divide-y divide-slate-100">
-                ${records.length ? records.map((item, idx) => `<tr class="hover:bg-emerald-50/30"><td class="px-4 py-3 text-center"><input type="checkbox" onchange="toggleSuratMonitoringSelection('${item.id}', this.checked)" ${selectedSuratMonitoringIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="px-4 py-3 text-slate-600">${idx + 1}</td><td class="px-3 py-3"><p class="font-bold text-slate-800">${item.nama}</p><p class="font-mono text-slate-500 mt-0.5">${item.nim}</p></td><td class="px-3 py-3 font-mono text-slate-700">${item.nomor}</td><td class="px-3 py-3 text-slate-700">${item.tanggal}</td><td class="px-3 py-3"><select onchange="updateSuratMonitoringStatus('${item.id}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800"><option ${item.status === 'Draft' ? 'selected' : ''}>Draft</option><option ${item.status === 'Diproses' ? 'selected' : ''}>Diproses</option><option ${item.status === 'Terbit' ? 'selected' : ''}>Terbit</option><option ${item.status === 'Selesai' ? 'selected' : ''}>Selesai</option></select></td><td class="px-3 py-3"><div class="flex justify-center"><button onclick="openSuratGeneratorModal('${slug.toUpperCase()}', '${config.title}', '${item.nomor}', '${item.nama}', '${item.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Lihat pratinjau"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('') : `<tr><td colspan="7" class="px-4 py-10 text-center"><p class="font-semibold text-slate-700">Belum ada dokumen monitoring</p><p class="text-xs text-slate-400 mt-1">Buat dan pratinjau dokumen untuk menambah data tabel.</p></td></tr>`}
+                ${records.length ? records.map((item, idx) => `<tr class="hover:bg-emerald-50/30"><td class="px-4 py-3 text-center"><input type="checkbox" onchange="toggleSuratMonitoringSelection('${item.id}', this.checked)" ${selectedSuratMonitoringIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="px-4 py-3 text-slate-600">${pagination.start + idx + 1}</td><td class="px-3 py-3"><p class="font-bold text-slate-800">${item.nama}</p><p class="font-mono text-slate-500 mt-0.5">${item.nim}</p></td><td class="px-3 py-3 font-mono text-slate-700">${item.nomor}</td><td class="px-3 py-3 text-slate-700">${item.tanggal}</td><td class="px-3 py-3"><select onchange="updateSuratMonitoringStatus('${item.id}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800"><option ${item.status === 'Draft' ? 'selected' : ''}>Draft</option><option ${item.status === 'Diproses' ? 'selected' : ''}>Diproses</option><option ${item.status === 'Terbit' ? 'selected' : ''}>Terbit</option><option ${item.status === 'Selesai' ? 'selected' : ''}>Selesai</option></select></td><td class="px-3 py-3"><div class="flex justify-center"><button onclick="openSuratGeneratorModal('${slug.toUpperCase()}', '${config.title}', '${item.nomor}', '${item.nama}', '${item.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Lihat pratinjau"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('') : `<tr><td colspan="7" class="px-4 py-10 text-center"><p class="font-semibold text-slate-700">Belum ada dokumen monitoring</p><p class="text-xs text-slate-400 mt-1">Buat dan pratinjau dokumen untuk menambah data tabel.</p></td></tr>`}
               </tbody>
             </table></div>
           </div>
+          ${renderTablePagination(`surat:${slug}`, pagination)}
           ${renderFloatingSelectionBar([...selectedSuratMonitoringIds].filter(id => records.some(record => record.id === id)).length, 'dokumen', 'clearSuratMonitoringSelection()', 'openBulkDeleteSuratMonitoringConfirm()')}
         </div>`;
     }
@@ -7869,6 +7894,42 @@
       }).sort(compareMahasiswaDefault);
     }
 
+    function resetTablePage(key) {
+      tablePaginationState[key] = 1;
+    }
+
+    function getPaginatedRows(key, rows) {
+      const total = Array.isArray(rows) ? rows.length : 0;
+      const totalPages = Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE));
+      const requested = Number(tablePaginationState[key] || 1);
+      const page = Math.min(totalPages, Math.max(1, Number.isFinite(requested) ? requested : 1));
+      tablePaginationState[key] = page;
+      const start = total ? (page - 1) * TABLE_PAGE_SIZE : 0;
+      const end = Math.min(start + TABLE_PAGE_SIZE, total);
+      return { page, totalPages, total, start, end, pageSize: TABLE_PAGE_SIZE, pageItems: (Array.isArray(rows) ? rows : []).slice(start, end) };
+    }
+
+    function setTablePage(key, page) {
+      const totalHint = tablePaginationState[`${key}:total`] || 1;
+      const numeric = Number.parseInt(String(page || ''), 10);
+      tablePaginationState[key] = Math.min(totalHint, Math.max(1, Number.isFinite(numeric) ? numeric : 1));
+      renderCurrentView(false);
+    }
+
+    function jumpTablePage(key) {
+      const input = document.getElementById(`pagination-page-${key}`);
+      setTablePage(key, input?.value);
+    }
+
+    function renderTablePagination(key, result) {
+      const totalPages = result.totalPages;
+      tablePaginationState[`${key}:total`] = totalPages;
+      const startLabel = result.total ? result.start + 1 : 0;
+      const endLabel = result.end;
+      const pageText = `${startLabel}-${endLabel} dari ${result.total} data · ${TABLE_PAGE_SIZE} per halaman`;
+      return `<div class="flex flex-col gap-3 border-t border-slate-200/80 bg-white px-4 py-3 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-5"><p class="whitespace-nowrap font-medium">${htmlEscape(pageText)}</p><div class="flex flex-wrap items-center gap-2"><button type="button" onclick="setTablePage('${htmlEscape(key)}', ${result.page - 1})" ${result.page <= 1 ? 'disabled' : ''} class="btn-press rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">Sebelumnya</button><label class="inline-flex items-center gap-1.5 whitespace-nowrap">Halaman <input id="pagination-page-${htmlEscape(key)}" type="number" min="1" max="${totalPages}" value="${result.page}" onkeydown="if(event.key==='Enter'){event.preventDefault();jumpTablePage('${htmlEscape(key)}')}" class="h-8 w-16 rounded-lg border border-slate-200 px-2 text-center outline-none focus:border-emerald-500"> dari ${totalPages}</label><button type="button" onclick="jumpTablePage('${htmlEscape(key)}')" class="btn-press rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 font-semibold text-emerald-800">Ke</button><button type="button" onclick="setTablePage('${htmlEscape(key)}', ${result.page + 1})" ${result.page >= totalPages || result.total === 0 ? 'disabled' : ''} class="btn-press rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">Berikutnya</button></div></div>`;
+    }
+
     function toggleMhsFilterPanel() {
       mhsFilterPanelOpen = !mhsFilterPanelOpen;
       renderCurrentView(false);
@@ -7887,7 +7948,9 @@
 
     function renderMahasiswaAktifView() {
       const q = searchQuery.trim().toLowerCase();
-      const list = getFilteredMahasiswaAktif();
+      const filteredMahasiswa = getFilteredMahasiswaAktif();
+      const pagination = getPaginatedRows('mahasiswa', filteredMahasiswa);
+      const list = pagination.pageItems;
       const angkatanOptions = getMahasiswaFilterOptions('angkatan');
       const kelasOptions = getMahasiswaFilterOptions('kelas');
       const sistemOptions = getMahasiswaFilterOptions('sistemKuliah');
@@ -7911,8 +7974,9 @@
           ${mhsFilterPanelOpen ? `<div class="rounded-2xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="grid grid-cols-1 gap-3 sm:grid-cols-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Angkatan</label><select onchange="updateMhsFilter('angkatan', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${mhsFilters.angkatan === 'ALL' ? 'selected' : ''}>Semua Angkatan</option>${angkatanOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.angkatan === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Sistem Kuliah</label><select onchange="updateMhsFilter('sistemKuliah', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${mhsFilters.sistemKuliah === 'ALL' ? 'selected' : ''}>Semua Sistem Kuliah</option>${sistemOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.sistemKuliah === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Kelas</label><select onchange="updateMhsFilter('kelas', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${mhsFilters.kelas === 'ALL' ? 'selected' : ''}>Semua Kelas</option>${kelasOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.kelas === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div></div><div class="mt-3 flex items-center justify-between gap-3"><span class="text-xs text-slate-500">${activeFilterCount ? `${activeFilterCount} filter aktif` : 'Tidak ada filter aktif'}</span><button onclick="resetMhsFilters()" class="btn-press inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700"><i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>Reset Filter</button></div></div>` : ''}
           <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
             <div class="flex items-center justify-between border-b border-slate-200/80 bg-[#f9fbfa] px-5 py-3 text-xs text-slate-600"><span>Menampilkan <strong>${list.length}</strong> dari <strong>${appData.mahasiswaAktif.length}</strong> data mahasiswa</span><details class="relative"><summary class="btn-press inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 font-semibold text-emerald-700"><i data-lucide="download" class="h-3.5 w-3.5"></i>Ekspor Hasil Filter<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></summary><div class="absolute right-0 z-30 mt-2 w-52 rounded-xl border border-slate-200 bg-white p-2 shadow-elevated"><button type="button" onclick="exportMahasiswaToExcel()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Excel (.xlsx)</button><button type="button" onclick="exportMahasiswaToWord()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Word (.docx)</button><button type="button" onclick="exportMahasiswaToPdf()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">PDF</button></div></details></div>
-            <div class="overflow-x-auto"><table class="w-full min-w-[780px] text-left border-collapse"><thead><tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500"><th class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectAllMahasiswa(this.checked)" ${list.length && list.every(m => selectedMahasiswaIds.has(m.nim)) ? 'checked' : ''} class="accent-emerald-700"></th><th class="py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3 text-left">Angkatan</th><th class="py-3.5 px-3 text-left">Sistem Kuliah</th><th class="py-3.5 px-3 text-left">Kelas</th><th class="py-3.5 px-3">Jenis Kelamin</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-xs">${list.length === 0 ? `<tr><td colspan="10" class="py-12 text-center"><p class="font-semibold text-slate-700">${q ? 'Nama mahasiswa tidak ditemukan.' : 'Belum ada data mahasiswa.'}</p>${q ? '<p class="text-xs text-slate-400 mt-1">Coba kata kunci atau NIM lain.</p>' : ''}</td></tr>` : list.map((m, idx) => `<tr class="hover:bg-emerald-50/40 transition-colors"><td class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectedMahasiswa('${m.nim}', this.checked)" ${selectedMahasiswaIds.has(m.nim) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-3.5 px-3 text-slate-600">${idx + 1}</td><td class="py-3.5 px-3 font-bold text-slate-900">${m.nama}</td><td class="py-3.5 px-3 font-mono text-slate-700">${m.nim}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.angkatan || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.sistemKuliah || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas))}</td><td class="py-3.5 px-3"><span class="inline-flex px-2 py-1 rounded-lg text-xs font-semibold ${normalizeJenisKelamin(m.jenisKelamin) === 'Perempuan' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-sky-50 text-sky-700 border border-sky-200'}">${normalizeJenisKelamin(m.jenisKelamin)}</span></td><td class="py-3.5 px-3"><select title="Ganti Status" onchange="updateMahasiswaStatus('${m.nim}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800 outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(m.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td class="py-3.5 px-5"><div class="flex justify-end gap-1.5"><button onclick="openMahasiswaFormModal('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteMahasiswaConfirm('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('')}</tbody></table></div>
+            <div class="overflow-x-auto"><table class="w-full min-w-[780px] text-left border-collapse"><thead><tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500"><th class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectAllMahasiswa(this.checked)" ${list.length && list.every(m => selectedMahasiswaIds.has(m.nim)) ? 'checked' : ''} class="accent-emerald-700"></th><th class="py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3 text-left">Angkatan</th><th class="py-3.5 px-3 text-left">Sistem Kuliah</th><th class="py-3.5 px-3 text-left">Kelas</th><th class="py-3.5 px-3">Jenis Kelamin</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-xs">${list.length === 0 ? `<tr><td colspan="10" class="py-12 text-center"><p class="font-semibold text-slate-700">${q ? 'Nama mahasiswa tidak ditemukan.' : 'Belum ada data mahasiswa.'}</p>${q ? '<p class="text-xs text-slate-400 mt-1">Coba kata kunci atau NIM lain.</p>' : ''}</td></tr>` : list.map((m, idx) => `<tr class="hover:bg-emerald-50/40 transition-colors"><td class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectedMahasiswa('${m.nim}', this.checked)" ${selectedMahasiswaIds.has(m.nim) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-3.5 px-3 text-slate-600">${pagination.start + idx + 1}</td><td class="py-3.5 px-3 font-bold text-slate-900">${m.nama}</td><td class="py-3.5 px-3 font-mono text-slate-700">${m.nim}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.angkatan || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.sistemKuliah || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas))}</td><td class="py-3.5 px-3"><span class="inline-flex px-2 py-1 rounded-lg text-xs font-semibold ${normalizeJenisKelamin(m.jenisKelamin) === 'Perempuan' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-sky-50 text-sky-700 border border-sky-200'}">${normalizeJenisKelamin(m.jenisKelamin)}</span></td><td class="py-3.5 px-3"><select title="Ganti Status" onchange="updateMahasiswaStatus('${m.nim}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800 outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(m.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td class="py-3.5 px-5"><div class="flex justify-end gap-1.5"><button onclick="openMahasiswaFormModal('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteMahasiswaConfirm('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('')}</tbody></table></div>
           </div>
+          ${renderTablePagination('mahasiswa', pagination)}
           ${renderFloatingSelectionBar(selectedMahasiswaIds.size, 'mahasiswa', 'clearSelectedMahasiswa()', 'openBulkDeleteMahasiswaConfirm()')}
         </div>`;
     }
@@ -8193,11 +8257,13 @@
     }
 
     function updateMhsFilter(key, val) {
+      resetTablePage('mahasiswa');
       mhsFilters[key] = val;
       renderCurrentView(false);
     }
 
     function resetMhsFilters() {
+      resetTablePage('mahasiswa');
       Object.keys(mhsFilters).forEach(k => mhsFilters[k] = 'ALL');
       mhsFilterPanelOpen = false;
       searchQuery = '';
@@ -8205,6 +8271,7 @@
     }
 
     function handleMhsSearch(val) {
+      resetTablePage('mahasiswa');
       searchQuery = val;
       renderCurrentView(false);
       const input = document.getElementById('mhs-search-input');
