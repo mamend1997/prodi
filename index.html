@@ -8427,6 +8427,17 @@
       return `<div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-nim-display" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div>${renderSkripsiJudulProposalFields('public')}`;
     }
 
+    function renderPublicPortalStudentField(serviceKey) {
+      if (['ppl', 'kkn', 'ujikom', 'skripsiJudul'].includes(serviceKey)) {
+        const isKkn = serviceKey === 'kkn';
+        const label = serviceKey === 'ppl' ? 'Pilih Mahasiswa' : 'Nama Mahasiswa';
+        const placeholder = ['ujikom', 'skripsiJudul'].includes(serviceKey) ? 'Ketik nama mahasiswa' : 'Ketik nama atau NIM mahasiswa';
+        const closeOnBlur = isKkn ? 'onblur="closePublicMahasiswaList()"' : '';
+        return `<div class="sm:col-span-2 relative" id="public-mahasiswa-combobox"><label for="public-mahasiswa-input" class="text-xs font-semibold text-slate-700">${label}</label><input id="public-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-mahasiswa-list" data-show-empty="${isKkn}" placeholder="${placeholder}" oninput="filterPublicMahasiswa(this.value)" onkeydown="handlePublicMahasiswaKeydown(event)" ${closeOnBlur} class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="public-nim" type="hidden"><input id="public-nama" type="hidden"><div id="public-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>`;
+      }
+      return `<div><label class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><select id="public-nim" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white">${appData.mahasiswaAktif.map(student => `<option value="${student.nim}|${student.nama}">${student.nim} — ${student.nama}</option>`).join('')}</select></div>`;
+    }
+
     function renderPublicPortalPage(serviceKey, slug) {
       document.documentElement.classList.add('public-portal-route');
       const sidebar = document.getElementById('sidebar');
@@ -8465,9 +8476,7 @@
       const campusDisplayName = String(campusIdentity.name || campusIdentity.abbreviation || 'PUNDAKPRODI').trim();
       const rawProdiName = String(prodiIdentity.name || prodiIdentity.faculty || '').trim();
       const prodiDisplayName = rawProdiName ? (/^prodi\b/i.test(rawProdiName) ? rawProdiName : `Prodi ${rawProdiName}`) : 'Prodi Program Studi';
-      const publicStudentField = ['ppl', 'ujikom', 'skripsiJudul'].includes(serviceKey)
-        ? `<div class="sm:col-span-2 relative" id="public-mahasiswa-combobox"><label for="public-mahasiswa-input" class="text-xs font-semibold text-slate-700">${['ujikom', 'skripsiJudul'].includes(serviceKey) ? 'Nama Mahasiswa' : 'Pilih Mahasiswa'}</label><input id="public-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-mahasiswa-list" placeholder="${['ujikom', 'skripsiJudul'].includes(serviceKey) ? 'Ketik nama mahasiswa' : 'Ketik nama atau NIM mahasiswa'}" oninput="filterPublicMahasiswa(this.value)" onkeydown="handlePublicMahasiswaKeydown(event)" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="public-nim" type="hidden"><input id="public-nama" type="hidden"><div id="public-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>`
-        : `<div><label class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><select id="public-nim" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white">${appData.mahasiswaAktif.map(m => `<option value="${m.nim}|${m.nama}">${m.nim} — ${m.nama}</option>`).join('')}</select></div>`;
+      const publicStudentField = renderPublicPortalStudentField(serviceKey);
       const publicContactField = ['ujikom', 'skripsiJudul'].includes(serviceKey) ? '' : `<div><label class="text-xs font-semibold text-slate-700">${serviceKey === 'ppl' ? 'No. WA' : 'Email / Kontak'}</label><input id="public-email" ${serviceKey === 'ppl' ? 'type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="20" onkeydown="if(event.key.length===1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) event.preventDefault()" oninput="this.value=this.value.replace(/\\D/g, \'\')" onpaste="event.preventDefault(); this.value=(event.clipboardData?.getData(\'text\') || \'\').replace(/\\D/g, \'\').slice(0,20)"' : 'type="email"'} required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="${serviceKey === 'ppl' ? 'Contoh: 081234567890' : 'nama@example.com'}"></div>`;
       const publicFormTitle = serviceKey === 'ppl' ? 'FORM PENDATAAN PPL MAHASISWA' : serviceKey === 'skripsiJudul' ? 'Pengajuan Judul Skripsi' : `Pengajuan ${title}`;
 
@@ -8477,13 +8486,17 @@
           <form onsubmit="submitPublicPortal(event, '${serviceKey}')" class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-7">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               ${publicStudentField}
-              ${publicContactField}
+              ${serviceKey === 'kkn' ? '' : publicContactField}
               ${fields}
               ${!['ppl', 'ujikom', 'skripsiJudul'].includes(serviceKey) ? `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Catatan Tambahan</label><textarea id="public-catatan" rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Informasi atau berkas pendukung"></textarea></div>` : ''}
               <div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-press inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="send" class="w-4 h-4"></i>Kirim Pengajuan</button></div>
             </div>
           </form>
         </div></div>`;
+      if (serviceKey === 'kkn') {
+        mainContent?.querySelector('#public-email')?.closest('div')?.remove();
+        mainContent?.querySelector('#public-catatan')?.closest('div')?.remove();
+      }
       refreshIcons();
     }
 
@@ -8502,25 +8515,30 @@
       publicMahasiswaIndex = -1;
       const q = String(value || '').trim().toLowerCase();
       publicMahasiswaMatches = appData.mahasiswaAktif.filter(m => !q || String(m.nama || '').toLowerCase().includes(q) || (!publicMahasiswaSearchNameOnly && String(m.nim || '').toLowerCase().includes(q))).slice(0, 8);
-      input.setAttribute('aria-expanded', publicMahasiswaMatches.length ? 'true' : 'false');
-      list.classList.toggle('hidden', publicMahasiswaMatches.length === 0);
-      list.innerHTML = publicMahasiswaMatches.length ? publicMahasiswaMatches.map((m, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectPublicMahasiswa('${m.nim}', '${m.nama.replace(/'/g, "\\'")}')" class="w-full px-3 py-2.5 text-left hover:bg-emerald-50 text-sm ${index === publicMahasiswaIndex ? 'bg-emerald-50' : ''}"><span class="font-semibold text-slate-800">${m.nama}</span><span class="block text-xs text-slate-500 font-mono mt-0.5">${m.nim}</span></button>`).join('') : `<div class="px-3 py-3 text-xs text-slate-500">Mahasiswa tidak ditemukan</div>`;
+      const showEmptyState = input.dataset.showEmpty === 'true' && Boolean(q);
+      const showList = publicMahasiswaMatches.length > 0 || showEmptyState;
+      input.setAttribute('aria-expanded', showList ? 'true' : 'false');
+      list.classList.toggle('hidden', !showList);
+      list.innerHTML = publicMahasiswaMatches.length ? publicMahasiswaMatches.map((m, index) => `<button type="button" role="option" onmousedown="event.preventDefault(); selectPublicMahasiswa('${m.nim}', '${m.nama.replace(/'/g, "\\'")}')" class="w-full px-3 py-2.5 text-left hover:bg-emerald-50 text-sm ${index === publicMahasiswaIndex ? 'bg-emerald-50' : ''}"><span class="font-semibold text-slate-800">${m.nama}</span><span class="block text-xs text-slate-500 font-mono mt-0.5">${m.nim}</span></button>`).join('') : showEmptyState ? `<div class="px-3 py-3 text-xs text-slate-500">Mahasiswa tidak ditemukan</div>` : '';
+    }
+
+    function closePublicMahasiswaList() {
+      document.getElementById('public-mahasiswa-list')?.classList.add('hidden');
+      document.getElementById('public-mahasiswa-input')?.setAttribute('aria-expanded', 'false');
     }
 
     function selectPublicMahasiswa(nim, nama) {
       document.getElementById('public-nim').value = nim;
       document.getElementById('public-nama').value = nama;
       const input = document.getElementById('public-mahasiswa-input');
-      if (input) input.value = `${nama} — ${nim}`;
+      if (input) input.value = input.dataset.showEmpty === 'true' ? nama : `${nama} — ${nim}`;
       const nimDisplay = document.getElementById('public-nim-display');
       if (nimDisplay) nimDisplay.value = nim;
       const ujikomNim = document.getElementById('public-ujikom-nim');
       const ujikomNama = document.getElementById('public-ujikom-nama');
       if (ujikomNim) ujikomNim.value = nim;
       if (ujikomNama) ujikomNama.value = nama;
-      const list = document.getElementById('public-mahasiswa-list');
-      if (list) list.classList.add('hidden');
-      if (input) input.setAttribute('aria-expanded', 'false');
+      closePublicMahasiswaList();
     }
 
     function handlePublicMahasiswaKeydown(event) {
@@ -8556,7 +8574,7 @@
       event.preventDefault();
       let nim = '';
       let nama = '';
-      if (serviceKey === 'ppl' || serviceKey === 'ujikom' || serviceKey === 'skripsiJudul') {
+      if (serviceKey === 'ppl' || serviceKey === 'kkn' || serviceKey === 'ujikom' || serviceKey === 'skripsiJudul') {
         nim = document.getElementById('public-nim')?.value || '';
         nama = document.getElementById('public-nama')?.value || '';
       } else {
