@@ -179,11 +179,13 @@ async function initializeDatabase() {
     const stafHash = await bcrypt.hash(adminPassword, 12);
     await run(`INSERT INTO accounts (role, role_label, name, username, password_hash, position, initials, photo_url, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ['kaprodi', 'Kaprodi', 'Dr. Hendra Wijaya, M.Kom.', 'kaprodi', kaprodiHash, 'Ketua Program Studi', 'HW', '', 'Sesi aktif']);
+      ['kaprodi', 'Kaprodi', 'H. Udin Zaenudin', 'kaprodi', kaprodiHash, 'Ketua Program Studi', 'UZ', '', 'Sesi aktif']);
     await run(`INSERT INTO accounts (role, role_label, name, username, password_hash, position, initials, photo_url, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ['staf', 'Staf Prodi', 'Rian Hidayat, S.Kom.', adminUsername, stafHash, 'Staf Administrasi / Operator Prodi', 'RH', '', 'Aktif']);
   } else {
+    await run("UPDATE accounts SET status = 'Aktif', updated_at = CURRENT_TIMESTAMP WHERE role = 'kaprodi' AND status = 'Tidak aktif'");
+    await run("UPDATE accounts SET name = 'H. Udin Zaenudin', initials = 'UZ', updated_at = CURRENT_TIMESTAMP WHERE role = 'kaprodi' AND name = 'Dr. Hendra Wijaya, M.Kom.'");
     const operator = await get("SELECT * FROM accounts WHERE role = 'staf' ORDER BY id ASC LIMIT 1");
     if (operator) {
       const stafHash = await bcrypt.hash(adminPassword, 12);
@@ -223,7 +225,8 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ message: 'Username atau kata sandi tidak sesuai.' });
     }
 
-    await run("UPDATE accounts SET status = CASE WHEN id = ? THEN 'Sesi aktif' ELSE 'Tidak aktif' END, updated_at = CURRENT_TIMESTAMP", [account.id]);
+    await run("UPDATE accounts SET status = CASE WHEN status = 'Sesi aktif' AND id != ? THEN 'Aktif' ELSE status END, updated_at = CURRENT_TIMESTAMP", [account.id]);
+    await run("UPDATE accounts SET status = 'Sesi aktif', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [account.id]);
     const active = await get('SELECT * FROM accounts WHERE id = ?', [account.id]);
     res.json(publicAccount(active));
   } catch (error) {
@@ -280,7 +283,7 @@ app.post('/api/accounts', async (req, res) => {
 
 app.put('/api/accounts/:id', async (req, res) => {
   const id = Number(req.params.id);
-  const { name, username, position, roleLabel, photoUrl = null } = req.body;
+  const { name, username, position, roleLabel, photoUrl = null, password = '' } = req.body;
   const cleanName = String(name || '').trim();
   const cleanUsername = String(username || '').trim().toLowerCase();
   const cleanPosition = String(position || '').trim();
@@ -298,8 +301,13 @@ app.put('/api/accounts/:id', async (req, res) => {
 
     const role = roleLabel === 'Kaprodi' ? 'kaprodi' : roleLabel === 'Staf Prodi' ? 'staf' : 'dosen';
     const initials = cleanName.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase();
-    await run(`UPDATE accounts SET role = ?, role_label = ?, name = ?, username = ?, position = ?, initials = ?, photo_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      [role, roleLabel || current.role_label, cleanName, cleanUsername, cleanPosition, initials, typeof photoUrl === 'string' ? photoUrl : current.photo_url, id]);
+    const cleanPassword = String(password || '').trim();
+    if (cleanPassword && cleanPassword.length < 6) {
+      return res.status(400).json({ message: 'Kata sandi baru minimal 6 karakter.' });
+    }
+    const passwordHash = cleanPassword ? await bcrypt.hash(cleanPassword, 12) : null;
+    await run(`UPDATE accounts SET role = ?, role_label = ?, name = ?, username = ?, position = ?, initials = ?, photo_url = ?, password_hash = COALESCE(?, password_hash), updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      [role, roleLabel || current.role_label, cleanName, cleanUsername, cleanPosition, initials, typeof photoUrl === 'string' ? photoUrl : current.photo_url, passwordHash, id]);
     const account = await get('SELECT * FROM accounts WHERE id = ?', [id]);
     res.json(publicAccount(account));
   } catch (error) {

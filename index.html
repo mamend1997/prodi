@@ -1362,7 +1362,7 @@
     };
 
     let accountProfiles = [
-      { role: 'kaprodi', roleLabel: 'Kaprodi', name: 'Dr. Hendra Wijaya, M.Kom.', username: 'kaprodi', position: 'Ketua Program Studi', initials: 'HW', photoUrl: '', status: 'Sesi aktif' },
+      { role: 'kaprodi', roleLabel: 'Kaprodi', name: 'H. Udin Zaenudin', username: 'kaprodi', position: 'Ketua Program Studi', initials: 'UZ', photoUrl: '', status: 'Sesi aktif' },
       { role: 'staf', roleLabel: 'Staf Prodi', name: 'Rian Hidayat, S.Kom.', username: 'operator', position: 'Staf Administrasi / Operator Prodi', initials: 'RH', photoUrl: '', status: 'Tidak aktif' }
     ];
 
@@ -2171,7 +2171,7 @@
       }
 
       accountProfiles.forEach(account => {
-        account.status = account.role === role ? 'Sesi aktif' : 'Tidak aktif';
+        if (account.role === role) account.status = 'Sesi aktif';
       });
 
       currentRole = role;
@@ -2328,6 +2328,10 @@
             <label for="edit-account-position" class="block text-xs font-semibold text-slate-600 mb-1.5">Jabatan</label>
             <input id="edit-account-position" value="${account.position}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500">
           </div>
+          <div>
+            <label for="edit-account-password" class="block text-xs font-semibold text-slate-600 mb-1.5">Kata Sandi</label>
+            <div class="relative"><input id="edit-account-password" type="password" autocomplete="new-password" placeholder="Biarkan kosong jika tidak diubah" class="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><button type="button" onclick="toggleEditAccountPassword()" class="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100" title="Tampilkan kata sandi" aria-label="Tampilkan atau sembunyikan kata sandi"><i data-lucide="eye" class="h-4 w-4"></i></button></div>
+          </div>
           <div class="sm:col-span-2">
             <label for="edit-account-role" class="block text-xs font-semibold text-slate-600 mb-1.5">Jenis Role</label>
             <select id="edit-account-role" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:border-emerald-500">
@@ -2343,6 +2347,18 @@
       showModalElement();
     }
 
+    function toggleEditAccountPassword() {
+      const input = document.getElementById('edit-account-password');
+      if (!input) return;
+      input.type = input.type === 'password' ? 'text' : 'password';
+      const button = input.nextElementSibling;
+      const icon = button?.querySelector('[data-lucide]');
+      if (icon) {
+        icon.setAttribute('data-lucide', input.type === 'password' ? 'eye' : 'eye-off');
+        refreshIcons();
+      }
+    }
+
     async function saveEditedAccount(originalUsername) {
       const account = accountProfiles.find(item => item.username === originalUsername);
       if (!account) return;
@@ -2351,6 +2367,7 @@
       const username = document.getElementById('edit-account-username')?.value.trim().toLowerCase();
       const position = document.getElementById('edit-account-position')?.value.trim();
       const roleLabel = document.getElementById('edit-account-role')?.value;
+      const password = document.getElementById('edit-account-password')?.value || '';
 
       if (!name || !username || !position) {
         showToast('Nama, username, dan jabatan wajib diisi.', 'error');
@@ -2364,7 +2381,7 @@
       try {
         const updated = await apiRequest(`/api/accounts/${account.id}`, {
           method: 'PUT',
-          body: JSON.stringify({ name, username, position, roleLabel, photoUrl: account.photoUrl })
+          body: JSON.stringify({ name, username, position, roleLabel, photoUrl: account.photoUrl, ...(password ? { password } : {}) })
         });
         Object.assign(account, updated);
       } catch (error) {
@@ -2773,6 +2790,16 @@
       openConfirmModal('Hapus Riwayat', `Hapus aktivitas "${log.text}" dari daftar log?`, 'Hapus', () => deleteActivityLog(index));
     }
 
+    function openDeleteActivityAllConfirm() {
+      if (!activityLog.length) { showToast('Tidak ada riwayat aktivitas untuk dihapus.', 'info'); return; }
+      openConfirmModal('Hapus Semua Riwayat', `Hapus seluruh ${activityLog.length} aktivitas? Tindakan ini tidak dapat dibatalkan.`, 'Hapus Riwayat', () => {
+        activityLog = [];
+        closeModal();
+        renderCurrentView(false);
+        showToast('Seluruh riwayat aktivitas berhasil dihapus.', 'success');
+      });
+    }
+
     function deleteActivityLog(index) {
       if (!activityLog[index]) return;
       activityLog.splice(index, 1);
@@ -2802,7 +2829,9 @@
         return;
       }
 
-      accountProfiles.forEach(item => item.status = item === account ? 'Sesi aktif' : 'Tidak aktif');
+      accountProfiles.forEach(item => {
+        if (item.id === account.id || item.username === account.username) item.status = 'Sesi aktif';
+      });
       currentRole = account.role;
       activeProfile = { ...account, status: 'Sesi aktif' };
       isAuthenticated = true;
@@ -3275,9 +3304,11 @@
               </div>
             `).join('')}
           </div>
-        </section>
+        </section>`;
+
+      const activityLogTab = `
         <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
-          <div class="px-5 py-4 border-b border-slate-100"><h3 class="font-display text-sm font-bold text-slate-900">Log Aktivitas</h3></div>
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3"><h3 class="font-display text-sm font-bold text-slate-900">Log Aktivitas</h3><button onclick="openDeleteActivityAllConfirm()" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-100 bg-white text-rose-600 text-[11px] font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus Riwayat</button></div>
           <div class="p-4 space-y-3 max-h-72 overflow-y-auto">
             ${activityLog.slice(0, 6).map((log, index) => `
               <div class="flex items-start gap-3"><div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="activity" class="w-4 h-4"></i></div><div class="min-w-0 flex-1"><p class="text-xs text-slate-700 leading-snug">${log.text}</p><p class="text-[11px] text-slate-400 mt-1">${log.actor} • ${log.time}</p></div><button onclick="openDeleteActivityConfirm(${index})" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-rose-100 bg-white text-rose-600 text-[11px] font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Hapus Riwayat</span></button></div>
@@ -3318,8 +3349,9 @@
             <button onclick="switchSettingsTab('campus')" class="${tabClass('campus')} whitespace-nowrap">Identitas Kampus</button>
             <button onclick="switchSettingsTab('prodi')" class="${tabClass('prodi')} whitespace-nowrap">Identitas Prodi</button>
             <button onclick="switchSettingsTab('print')" class="${tabClass('print')} whitespace-nowrap">Template Cetak</button>
+            <button onclick="switchSettingsTab('activity')" class="${tabClass('activity')} whitespace-nowrap">Log Aktivitas</button>
           </div>
-          ${settingsTab === 'account' ? `<div class="space-y-6">${accountTab}</div>` : settingsTab === 'campus' ? campusTab : settingsTab === 'prodi' ? prodiTab : printTemplateSection}
+          ${settingsTab === 'account' ? accountTab : settingsTab === 'campus' ? campusTab : settingsTab === 'prodi' ? prodiTab : settingsTab === 'print' ? printTemplateSection : activityLogTab}
         </div>`;
     }
 
