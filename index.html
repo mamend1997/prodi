@@ -6,7 +6,7 @@
   <title>PundakProdi — Sistem Layanan & Operasional Program Studi</title>
   <script>
     (function () {
-      var isPublicPortalRoute = /^\/portal\/[^/]+\/[^/]+\/?$/i.test(window.location.pathname);
+      var isPublicPortalRoute = /^\/(?:portal\/[^/]+\/[^/]+|portal-status\/[^/]+)\/?$/i.test(window.location.pathname);
       if (isPublicPortalRoute) {
         document.documentElement.classList.add('public-portal-route');
       } else {
@@ -1023,6 +1023,155 @@
       ['DISETUJUI', 'Disetujui'],
       ['DITOLAK', 'Ditolak']
     ];
+
+    function normalizePortalStatus(status) {
+      const normalized = String(status || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/[\s_-]+/g, '');
+      const aliases = {
+        SEDANGDITINJAU: 'MENUNGGUKAPRODI',
+        VERIFIKASISTAF: 'MENUNGGUSTAF',
+        PERLUREVISI: 'REVISI',
+        TOLAK: 'DITOLAK'
+      };
+      return aliases[normalized] || normalized;
+    }
+
+    function getPortalRecordStatus(dataKey, item) {
+      if (dataKey === 'skripsiJudul') {
+        const statuses = getSkripsiJudulStatuses(item);
+        if (statuses.includes('DISETUJUI')) return 'DISETUJUI';
+        if (statuses.includes('PROSES_PENINJAUAN')) return 'PROSES_PENINJAUAN';
+        if (statuses.includes('REVISI')) return 'REVISI';
+        if (statuses.includes('DITOLAK')) return 'DITOLAK';
+        return getSkripsiJudulOverallStatus(item).value;
+      }
+      return normalizePortalStatus(item?.status);
+    }
+
+    function getPortalStatusLabel(status) {
+      const normalized = normalizePortalStatus(status);
+      const labels = {
+        MENUNGGUKAPRODI: 'Sedang Ditinjau',
+        MENUNGGUSTAF: 'Verifikasi Staf',
+        PROSESPENINJAUAN: 'Sedang Ditinjau',
+        REVISI: 'Perlu Revisi',
+        DISETUJUI: 'Disetujui',
+        DITOLAK: 'Ditolak'
+      };
+      return labels[normalized] || String(status || 'Belum Diproses').replaceAll('_', ' ');
+    }
+
+    function getPortalStatusHistory(item, dataKey = '') {
+      if (Array.isArray(item?.statusHistory)) return item.statusHistory;
+      const status = dataKey ? getPortalRecordStatus(dataKey, item) : normalizePortalStatus(item?.status);
+      return [{
+        status,
+        label: getPortalStatusLabel(status),
+        actor: 'Sistem',
+        source: 'Pengajuan awal',
+        note: item?.catatan || '',
+        timestamp: item?.tanggalAjuan || item?.createdAt || ''
+      }];
+    }
+
+    function appendPortalStatusHistory(item, status, actor, note = '', source = 'Pembaruan status', details = {}) {
+      const history = getPortalStatusHistory(item);
+      const normalizedStatus = normalizePortalStatus(status);
+      const previous = history.at(-1);
+      if (previous && normalizePortalStatus(previous.status) === normalizedStatus && previous.note === note && previous.source === source) {
+        item.statusHistory = history;
+        return;
+      }
+      history.push({
+        status: normalizedStatus,
+        label: getPortalStatusLabel(normalizedStatus),
+        actor,
+        source,
+        note,
+        timestamp: new Date().toISOString(),
+        ...details
+      });
+      item.statusHistory = history;
+    }
+
+    function getPublicSubmissionState(dataKey, nim) {
+      const studentNim = String(nim || '').trim();
+      const records = (appData[dataKey] || []).filter(item => String(item.nim || '').trim() === studentNim);
+      if (!records.length) return { state: 'new', records: [], item: null, status: '', note: '' };
+      const approvedItem = records.find(item => getPortalRecordStatus(dataKey, item) === 'DISETUJUI');
+      if (approvedItem) return { state: 'approved', records, item: approvedItem, status: 'DISETUJUI', note: approvedItem.catatan || '' };
+      const item = records[0];
+      const status = getPortalRecordStatus(dataKey, item);
+      const entry = { item, status };
+      const retryStatuses = new Set(['REVISI', 'DITOLAK']);
+      if (!retryStatuses.has(status)) return { state: 'processing', records, ...entry, note: item.catatan || '' };
+      return { state: 'retry', records, ...entry, note: item.catatan || '' };
+    }
+
+    function normalizeWorkflowIdentity(value) {
+      return String(value || '').trim().toLocaleLowerCase('id-ID');
+    }
+
+    function findDuplicateWorkflowRecord(dataKey, nim, nama, excludeId = null) {
+      const nimKey = normalizeWorkflowIdentity(nim);
+      const nameKey = normalizeWorkflowIdentity(nama);
+      if (!nimKey && !nameKey) return null;
+      return (appData[dataKey] || []).find(item => {
+        if (excludeId !== null && String(item.id) === String(excludeId)) return false;
+        const sameNim = nimKey && normalizeWorkflowIdentity(item.nim) === nimKey;
+        const sameName = nameKey && normalizeWorkflowIdentity(item.nama) === nameKey;
+        return Boolean(sameNim || sameName);
+      }) || null;
+    }
+
+    function rejectDuplicateWorkflowIdentity(dataKey, nim, nama, excludeId = null) {
+      const duplicate = findDuplicateWorkflowRecord(dataKey, nim, nama, excludeId);
+      if (!duplicate) return false;
+      showToast(`${nama || duplicate.nama} (${nim || duplicate.nim}) sudah tercatat pada modul ${publicServiceNames[dataKey] || dataKey}. Data mahasiswa yang sama tidak dapat ditambahkan sebagai baris baru.`, 'warning');
+      return true;
+    }
+
+    function isWorkflowRecordApproved(dataKey, item) {
+      return Boolean(item && getPortalRecordStatus(dataKey, item) === 'DISETUJUI');
+    }
+
+    function guardWorkflowRecordMutation(dataKey, itemId, action) {
+      const item = (appData[dataKey] || []).find(record => String(record.id) === String(itemId));
+      if (!item || currentRole === 'kaprodi' || !isWorkflowRecordApproved(dataKey, item)) return true;
+      showToast(`Data ${publicServiceNames[dataKey] || dataKey} ${item.nama || ''} sudah Disetujui Kaprodi; Operator tidak dapat ${action}.`, 'warning');
+      return false;
+    }
+
+    function applyApprovedWorkflowActionLocks(container) {
+      if (!container || currentRole === 'kaprodi') return;
+      const dataKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir'];
+      const entries = dataKeys.flatMap(dataKey => (appData[dataKey] || []).map(item => ({ dataKey, item })));
+      container.querySelectorAll('tbody tr').forEach(row => {
+        const buttons = [...row.querySelectorAll('button[onclick]')];
+        if (!buttons.length) return;
+        const handlers = buttons.map(button => button.getAttribute('onclick') || '');
+        const match = entries.find(({ item }) => handlers.some(handler => handler.includes(`'${item.id}'`) || handler.includes(`"${item.id}"`)));
+        if (!match || !isWorkflowRecordApproved(match.dataKey, match.item)) return;
+        buttons.forEach(button => {
+          const handler = button.getAttribute('onclick') || '';
+          if (!/(edit|delete|hapus|remove)/i.test(handler)) return;
+          const message = 'Data sudah Disetujui Kaprodi; Edit dan Hapus dikunci untuk Operator.';
+          button.disabled = true;
+          button.title = message;
+          button.setAttribute('aria-disabled', 'true');
+          button.setAttribute('aria-label', `${button.getAttribute('aria-label') || 'Aksi'}: ${message}`);
+          button.classList.add('cursor-not-allowed', 'opacity-40');
+        });
+      });
+    }
+
+    function guardWorkflowBulkMutation(dataKey, recordIds, action) {
+      if (currentRole === 'kaprodi') return true;
+      const selectedIds = new Set([...recordIds].map(String));
+      const locked = (appData[dataKey] || []).find(item => selectedIds.has(String(item.id)) && isWorkflowRecordApproved(dataKey, item));
+      if (!locked) return true;
+      showToast(`Sebagian data ${publicServiceNames[dataKey] || dataKey} sudah Disetujui Kaprodi; Operator tidak dapat ${action} data tersebut.`, 'warning');
+      return false;
+    }
 
     function normalizeWorkflowStatus(status) {
       if (status == null || String(status).trim() === '') return status;
@@ -2119,13 +2268,39 @@
     function openRevisionConfirmModal(dataKey, itemId) {
       const item = appData[dataKey].find(i => i.id === itemId);
       if (!item) return;
-      openConfirmModal('Kembalikan untuk Revisi', `Pengajuan ${item.nama} akan dikembalikan untuk perbaikan. Catatan di form detail akan disimpan.`, 'Kembalikan', () => processItemAction(dataKey, itemId, 'REVISI'));
+      openWorkflowNoteModal(dataKey, itemId, 'REVISI');
     }
 
     function openRejectConfirmModal(dataKey, itemId) {
       const item = appData[dataKey].find(i => i.id === itemId);
       if (!item) return;
-      openConfirmModal('Tolak Pengajuan', `Tolak pengajuan ${item.nama}? Alasan/catatan dari form detail akan disimpan.`, 'Tolak', () => processItemAction(dataKey, itemId, 'DITOLAK'));
+      openWorkflowNoteModal(dataKey, itemId, 'DITOLAK');
+    }
+
+    function openWorkflowNoteModal(dataKey, itemId, status) {
+      const item = (appData[dataKey] || []).find(record => record.id === itemId);
+      if (!item) return;
+      const isRevision = normalizePortalStatus(status) === 'REVISI';
+      document.getElementById('modal-title').textContent = isRevision ? 'Catatan Perlu Revisi' : 'Alasan Penolakan';
+      document.getElementById('modal-icon-box').innerHTML = `<i data-lucide="${isRevision ? 'message-square-warning' : 'message-square-x'}" class="w-5 h-5"></i>`;
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-3"><p class="text-sm text-slate-600">${isRevision ? `Jelaskan bagian yang harus diperbaiki oleh ${htmlEscape(item.nama)}.` : `Tuliskan alasan penolakan pengajuan ${htmlEscape(item.nama)}.`}</p><label for="workflow-note-input" class="block text-xs font-semibold text-slate-600">Catatan untuk mahasiswa</label><textarea id="workflow-note-input" rows="4" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Tulis alasan yang jelas dan dapat ditindaklanjuti..."></textarea></div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="cancelWorkflowNoteModal('${dataKey}','${itemId}')" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="confirmWorkflowNote('${dataKey}','${itemId}','${status}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold ${isRevision ? 'bg-amber-600' : 'bg-rose-700'} text-white">${isRevision ? 'Simpan Catatan & Revisi' : 'Simpan Alasan & Tolak'}</button>`;
+      showModalElement();
+      refreshIcons();
+    }
+
+    function cancelWorkflowNoteModal(dataKey, itemId) {
+      closeModal();
+      setTimeout(() => openDetailModal(dataKey, itemId), 250);
+    }
+
+    function confirmWorkflowNote(dataKey, itemId, status) {
+      const note = document.getElementById('workflow-note-input')?.value.trim() || '';
+      if (!note) {
+        showToast('Catatan wajib diisi sebelum status Revisi atau Ditolak disimpan.', 'warning');
+        return;
+      }
+      processItemAction(dataKey, itemId, status, note);
     }
 
     function openDeleteActivityConfirm(index) {
@@ -2309,6 +2484,19 @@
     }
 
     async function syncRouteFromUrl(initial = false) {
+      const statusMatch = window.location.pathname.match(/^\/portal-status\/([^/]+)\/?$/i);
+      if (statusMatch) {
+        const dataKey = Object.keys(publicServiceNames).find(key => key.toLowerCase() === statusMatch[1].toLowerCase());
+        if (dataKey) {
+          await loadPublicPortalLinks();
+          await loadIdentitiesFromDatabase();
+          await loadAcademicWorkflows();
+          await loadMahasiswaFromDatabase();
+          renderPublicStatusPage(dataKey);
+          return;
+        }
+      }
+
       const publicMatch = window.location.pathname.match(/^\/portal\/([^/]+)\/([^/]+)\/?$/i);
       if (publicMatch) {
         await loadPublicPortalLinks();
@@ -2571,6 +2759,7 @@
         });
       }
 
+      applyApprovedWorkflowActionLocks(container);
       refreshIcons();
     }
 
@@ -3884,6 +4073,7 @@
     function openKknEditModal(itemId) {
       const item = (appData.kkn || []).find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('kkn', itemId, 'mengedit')) return;
       document.getElementById('modal-title').textContent = 'Edit Pengajuan KKN';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
       document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input value="${htmlEscape(item.nama || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Program / Skema KKN</label><input id="kkn-edit-program" value="${htmlEscape(item.jenisKKN || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Lokasi Desa</label><input id="kkn-edit-lokasi" value="${htmlEscape(item.lokasiDesa || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Kelompok</label><input id="kkn-edit-kelompok" value="${htmlEscape(item.kelompok || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Periode</label><input id="kkn-edit-periode" value="${htmlEscape(item.periode || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Dosen Pembimbing</label><input id="kkn-edit-dpl" value="${htmlEscape(item.dpl || item.pembimbingLapangan || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Status Pembayaran</label><input id="kkn-edit-status-bayar" value="${htmlEscape(item.statusBayar || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div></div>`;
@@ -3894,6 +4084,7 @@
     async function saveKknEdit(itemId) {
       const item = (appData.kkn || []).find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('kkn', itemId, 'mengedit')) return;
       item.jenisKKN = document.getElementById('kkn-edit-program')?.value.trim() || 'Belum Diisi';
       item.lokasiDesa = document.getElementById('kkn-edit-lokasi')?.value.trim() || 'Belum Ditentukan';
       item.kelompok = document.getElementById('kkn-edit-kelompok')?.value.trim() || 'Belum Ditentukan';
@@ -3911,7 +4102,9 @@
     function openDeleteKknConfirm(itemId) {
       const item = (appData.kkn || []).find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('kkn', itemId, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan KKN', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
+        if (!guardWorkflowRecordMutation('kkn', itemId, 'menghapus')) return;
         appData.kkn = appData.kkn.filter(record => record.id !== itemId);
         try {
           await saveAcademicWorkflows();
@@ -3935,6 +4128,7 @@
     function openSemproEditModal(itemId) {
       const item = (appData.skripsiSempro || []).find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('skripsiSempro', itemId, 'mengedit')) return;
       document.getElementById('modal-title').textContent = 'Edit Pengajuan Sempro';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
       document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="layanan-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div><div><label for="layanan-mahasiswa-nim-display" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>${renderSemproApprovedTitleField('layanan', item.judul || '')}${renderSemproLecturerField('sempro-edit-pembimbing1', 'Dosen Pembimbing 1', item.pembimbing1)}${renderSemproLecturerField('sempro-edit-pembimbing2', 'Dosen Pembimbing 2', item.pembimbing2)}</div>`;
@@ -3947,9 +4141,12 @@
     async function saveSemproEdit(itemId) {
       const item = (appData.skripsiSempro || []).find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('skripsiSempro', itemId, 'mengedit')) return;
       const nim = document.getElementById('layanan-mahasiswa-nim')?.value || '';
       const nama = document.getElementById('layanan-mahasiswa-nama')?.value || '';
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
+      const identityChanged = normalizeWorkflowIdentity(nim) !== normalizeWorkflowIdentity(item.nim) || normalizeWorkflowIdentity(nama) !== normalizeWorkflowIdentity(item.nama);
+      if (identityChanged && rejectDuplicateWorkflowIdentity('skripsiSempro', nim, nama, itemId)) return;
       const eligibility = validateSemproTitleEligibility(nim);
       if (!eligibility) return;
       const pembimbing1 = getSemproLecturerValue('sempro-edit-pembimbing1');
@@ -3968,7 +4165,9 @@
     function openDeleteSemproConfirm(itemId) {
       const item = (appData.skripsiSempro || []).find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('skripsiSempro', itemId, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan Sempro', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
+        if (!guardWorkflowRecordMutation('skripsiSempro', itemId, 'menghapus')) return;
         appData.skripsiSempro = appData.skripsiSempro.filter(record => record.id !== itemId);
         try {
           await saveAcademicWorkflows();
@@ -4261,6 +4460,7 @@
     function openSidangAkhirEditModal(itemId) {
       const item = appData.sidangAkhir.find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('sidangAkhir', itemId, 'mengedit')) return;
       sidangAkhirFilesByTarget.edit = {};
       sidangAkhirFileReadsByTarget.edit = {};
       document.getElementById('modal-title').textContent = 'Edit Pengajuan — Sidang Akhir';
@@ -4284,9 +4484,12 @@
     async function saveSidangAkhirEdit(itemId) {
       const item = appData.sidangAkhir.find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('sidangAkhir', itemId, 'mengedit')) return;
       const nim = document.getElementById('sidang-akhir-edit-mahasiswa-nim')?.value || '';
       const nama = document.getElementById('sidang-akhir-edit-mahasiswa-nama')?.value || '';
       if (!nim || !nama) { showToast('Pilih mahasiswa dengan status Sempro Disetujui.', 'warning'); return; }
+      const identityChanged = normalizeWorkflowIdentity(nim) !== normalizeWorkflowIdentity(item.nim) || normalizeWorkflowIdentity(nama) !== normalizeWorkflowIdentity(item.nama);
+      if (identityChanged && rejectDuplicateWorkflowIdentity('sidangAkhir', nim, nama, itemId)) return;
       const eligibility = getSidangAkhirSemproEligibility(nim);
       const unchangedLegacyRecord = String(item.nim || '').trim() === String(nim).trim() && String(item.nama || '').trim() === String(nama).trim();
       if (!eligibility.eligible && !unchangedLegacyRecord) { showToast(eligibility.message, 'warning'); return; }
@@ -4310,7 +4513,9 @@
     function openDeleteSidangAkhirConfirm(itemId) {
       const item = appData.sidangAkhir.find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('sidangAkhir', itemId, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan Sidang Akhir', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
+        if (!guardWorkflowRecordMutation('sidangAkhir', itemId, 'menghapus')) return;
         appData.sidangAkhir = appData.sidangAkhir.filter(record => record.id !== itemId);
         try {
           await saveAcademicWorkflows();
@@ -5197,7 +5402,9 @@
     function openDeleteUjikomConfirm(itemId) {
       const item = appData.ujikom.find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('ujikom', itemId, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan Uji Komprehensif', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
+        if (!guardWorkflowRecordMutation('ujikom', itemId, 'menghapus')) return;
         appData.ujikom = appData.ujikom.filter(record => record.id !== itemId);
         try {
           await saveAcademicWorkflows();
@@ -5650,10 +5857,12 @@
     function openBulkDeletePplConfirm() {
       const count = selectedPplIds.size;
       if (!count) return;
+      if (!guardWorkflowBulkMutation('ppl', selectedPplIds, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan PPL Terpilih', `Hapus ${count} pengajuan PPL yang dipilih secara permanen?`, 'Hapus Terpilih', deleteSelectedPpl);
     }
 
     async function deleteSelectedPpl() {
+      if (!guardWorkflowBulkMutation('ppl', selectedPplIds, 'menghapus')) return;
       appData.ppl = appData.ppl.filter(item => !selectedPplIds.has(item.id));
       selectedPplIds.clear();
       try { await saveAcademicWorkflows(); } catch (error) { showToast(error.message, 'error'); }
@@ -5665,10 +5874,12 @@
     function openDeletePplConfirm(id) {
       const item = appData.ppl.find(row => row.id === id);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('ppl', id, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan PPL', `Hapus pengajuan PPL ${item.nama} secara permanen?`, 'Hapus', () => deletePpl(id));
     }
 
     async function deletePpl(id) {
+      if (!guardWorkflowRecordMutation('ppl', id, 'menghapus')) return;
       appData.ppl = appData.ppl.filter(item => item.id !== id);
       selectedPplIds.delete(id);
       try { await saveAcademicWorkflows(); } catch (error) { showToast(error.message, 'error'); }
@@ -5703,11 +5914,13 @@
     function openBulkDeleteServiceConfirm(dataKey) {
       const count = selectedServiceIds[dataKey]?.size || 0;
       if (!count) return;
+      if (!guardWorkflowBulkMutation(dataKey, selectedServiceIds[dataKey], 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan Terpilih', `Hapus ${count} pengajuan ${getDynamicColumnHeader(dataKey).replace(' & Lokasi PPL', '')} yang dipilih?`, 'Hapus Terpilih', () => deleteSelectedServices(dataKey));
     }
 
     async function deleteSelectedServices(dataKey) {
       const ids = selectedServiceIds[dataKey] || new Set();
+      if (!guardWorkflowBulkMutation(dataKey, ids, 'menghapus')) return;
       appData[dataKey] = appData[dataKey].filter(item => !ids.has(item.id));
       selectedServiceIds[dataKey] = new Set();
       try {
@@ -5750,9 +5963,13 @@
     function getSkripsiJudulStatuses(item) {
       const proposals = getSkripsiJudulProposals(item);
       const valid = new Set(skripsiJudulStatusOptions.map(([value]) => value));
-      const saved = Array.isArray(item?.statusJudul) ? item.statusJudul : [];
-      const fallback = item?.status === 'DISETUJUI' ? 'DISETUJUI' : item?.status === 'REVISI' ? 'REVISI' : item?.status === 'DITOLAK' ? 'DITOLAK' : 'PROSES_PENINJAUAN';
-      const statuses = proposals.map((_, index) => valid.has(saved[index]) ? saved[index] : item?.status === 'DISETUJUI' && index > 0 ? 'PROSES_PENINJAUAN' : fallback);
+      const saved = Array.isArray(item?.statusJudul) ? item.statusJudul.map(status => {
+        const normalized = normalizePortalStatus(status);
+        return normalized === 'PROSESPENINJAUAN' ? 'PROSES_PENINJAUAN' : normalized;
+      }) : [];
+      const overall = normalizePortalStatus(item?.status);
+      const fallback = overall === 'DISETUJUI' ? 'DISETUJUI' : overall === 'REVISI' ? 'REVISI' : overall === 'DITOLAK' ? 'DITOLAK' : 'PROSES_PENINJAUAN';
+      const statuses = proposals.map((_, index) => valid.has(saved[index]) ? saved[index] : overall === 'DISETUJUI' && index > 0 ? 'PROSES_PENINJAUAN' : fallback);
       const approvedIndex = statuses.indexOf('DISETUJUI');
       return approvedIndex < 0 ? statuses : statuses.map((status, index) => status === 'DISETUJUI' && index !== approvedIndex ? 'PROSES_PENINJAUAN' : status);
     }
@@ -5903,19 +6120,63 @@
       if (!skripsiJudulStatusOptions.some(([value]) => value === newStatus)) return;
       const item = (appData.skripsiJudul || []).find(record => record.id === itemId);
       if (!item) return;
+      if (['REVISI', 'DITOLAK'].includes(normalizePortalStatus(newStatus))) {
+        openSkripsiJudulStatusNoteModal(itemId, index, newStatus);
+        return;
+      }
+      await commitSkripsiJudulProposalStatus(itemId, index, newStatus);
+    }
+
+    function openSkripsiJudulStatusNoteModal(itemId, index, newStatus) {
+      const item = (appData.skripsiJudul || []).find(record => record.id === itemId);
+      if (!item) return;
+      const proposal = getSkripsiJudulProposals(item)[index] || `Usulan Judul ${index + 1}`;
+      const isRevision = normalizePortalStatus(newStatus) === 'REVISI';
+      document.getElementById('modal-title').textContent = isRevision ? 'Catatan Revisi Judul' : 'Alasan Penolakan Judul';
+      document.getElementById('modal-icon-box').innerHTML = `<i data-lucide="${isRevision ? 'message-square-warning' : 'message-square-x'}" class="w-5 h-5"></i>`;
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-3"><p class="text-sm text-slate-600">${htmlEscape(proposal)}</p><label for="skripsi-judul-decision-note" class="block text-xs font-semibold text-slate-600">Catatan untuk mahasiswa</label><textarea id="skripsi-judul-decision-note" rows="4" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Tulis alasan yang jelas dan dapat ditindaklanjuti..."></textarea></div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="cancelSkripsiJudulStatusNote('${itemId}')" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="confirmSkripsiJudulStatusNote('${itemId}',${index},'${newStatus}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold ${isRevision ? 'bg-amber-600' : 'bg-rose-700'} text-white">${isRevision ? 'Simpan Catatan Revisi' : 'Simpan Alasan Penolakan'}</button>`;
+      showModalElement();
+      refreshIcons();
+    }
+
+    function cancelSkripsiJudulStatusNote(itemId) {
+      closeModal();
+      setTimeout(() => openDetailModal('skripsiJudul', itemId), 250);
+    }
+
+    function confirmSkripsiJudulStatusNote(itemId, index, newStatus) {
+      const note = document.getElementById('skripsi-judul-decision-note')?.value.trim() || '';
+      if (!note) {
+        showToast('Catatan wajib diisi sebelum status Revisi atau Ditolak disimpan.', 'warning');
+        return;
+      }
+      commitSkripsiJudulProposalStatus(itemId, index, newStatus, note);
+    }
+
+    async function commitSkripsiJudulProposalStatus(itemId, index, newStatus, note = '') {
+      const item = (appData.skripsiJudul || []).find(record => record.id === itemId);
+      if (!item) return;
       const statuses = getSkripsiJudulStatuses(item);
       if (index < 0 || index >= statuses.length) return;
       const previousStatuses = Array.isArray(item.statusJudul) ? [...item.statusJudul] : null;
       const previousOverallStatus = item.status;
+      const previousNote = item.catatan;
+      const hadStatusHistory = Array.isArray(item.statusHistory);
+      const previousHistory = [...getPortalStatusHistory(item, 'skripsiJudul')];
       if (newStatus === 'DISETUJUI') {
         statuses.fill('PROSES_PENINJAUAN');
         statuses[index] = 'DISETUJUI';
       } else statuses[index] = newStatus;
       item.statusJudul = statuses;
       item.status = statuses.includes('DISETUJUI') ? 'DISETUJUI' : statuses.includes('REVISI') ? 'REVISI' : statuses.includes('DITOLAK') ? 'DITOLAK' : 'MENUNGGU_KAPRODI';
+      if (note) item.catatan = note;
+      item.statusHistory = [...previousHistory];
+      const actor = currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi';
+      appendPortalStatusHistory(item, newStatus, actor, note, 'Keputusan status judul', { proposalIndex: index, proposal: getSkripsiJudulProposals(item)[index] || '' });
       try {
         await saveAcademicWorkflows();
-        activityLog.unshift({ time: 'Baru saja', actor: 'Kaprodi', text: `Menetapkan status Usulan Judul ${index + 1} milik ${item.nama}: ${skripsiJudulStatusOptions.find(([value]) => value === newStatus)?.[1]}`, type: newStatus === 'DITOLAK' ? 'warning' : 'success' });
+        activityLog.unshift({ time: 'Baru saja', actor, text: `Menetapkan status Usulan Judul ${index + 1} milik ${item.nama}: ${skripsiJudulStatusOptions.find(([value]) => value === newStatus)?.[1]}`, type: ['DITOLAK', 'REVISI'].includes(newStatus) ? 'warning' : 'success' });
         renderCurrentView(false);
         await openDetailModal('skripsiJudul', itemId);
         showToast(`Status Usulan Judul ${index + 1} berhasil diperbarui.`, 'success');
@@ -5923,6 +6184,9 @@
         if (previousStatuses) item.statusJudul = previousStatuses;
         else delete item.statusJudul;
         item.status = previousOverallStatus;
+        item.catatan = previousNote;
+        if (hadStatusHistory) item.statusHistory = previousHistory;
+        else delete item.statusHistory;
         showToast(error.message, 'error');
         await openDetailModal('skripsiJudul', itemId);
       }
@@ -7624,6 +7888,7 @@
     async function openUjikomEditModal(itemId) {
       const sourceItem = appData.ujikom.find(record => record.id === itemId);
       if (!sourceItem) return;
+      if (!guardWorkflowRecordMutation('ujikom', itemId, 'mengedit')) return;
       await loadUjikomGelombangSettings();
       const item = normalizeUjikomRecord(sourceItem);
       layananUjikomIjazah = item.berkas?.ijazah || null;
@@ -7638,9 +7903,12 @@
     async function saveUjikomEdit(itemId) {
       const item = appData.ujikom.find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('ujikom', itemId, 'mengedit')) return;
       const nim = document.getElementById('ujikom-form-nim')?.value || '';
       const nama = document.getElementById('ujikom-form-nama')?.value || '';
       if (!nim || !nama) { showToast('NIM dan Nama mahasiswa wajib terisi.', 'error'); return; }
+      const identityChanged = normalizeWorkflowIdentity(nim) !== normalizeWorkflowIdentity(item.nim) || normalizeWorkflowIdentity(nama) !== normalizeWorkflowIdentity(item.nama);
+      if (identityChanged && rejectDuplicateWorkflowIdentity('ujikom', nim, nama, itemId)) return;
       const selectedWave = document.getElementById('layanan-ujikom-gelombang')?.value || getUjikomGelombang(item);
       if (!validateUjikomGelombangSelection(selectedWave, item.gelombang)) return;
       Object.assign(item, {
@@ -7731,7 +7999,7 @@
       };
       let nim = '';
       let nama = '';
-      if (dataKey === 'ppl' || dataKey === 'ujikom' || dataKey === 'skripsiJudul' || dataKey === 'skripsiSempro' || dataKey === 'sidangAkhir') {
+      if (dataKey === 'ppl' || dataKey === 'kkn' || dataKey === 'ujikom' || dataKey === 'skripsiJudul' || dataKey === 'skripsiSempro' || dataKey === 'sidangAkhir') {
         nim = document.getElementById('layanan-mahasiswa-nim')?.value || '';
         nama = document.getElementById('layanan-mahasiswa-nama')?.value || '';
       } else {
@@ -7739,6 +8007,7 @@
         [nim, nama] = selected.split('|');
       }
       if (!nim || !nama) { showToast(dataKey === 'sidangAkhir' ? 'Pilih mahasiswa dengan status Sempro Disetujui.' : 'Pilih mahasiswa terlebih dahulu.', dataKey === 'sidangAkhir' ? 'warning' : 'error'); return; }
+      if (rejectDuplicateWorkflowIdentity(dataKey, nim, nama)) return;
       const ujikomWave = dataKey === 'ujikom' ? document.getElementById('layanan-ujikom-gelombang')?.value || '1' : '';
       if (dataKey === 'ujikom' && !validateUjikomGelombangSelection(ujikomWave)) return;
       const proposedTitles = dataKey === 'skripsiJudul' ? readSkripsiJudulProposals('layanan') : [];
@@ -7782,6 +8051,8 @@
       else if (dataKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: sidangAkhirBerkas });
       else Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('layanan-periode', ''), ruangan: '', ketuaPenguji: valueOrDefault('layanan-penguji', ''), anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
 
+      item.statusHistory = [];
+      appendPortalStatusHistory(item, item.status, source === 'mandiri' ? 'Mahasiswa' : 'Staf Prodi', item.catatan, source === 'mandiri' ? 'Pengajuan mandiri' : 'Dibuat Operator');
       appData[dataKey].unshift(item);
       try {
         await saveAcademicWorkflows();
@@ -7797,6 +8068,7 @@
     function openSkripsiJudulEditModal(itemId) {
       const item = appData.skripsiJudul.find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('skripsiJudul', itemId, 'mengedit')) return;
       document.getElementById('modal-title').textContent = 'Edit Pengajuan Judul';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
       document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="layanan-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>${renderSkripsiJudulProposalFields('layanan', getSkripsiJudulProposals(item))}</div>`;
@@ -7807,16 +8079,21 @@
     async function saveSkripsiJudulEdit(itemId) {
       const item = appData.skripsiJudul.find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('skripsiJudul', itemId, 'mengedit')) return;
       const nim = document.getElementById('layanan-mahasiswa-nim')?.value || '';
       const nama = document.getElementById('layanan-mahasiswa-nama')?.value || '';
       const proposals = readSkripsiJudulProposals('layanan');
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
       if (!proposals.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
+      const identityChanged = normalizeWorkflowIdentity(nim) !== normalizeWorkflowIdentity(item.nim) || normalizeWorkflowIdentity(nama) !== normalizeWorkflowIdentity(item.nama);
+      if (identityChanged && rejectDuplicateWorkflowIdentity('skripsiJudul', nim, nama, itemId)) return;
+      const previousStatus = item.status;
       const currentStatuses = getSkripsiJudulStatuses(item);
       const updatedStatuses = proposals.map((_, index) => currentStatuses[index] || 'PROSES_PENINJAUAN');
       Object.assign(item, { nim, nama, judul: proposals[0], judulUsulan: proposals, statusJudul: updatedStatuses });
       if (updatedStatuses.includes('DISETUJUI')) item.status = 'DISETUJUI';
       else if (item.status === 'DISETUJUI') item.status = 'MENUNGGU_KAPRODI';
+      if (item.status !== previousStatus) appendPortalStatusHistory(item, item.status, currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', item.catatan || '', 'Perubahan pengajuan judul');
       try {
         await saveAcademicWorkflows();
         closeModal();
@@ -7828,7 +8105,9 @@
     function openDeleteSkripsiJudulConfirm(itemId) {
       const item = appData.skripsiJudul.find(record => record.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('skripsiJudul', itemId, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan Judul', `Hapus pengajuan judul milik ${item.nama} (${item.nim})?`, 'Hapus', async () => {
+        if (!guardWorkflowRecordMutation('skripsiJudul', itemId, 'menghapus')) return;
         appData.skripsiJudul = appData.skripsiJudul.filter(record => record.id !== itemId);
         try {
           await saveAcademicWorkflows();
@@ -7940,6 +8219,7 @@
     function openPplEditModal(itemId) {
       const item = appData.ppl.find(row => row.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('ppl', itemId, 'mengedit')) return;
       const lecturerOptions = (lecturers.length ? lecturers : daftarDosen.map(d => ({ id: d.id, name: d.nama })))
         .map(d => `<option value="${d.name || d.nama}" ${(item.pembimbingLapangan || '') === (d.name || d.nama) ? 'selected' : ''}>${d.name || d.nama}</option>`).join('');
 
@@ -7984,9 +8264,12 @@
     async function savePplEdit(itemId) {
       const item = appData.ppl.find(row => row.id === itemId);
       if (!item) return;
+      if (!guardWorkflowRecordMutation('ppl', itemId, 'mengedit')) return;
       const nim = document.getElementById('edit-ppl-mahasiswa-nim')?.value || '';
       const nama = document.getElementById('edit-ppl-mahasiswa-nama')?.value || '';
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
+      const identityChanged = normalizeWorkflowIdentity(nim) !== normalizeWorkflowIdentity(item.nim) || normalizeWorkflowIdentity(nama) !== normalizeWorkflowIdentity(item.nama);
+      if (identityChanged && rejectDuplicateWorkflowIdentity('ppl', nim, nama, itemId)) return;
       item.nim = nim;
       item.nama = nama;
       item.instansi = document.getElementById('edit-ppl-instansi')?.value.trim() || 'Belum Diisi';
@@ -8024,6 +8307,12 @@
       return { alamat, desaKelurahan, kecamatan, kotaKabupaten };
     }
 
+    function renderWorkflowStatusHistory(item, dataKey) {
+      const history = getPortalStatusHistory(item, dataKey);
+      const entries = history.map(entry => `<li class="relative border-l border-emerald-200 pb-3 pl-4 last:border-l-transparent last:pb-0"><span class="absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-600"></span><div class="flex flex-wrap items-baseline justify-between gap-2"><strong class="text-xs font-semibold text-slate-800">${htmlEscape(entry.label || getPortalStatusLabel(entry.status))}</strong><time class="text-[11px] text-slate-500">${htmlEscape(formatPortalStatusTime(entry.timestamp))}</time></div><p class="mt-1 text-[11px] text-slate-500">${htmlEscape([entry.actor, entry.source].filter(Boolean).join(' • ') || 'Pembaruan status')}</p>${entry.proposal ? `<p class="mt-1 text-xs font-medium text-slate-700">Usulan: ${htmlEscape(entry.proposal)}</p>` : ''}${entry.note ? `<p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(entry.note)}</p>` : ''}</li>`).join('');
+      return `<section class="rounded-xl border border-slate-200 bg-white p-4"><h4 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Riwayat Status</h4><ol class="space-y-0">${entries}</ol></section>`;
+    }
+
     async function openDetailModal(dataKey, itemId) {
       const sourceItem = appData[dataKey].find(i => i.id === itemId);
       if (!sourceItem) return;
@@ -8036,7 +8325,7 @@
 
       if (dataKey === 'skripsiJudul') {
         modalTitle.textContent = `${item.nama || 'Mahasiswa'} — ${item.nim || '-'}`;
-        modalBody.innerHTML = `<div class="space-y-4"><div class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7faf8] p-4 text-sm sm:grid-cols-2"><div><span class="block text-xs font-semibold text-slate-500">Nama Mahasiswa</span><strong class="mt-1 block text-slate-900">${htmlEscape(item.nama || '-')}</strong></div><div><span class="block text-xs font-semibold text-slate-500">NIM</span><strong class="mt-1 block font-mono text-slate-900">${htmlEscape(item.nim || '-')}</strong></div></div><section><h4 class="mb-2 font-display text-sm font-bold text-slate-900">Daftar Usulan Judul Skripsi</h4>${renderSkripsiJudulStatusList(item)}</section></div>`;
+        modalBody.innerHTML = `<div class="space-y-4"><div class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7faf8] p-4 text-sm sm:grid-cols-2"><div><span class="block text-xs font-semibold text-slate-500">Nama Mahasiswa</span><strong class="mt-1 block text-slate-900">${htmlEscape(item.nama || '-')}</strong></div><div><span class="block text-xs font-semibold text-slate-500">NIM</span><strong class="mt-1 block font-mono text-slate-900">${htmlEscape(item.nim || '-')}</strong></div></div><section><h4 class="mb-2 font-display text-sm font-bold text-slate-900">Daftar Usulan Judul Skripsi</h4>${renderSkripsiJudulStatusList(item)}</section>${item.catatan ? `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-sm text-amber-950">${htmlEscape(item.catatan)}</p></div>` : ''}${renderWorkflowStatusHistory(item, dataKey)}</div>`;
         modalFooter.innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70">Tutup</button>`;
         showModalElement();
         return;
@@ -8257,15 +8546,17 @@
 
         ${specificHtml}
 
-        ${dataKey !== 'ujikom' ? `<div>
+        ${renderWorkflowStatusHistory(item, dataKey)}
+
+        <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1.5">Catatan Akademik / Keterangan</label>
           <textarea id="modal-catatan-input" rows="2" class="w-full px-3.5 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl focus:border-emerald-500 outline-none" placeholder="Tuliskan catatan untuk mahasiswa atau bagian administrasi...">${item.catatan || ''}</textarea>
-        </div>` : ''}
+        </div>
       `;
 
       let footerButtons = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70">Tutup</button>`;
 
-      if (item.status !== 'DISETUJUI') {
+      if (item.status !== 'DISETUJUI' || currentRole === 'kaprodi') {
         footerButtons += `
           <button onclick="openRevisionConfirmModal('${dataKey}', '${item.id}')" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100">
             Kembalikan (Revisi)
@@ -8300,11 +8591,20 @@
               <span>Setujui (ACC Final)</span>
             </button>
           `;
+        } else {
+          footerButtons += `<div class="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 p-1.5"><label for="approved-workflow-status" class="sr-only">Buka kembali ke status</label><select id="approved-workflow-status" class="rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700"><option value="MENUNGGU_KAPRODI">Sedang Ditinjau</option><option value="MENUNGGU_STAF">Verifikasi Staf</option></select><button onclick="reopenApprovedWorkflowStatus('${dataKey}','${item.id}')" class="btn-press rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Buka Kembali</button></div>`;
         }
       }
 
       modalFooter.innerHTML = footerButtons;
       showModalElement();
+    }
+
+    function reopenApprovedWorkflowStatus(dataKey, itemId) {
+      const status = document.getElementById('approved-workflow-status')?.value || '';
+      if (!['MENUNGGU_KAPRODI', 'MENUNGGU_STAF'].includes(status)) return;
+      const note = document.getElementById('modal-catatan-input')?.value.trim() || '';
+      return processItemAction(dataKey, itemId, status, note);
     }
 
     async function openSuratGeneratorModal(templateId, title, nomorSurat, defaultNama = 'Nadia Putri Maharani', defaultNim = '230101014') {
@@ -8509,15 +8809,24 @@
     // =========================================================================
     // 7. PROSES AKSI WORKFLOW
     // =========================================================================
-    async function processItemAction(dataKey, itemId, newStatus) {
+    async function processItemAction(dataKey, itemId, newStatus, explicitNote = '') {
       const item = appData[dataKey].find(i => i.id === itemId);
       if (!item) return;
+      if (currentRole !== 'kaprodi' && isWorkflowRecordApproved(dataKey, item)) {
+        showToast('Status sudah Disetujui Kaprodi; Operator tidak dapat mengubahnya.', 'warning');
+        return;
+      }
+      const priorStatusHistory = [...getPortalStatusHistory(item, dataKey)];
       if (dataKey === 'skripsiJudul') {
         showToast(currentRole === 'kaprodi' ? 'Tetapkan status pada setiap usulan judul di Detail.' : 'Penetapan status judul hanya dapat dilakukan oleh Kaprodi.', currentRole === 'kaprodi' ? 'info' : 'error');
         return;
       }
 
-      const catatanVal = document.getElementById('modal-catatan-input')?.value.trim();
+      const catatanVal = String(explicitNote || document.getElementById('modal-catatan-input')?.value || '').trim();
+      if (['REVISI', 'DITOLAK'].includes(normalizePortalStatus(newStatus)) && !catatanVal) {
+        showToast('Catatan wajib diisi sebelum status Revisi atau Ditolak disimpan.', 'warning');
+        return;
+      }
 
       if (dataKey === 'skripsiJudul' && newStatus === 'DISETUJUI') {
         const p1 = document.getElementById('select-pembimbing-1')?.value;
@@ -8564,6 +8873,8 @@
       if (catatanVal) item.catatan = catatanVal;
 
       const actorName = currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi';
+      item.statusHistory = priorStatusHistory;
+      appendPortalStatusHistory(item, newStatus, actorName, catatanVal, 'Keputusan Operator/Kaprodi');
       let actionDesc = '';
       if (newStatus === 'MENUNGGU_KAPRODI') actionDesc = `Memverifikasi berkas ${item.nama} dan meneruskan ke Kaprodi`;
       else if (newStatus === 'DISETUJUI') actionDesc = `Menyetujui (ACC) pengajuan akademik a.n. ${item.nama}`;
@@ -8666,7 +8977,7 @@
     });
 
     window.addEventListener('DOMContentLoaded', () => {
-      const isPublicPortalRoute = /^\/portal\/[^/]+\/[^/]+\/?$/i.test(window.location.pathname);
+      const isPublicPortalRoute = /^\/(?:portal\/[^/]+\/[^/]+|portal-status\/[^/]+)\/?$/i.test(window.location.pathname);
       if (isPublicPortalRoute) {
         syncRouteFromUrl(true);
         refreshIcons();
@@ -8706,6 +9017,90 @@
       return `${window.location.origin}/portal/${dataKey}/${encodeURIComponent(slug)}`;
     }
 
+    function getPublicStatusUrl(dataKey) {
+      return `${window.location.origin}/portal-status/${encodeURIComponent(dataKey)}`;
+    }
+
+    function getPortalStatusTone(status) {
+      const normalized = normalizePortalStatus(status);
+      if (normalized === 'DISETUJUI') return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+      if (normalized === 'REVISI') return 'border-amber-200 bg-amber-50 text-amber-900';
+      if (normalized === 'DITOLAK') return 'border-rose-200 bg-rose-50 text-rose-800';
+      if (normalized === 'MENUNGGUSTAF') return 'border-teal-200 bg-teal-50 text-teal-800';
+      return 'border-sky-200 bg-sky-50 text-sky-800';
+    }
+
+    function formatPortalStatusTime(value) {
+      if (!value) return 'Waktu tidak tersedia';
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+    }
+
+    function getPortalSummaryFields(dataKey, item) {
+      if (dataKey === 'ppl') return [['Instansi', item.instansi || item.lokasi], ['Periode', item.periode], ['Pembimbing', item.pembimbingLapangan]];
+      if (dataKey === 'kkn') return [['Program', item.jenisKKN], ['Lokasi', item.lokasiDesa], ['Periode', item.periode]];
+      if (dataKey === 'ujikom') return [['Gelombang', item.gelombang], ['Penguji 1', item.penguji1 || item.asesor]];
+      if (dataKey === 'skripsiJudul') return [['Usulan Judul', getSkripsiJudulProposals(item).join(' • ') || item.judul], ['Pembimbing 1', item.pembimbing1]];
+      return [['Judul', item.judul], ['Pembimbing 1', item.pembimbing1], ['Pembimbing 2', item.pembimbing2]];
+    }
+
+    function renderPublicStatusRecord(dataKey, item) {
+      const status = getPortalRecordStatus(dataKey, item);
+      const retryable = ['REVISI', 'DITOLAK'].includes(normalizePortalStatus(status));
+      const history = getPortalStatusHistory(item, dataKey);
+      const summary = getPortalSummaryFields(dataKey, item).filter(([, value]) => String(value || '').trim());
+      const note = String(item.catatan || item.keterangan || '').trim();
+      const historyMarkup = history.map(entry => `<li class="relative border-l border-emerald-200 pb-4 pl-4 last:border-l-transparent last:pb-0"><span class="absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-600"></span><div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><strong class="text-xs font-semibold text-slate-800">${htmlEscape(entry.label || getPortalStatusLabel(entry.status))}</strong><time class="text-[11px] text-slate-500">${htmlEscape(formatPortalStatusTime(entry.timestamp))}</time></div><p class="mt-1 text-[11px] text-slate-500">${htmlEscape([entry.actor, entry.source].filter(Boolean).join(' • ') || 'Pembaruan status')}</p>${entry.note ? `<p class="mt-1.5 break-words text-xs leading-relaxed text-slate-700">${htmlEscape(entry.note)}</p>` : ''}${entry.proposal ? `<p class="mt-1 text-xs text-slate-600">Usulan: ${htmlEscape(entry.proposal)}</p>` : ''}</li>`).join('');
+      const summaryMarkup = summary.map(([label, value]) => `<div class="min-w-0"><dt class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">${htmlEscape(label)}</dt><dd class="mt-1 break-words text-sm text-slate-800">${htmlEscape(value)}</dd></div>`).join('');
+      const normalizedStatus = normalizePortalStatus(status);
+      const statusMessage = ['MENUNGGUSTAF', 'MENUNGGUKAPRODI', 'PROSESPENINJAUAN'].includes(normalizedStatus)
+        ? 'Pengajuan sedang diperiksa. Silakan menunggu hasil peninjauan.'
+        : status === 'DISETUJUI' ? 'Pengajuan telah disetujui.' : '';
+      const canRetry = retryable && publicPortalLinks[dataKey]?.enabled !== false;
+      return `<article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 p-4 sm:p-5"><div class="flex flex-wrap items-start justify-between gap-3"><div><p class="text-xs font-semibold text-slate-500">${htmlEscape(item.nama || 'Mahasiswa')} • ${htmlEscape(item.nim || '-')}</p><h2 class="mt-1 break-words text-base font-bold text-slate-900">${htmlEscape(publicServiceNames[dataKey])}</h2><p class="mt-1 text-xs text-slate-500">Pengajuan ${htmlEscape(item.tanggalAjuan || 'tanggal tidak tercatat')}</p></div><span class="inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold ${getPortalStatusTone(status)}">${htmlEscape(getPortalStatusLabel(status))}</span></div>${statusMessage ? `<p class="mt-3 rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-900">${statusMessage}</p>` : ''}</div><div class="grid gap-5 p-4 sm:grid-cols-2 sm:p-5"><dl class="grid content-start gap-4 sm:grid-cols-2">${summaryMarkup || '<p class="text-sm text-slate-500">Ringkasan pengajuan tidak tersedia.</p>'}${note && retryable ? `<div class="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-3"><dt class="text-xs font-bold text-amber-900">Catatan perbaikan</dt><dd class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-amber-950">${htmlEscape(note)}</dd></div>` : ''}${canRetry ? `<div class="sm:col-span-2"><a href="${htmlEscape(getPublicPortalUrl(dataKey))}" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>Ajukan Ulang di Portal Publik</a></div>` : ''}</dl><section aria-label="Riwayat Status"><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Riwayat Status</h3><ol class="space-y-0">${historyMarkup}</ol></section></div></article>`;
+    }
+
+    function renderPublicStatusResults(dataKey, query) {
+      const results = document.getElementById('public-status-results');
+      if (!results) return;
+      const normalizedQuery = String(query || '').trim().toLocaleLowerCase('id-ID');
+      if (!normalizedQuery) {
+        results.innerHTML = '<div class="rounded-2xl border border-dashed border-emerald-200 bg-white/80 p-6 text-center"><p class="text-sm font-semibold text-slate-700">Cari dengan NIM atau nama mahasiswa</p><p class="mt-1 text-xs text-slate-500">Status dan riwayat akan ditampilkan setelah pencarian.</p></div>';
+        return;
+      }
+      const seenNims = new Set();
+      const matches = (appData[dataKey] || []).filter(item => {
+        const nim = String(item.nim || '').trim();
+        if (seenNims.has(nim) || ![item.nim, item.nama].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(normalizedQuery))) return false;
+        seenNims.add(nim);
+        return true;
+      });
+      results.innerHTML = matches.length ? `<div class="space-y-4">${matches.slice(0, 10).map(item => renderPublicStatusRecord(dataKey, item)).join('')}</div>` : '<div class="rounded-2xl border border-slate-200 bg-white p-6 text-center"><p class="text-sm font-semibold text-slate-700">Pengajuan tidak ditemukan</p><p class="mt-1 text-xs text-slate-500">Periksa kembali NIM atau nama yang dimasukkan.</p></div>';
+      refreshIcons();
+    }
+
+    function renderPublicStatusPage(dataKey) {
+      if (!publicServiceNames[dataKey]) return;
+      document.documentElement.classList.add('public-portal-route');
+      const sidebar = document.getElementById('sidebar');
+      const shell = sidebar?.parentElement;
+      const mainContent = document.getElementById('main-content');
+      if (sidebar) sidebar.classList.add('hidden');
+      if (shell) shell.className = 'min-h-screen w-full bg-[#f6faf7]';
+      const header = document.querySelector('header');
+      if (header) header.classList.add('hidden');
+      const appShell = document.querySelector('body > div:first-of-type');
+      if (appShell) appShell.className = 'min-h-screen w-full bg-[#f6faf7]';
+      document.getElementById('login-screen')?.classList.add('hidden');
+      const campusName = String(campusIdentity.name || campusIdentity.abbreviation || 'PUNDAKPRODI').trim();
+      const rawProdiName = String(prodiIdentity.name || prodiIdentity.faculty || '').trim();
+      const prodiName = rawProdiName ? (/^prodi\b/i.test(rawProdiName) ? rawProdiName : `Prodi ${rawProdiName}`) : 'Prodi Program Studi';
+      const logoUrl = getPublicProdiLogoUrl();
+      if (mainContent) mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-4xl"><header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 sm:h-20 sm:w-20">${logoUrl ? `<img src="${htmlEscape(logoUrl)}" alt="Logo ${htmlEscape(prodiName)}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 text-lg font-bold sm:text-xl">Portal Status — ${htmlEscape(publicServiceNames[dataKey])}</h1></div></div></header><section class="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><label for="public-status-search" class="block text-xs font-semibold text-slate-700">NIM atau Nama Mahasiswa</label><div class="relative mt-2"><i data-lucide="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i><input id="public-status-search" type="search" autocomplete="off" oninput="renderPublicStatusResults('${dataKey}',this.value)" class="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-emerald-500" placeholder="Contoh: 220101003 atau nama mahasiswa"></div></section><div id="public-status-results" class="space-y-4"></div><div class="mt-5 flex justify-end"><a href="${htmlEscape(getPublicPortalUrl(dataKey))}" class="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan Publik</a></div></div></div>`;
+      renderPublicStatusResults(dataKey, '');
+      refreshIcons();
+    }
+
     async function copyTextToClipboard(text) {
       try {
         await navigator.clipboard.writeText(text);
@@ -8727,6 +9122,7 @@
       publicPortalLinks[dataKey] = config;
       const title = publicServiceNames[dataKey];
       const url = getPublicPortalUrl(dataKey);
+      const statusUrl = getPublicStatusUrl(dataKey);
 
       document.getElementById('modal-title').textContent = `Portal Publik — ${title}`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="globe-2" class="w-5 h-5"></i>';
@@ -8739,7 +9135,7 @@
                 <div class="flex gap-2"><input id="portal-public-link" readonly value="${url}" class="min-w-0 flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700"><button onclick="copyTextToClipboard(document.getElementById('portal-public-link').value)" class="btn-press shrink-0 inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="copy" class="w-4 h-4"></i>Salin Link</button></div>
               </div>
               <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1.5">Slug Publik</label>
+                <div class="flex flex-wrap gap-2"><input id="portal-slug-input" value="${config.slug}" oninput="this.value=normalizePortalSlug(this.value)" class="min-w-0 flex-1 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"><button onclick="generateRandomPortalSlug('${dataKey}')" class="btn-press shrink-0 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700"><i data-lucide="shuffle" class="mr-1 inline h-3.5 w-3.5"></i>Acak</button><button onclick="resetPublicPortalSlug('${dataKey}')" class="btn-press shrink-0 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">Reset Default</button></div>
                 <div class="flex gap-2"><input id="portal-slug-input" value="${config.slug}" oninput="this.value=normalizePortalSlug(this.value)" class="min-w-0 flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"><button onclick="generateRandomPortalSlug('${dataKey}')" class="btn-press shrink-0 px-3 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold"><i data-lucide="shuffle" class="w-4 h-4 inline mr-1"></i>Acak</button></div>
               </div>
               <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700"><input id="portal-enabled" type="checkbox" ${config.enabled ? 'checked' : ''} class="accent-emerald-700"> Portal aktif dan dapat diakses mahasiswa</label>
@@ -8749,8 +9145,9 @@
               <button onclick="downloadPortalQr()" class="btn-press mt-2 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold"><i data-lucide="download" class="w-3.5 h-3.5"></i>Unduh QR</button>
             </div>
           </div>
+          <section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="text-sm font-bold text-slate-800">Portal Status Mahasiswa</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Status terkini, catatan revisi/penolakan, dan riwayat pengajuan mahasiswa.</p></div><i data-lucide="list-checks" class="h-5 w-5 text-emerald-700"></i></div><div class="mt-3 flex flex-wrap gap-2"><input id="portal-status-link" readonly value="${statusUrl}" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"><button onclick="copyTextToClipboard(document.getElementById('portal-status-link').value)" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="copy" class="h-3.5 w-3.5"></i>Salin Link</button><button onclick="window.open(document.getElementById('portal-status-link').value,'_blank')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="external-link" class="h-3.5 w-3.5"></i>Buka Portal Status</button></div></section>
         </div>`;
-      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button><button onclick="window.open(document.getElementById('portal-public-link').value, '_blank')" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700">Buka Link</button><button onclick="applyPublicPortalSlug('${dataKey}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan & Terapkan</button>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button><button onclick="window.open(document.getElementById('portal-public-link').value, '_blank')" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700">Buka Link</button><button onclick="applyPublicPortalSlug('${dataKey}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Custom Link</button>`;
       showModalElement();
       renderPortalQr(url);
     }
@@ -8758,6 +9155,8 @@
     async function renderPortalQr(text) {
       const box = document.getElementById('portal-qr-box');
       if (!box) return;
+      box.dataset.qrUrl = text;
+      delete box.dataset.dataUrl;
       const url = `/api/portal-qr?text=${encodeURIComponent(text)}&v=${Date.now()}`;
       box.innerHTML = `<img src="${url}" alt="QR Code portal publik" class="w-[132px] h-[132px]">`;
       try {
@@ -8765,16 +9164,22 @@
         const blob = await response.blob();
         if (!response.ok) throw new Error('QR gagal dibuat');
         const reader = new FileReader();
-        reader.onload = () => { box.dataset.dataUrl = reader.result; };
+        reader.onload = () => { if (box.dataset.qrUrl === text) box.dataset.dataUrl = reader.result; };
         reader.readAsDataURL(blob);
       } catch (error) {
-        box.textContent = 'QR gagal dibuat';
+        if (box.dataset.qrUrl === text) box.textContent = 'QR gagal dibuat';
       }
     }
 
     function generateRandomPortalSlug(dataKey) {
       const random = Math.random().toString(36).slice(2, 8);
       document.getElementById('portal-slug-input').value = `${dataKey}-${random}`;
+    }
+
+    function resetPublicPortalSlug(dataKey) {
+      const input = document.getElementById('portal-slug-input');
+      if (input) input.value = defaultPublicSlugs[dataKey] || '';
+      applyPublicPortalSlug(dataKey);
     }
 
     async function applyPublicPortalSlug(dataKey) {
@@ -8874,6 +9279,7 @@
       }
 
       const title = publicServiceNames[serviceKey];
+      activePublicServiceKey = serviceKey;
       publicMahasiswaSearchNameOnly = serviceKey === 'ujikom' || serviceKey === 'skripsiJudul';
       publicMahasiswaSemproOnly = serviceKey === 'sidangAkhir';
       if (serviceKey === 'sidangAkhir') {
@@ -8903,6 +9309,7 @@
           <form onsubmit="submitPublicPortal(event, '${serviceKey}')" class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-7">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               ${publicStudentField}
+              <div id="public-submission-feedback" role="status" class="hidden sm:col-span-2 rounded-xl border px-3.5 py-3 text-xs leading-relaxed"></div>
               ${serviceKey === 'kkn' ? '' : publicContactField}
               ${fields}
               ${!['ppl', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir'].includes(serviceKey) ? `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Catatan Tambahan</label><textarea id="public-catatan" rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Informasi atau berkas pendukung"></textarea></div>` : ''}
@@ -8921,6 +9328,32 @@
     let publicMahasiswaMatches = [];
     let publicMahasiswaSearchNameOnly = false;
     let publicMahasiswaSemproOnly = false;
+    let activePublicServiceKey = '';
+
+    function updatePublicSubmissionNotice(dataKey, nim) {
+      const notice = document.getElementById('public-submission-feedback');
+      if (!notice) return;
+      const studentNim = String(nim || '').trim();
+      if (!studentNim) {
+        notice.className = 'hidden sm:col-span-2 rounded-xl border px-3.5 py-3 text-xs leading-relaxed';
+        notice.textContent = '';
+        return;
+      }
+      const state = getPublicSubmissionState(dataKey, studentNim);
+      if (state.state === 'new') {
+        notice.className = 'hidden sm:col-span-2 rounded-xl border px-3.5 py-3 text-xs leading-relaxed';
+        notice.textContent = '';
+        return;
+      }
+      const moduleName = publicServiceNames[dataKey] || 'layanan';
+      const message = state.state === 'processing'
+        ? `Pengajuan ${moduleName} dengan NIM ${studentNim} sedang ditinjau/diproses. Tunggu hasil peninjauan sebelum mengirim pengajuan lagi.`
+        : state.state === 'approved'
+          ? `Pengajuan ${moduleName} dengan NIM ${studentNim} sudah Disetujui. Pengajuan ulang tidak dapat dikirim.`
+          : `Pengajuan ${moduleName} berstatus ${getPortalStatusLabel(state.status)}. Silakan perbaiki pengajuan sebelum mengirim ulang.${state.note ? ` Catatan: ${state.note}` : ''}`;
+      notice.textContent = message;
+      notice.className = `sm:col-span-2 rounded-xl border px-3.5 py-3 text-xs leading-relaxed ${state.state === 'approved' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : state.state === 'retry' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-teal-200 bg-teal-50 text-teal-900'}`;
+    }
 
     function filterPublicMahasiswa(value) {
       const input = document.getElementById('public-mahasiswa-input');
@@ -8932,6 +9365,7 @@
       if (nimDisplay) nimDisplay.value = '';
       updateSemproApprovedTitle('public', '');
       updateSidangAkhirFields('public', '');
+      updatePublicSubmissionNotice(activePublicServiceKey, '');
       publicMahasiswaIndex = -1;
       const q = String(value || '').trim().toLowerCase();
       const studentPool = publicMahasiswaSemproOnly ? getSidangAkhirEligibleStudents() : appData.mahasiswaAktif;
@@ -8961,6 +9395,7 @@
       if (nimDisplay) nimDisplay.value = nim;
       updateSemproApprovedTitle('public', nim);
       updateSidangAkhirFields('public', nim);
+      updatePublicSubmissionNotice(activePublicServiceKey, nim);
       const ujikomNim = document.getElementById('public-ujikom-nim');
       const ujikomNama = document.getElementById('public-ujikom-nama');
       if (ujikomNim) ujikomNim.value = nim;
@@ -9008,6 +9443,17 @@
         [nim, nama] = (document.getElementById('public-nim')?.value || '').split('|');
       }
       if (!nim || !nama) { showToast(serviceKey === 'sidangAkhir' ? 'Pilih mahasiswa dengan status Sempro Disetujui.' : 'Pilih mahasiswa terlebih dahulu.', serviceKey === 'sidangAkhir' ? 'warning' : 'error'); return; }
+      const submissionState = getPublicSubmissionState(serviceKey, nim);
+      if (submissionState.state === 'processing') {
+        showToast(`Pengajuan ${publicServiceNames[serviceKey]} sedang ditinjau/diproses. Tunggu hasil peninjauan terlebih dahulu.`, 'warning');
+        return;
+      }
+      if (submissionState.state === 'approved') {
+        showToast(`Pengajuan ${publicServiceNames[serviceKey]} sudah Disetujui dan tidak dapat dikirim ulang.`, 'info');
+        return;
+      }
+      const retryRecord = submissionState.state === 'retry' ? submissionState.item : null;
+      if (!retryRecord && rejectDuplicateWorkflowIdentity(serviceKey, nim, nama)) return;
       const sidangAkhirEligibility = serviceKey === 'sidangAkhir' ? getSidangAkhirSemproEligibility(nim) : null;
       if (serviceKey === 'sidangAkhir' && !sidangAkhirEligibility.eligible) { showToast(sidangAkhirEligibility.message, 'warning'); return; }
       const sidangAkhirBerkas = serviceKey === 'sidangAkhir' ? await getSidangAkhirBerkas('public') : null;
@@ -9036,6 +9482,8 @@
       }
       const prefix = { ppl: 'PPL', kkn: 'KKN', ujikom: 'UJK', skripsiJudul: 'JDL', skripsiSempro: 'SMP', sidangAkhir: 'SDG' }[serviceKey];
       const item = { id: `${prefix}-PUB-${Date.now()}`, nim, nama, status: 'MENUNGGU_STAF', sumberPengajuan: 'mandiri-publik', catatan: 'Pengajuan mandiri melalui Portal Publik, menunggu verifikasi Staf Prodi.', noWa: (document.getElementById('public-email')?.value || '').replace(/\D/g, ''), tanggalAjuan: new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()) };
+      const publicSubmissionNote = valueOrDefault('public-catatan', '');
+      if (publicSubmissionNote) item.catatan = publicSubmissionNote;
       if (serviceKey === 'ppl') {
         const statusKerja = normalizeStatusKerja(document.getElementById('public-status-kerja')?.value);
         const tempatBekerja = statusKerja === 'Sudah Bekerja' ? valueOrDefault('public-tempat-bekerja', '') : '';
@@ -9054,12 +9502,22 @@
       else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, pembimbing1: 'Belum Ditentukan', pembimbing2: 'Belum Ditentukan', jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
       else if (serviceKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: sidangAkhirBerkas });
       else Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('public-periode', ''), ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
-      appData[serviceKey].unshift(item);
+      if (retryRecord) {
+        const history = [...getPortalStatusHistory(retryRecord, serviceKey)];
+        const retryId = retryRecord.id;
+        item.catatan = publicSubmissionNote || `Pengajuan ulang melalui Portal Publik. Pengajuan sebelumnya berstatus ${getPortalStatusLabel(submissionState.status)}.`;
+        Object.assign(retryRecord, item, { id: retryId, statusHistory: history });
+        appendPortalStatusHistory(retryRecord, 'MENUNGGU_STAF', 'Mahasiswa', item.catatan, 'Pengajuan ulang Portal Publik');
+      } else {
+        item.statusHistory = [];
+        appendPortalStatusHistory(item, 'MENUNGGU_STAF', 'Mahasiswa', item.catatan, 'Pengajuan Portal Publik');
+        appData[serviceKey].unshift(item);
+      }
       try {
         await saveAcademicWorkflows();
-        activityLog.unshift({ time: 'Baru saja', actor: 'Mahasiswa', text: `Mengirim pengajuan mandiri ${publicServiceNames[serviceKey]} atas nama ${nama}`, type: 'success' });
+        activityLog.unshift({ time: 'Baru saja', actor: 'Mahasiswa', text: `${retryRecord ? 'Mengirim ulang' : 'Mengirim'} pengajuan mandiri ${publicServiceNames[serviceKey]} atas nama ${nama}`, type: 'success' });
         const mainContent = document.getElementById('main-content');
-        if (mainContent) mainContent.innerHTML = `<div class="min-h-[80vh] flex items-center justify-center p-5"><div class="max-w-md w-full bg-white border border-emerald-200 rounded-2xl shadow-soft p-8 text-center"><div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="circle-check-big" class="w-7 h-7"></i></div><h1 class="font-display text-xl font-bold text-slate-900 mt-4">Pengajuan Berhasil Dikirim</h1><p class="text-sm text-slate-500 mt-2">Pengajuan telah masuk antrean dengan status <strong class="text-emerald-700">Verifikasi Staf</strong>.</p></div></div>`;
+        if (mainContent) mainContent.innerHTML = `<div class="min-h-[80vh] flex items-center justify-center p-5"><div class="max-w-md w-full bg-white border border-emerald-200 rounded-2xl shadow-soft p-8 text-center"><div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="circle-check-big" class="w-7 h-7"></i></div><h1 class="font-display text-xl font-bold text-slate-900 mt-4">${retryRecord ? 'Pengajuan Ulang Berhasil Dikirim' : 'Pengajuan Berhasil Dikirim'}</h1><p class="text-sm text-slate-500 mt-2">Pengajuan telah masuk antrean dengan status <strong class="text-emerald-700">Verifikasi Staf</strong>.</p></div></div>`;
         if (serviceKey === 'skripsiJudul') {
           const confirmationTitle = mainContent?.querySelector('h1');
           const confirmationMessage = mainContent?.querySelector('p');
