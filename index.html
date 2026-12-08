@@ -9961,7 +9961,8 @@
       }
 
       const detailStatus = normalizeWorkflowStatus(item.status);
-      const isVerifiedReady = detailStatus === 'MENUNGGU_KAPRODI';
+      const isVerifiedReady = hasPassedVerificationValid(dataKey, item)
+        && detailStatus === 'MENUNGGU_KAPRODI';
       const isAwaitingInitialVerification = ['MENUNGGU_STAF', 'REVISI'].includes(detailStatus);
 
       if (detailStatus !== 'DISETUJUI' && detailStatus !== 'DITOLAK') {
@@ -10246,6 +10247,24 @@
       return !normalized || ['belum ditentukan', 'belum diisi', 'belum dipilih', '-', '0'].includes(normalized);
     }
 
+    function hasPassedVerificationValid(dataKey, item) {
+      if (!item) return false;
+      const normalizedStatus = normalizePortalStatus(item.status);
+      if (['REVISI', 'DITOLAK', 'MENUNGGU_STAF'].includes(normalizedStatus)) return false;
+      if (item.isVerifiedValid === true || item.verifiedAt) {
+        if (normalizedStatus === 'MENUNGGU_KAPRODI' || normalizedStatus === 'DISETUJUI') return true;
+      }
+      const history = getPortalStatusHistory(item, dataKey);
+      const hasVerificationHistory = history.some(entry => {
+        const text = `${entry.label || ''} ${entry.status || ''} ${entry.source || ''} ${entry.note || ''}`.toLowerCase();
+        return normalizePortalStatus(entry.status) === 'MENUNGGU_KAPRODI'
+          || /verifikasi valid|berkas.*terverifikasi|meneruskan ke kaprodi|verifikasi.*kaprodi/i.test(text);
+      });
+      return normalizePortalStatus(item.status) === 'MENUNGGU_KAPRODI'
+        || normalizePortalStatus(item.status) === 'DISETUJUI'
+        || hasVerificationHistory;
+    }
+
     function validateVerificationReadiness(dataKey, item, newStatus) {
       if (dataKey === 'skripsiJudul' || !['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) return [];
       const missing = [];
@@ -10336,13 +10355,17 @@
       return validateVerificationReadiness(dataKey, detailItem, newStatus);
     }
 
+    let workflowActionInProgress = false;
+
     async function processItemAction(dataKey, itemId, newStatus, explicitNote = '') {
+      if (workflowActionInProgress) return;
+      workflowActionInProgress = true;
+      setTimeout(() => { workflowActionInProgress = false; }, 800);
       const item = appData[dataKey].find(i => i.id === itemId);
       if (!item) return;
 
       if (dataKey !== 'skripsiJudul' && normalizePortalStatus(newStatus) === 'DISETUJUI') {
-        const currentStatus = normalizePortalStatus(item.status);
-        if (currentStatus !== 'MENUNGGU_KAPRODI') {
+        if (!hasPassedVerificationValid(dataKey, item)) {
           showToast('Pengajuan harus melalui Verifikasi Valid terlebih dahulu sebelum disetujui.', 'error');
           return;
         }
@@ -10455,6 +10478,10 @@
       }
 
       item.status = newStatus;
+      if (newStatus === 'MENUNGGU_KAPRODI') {
+        item.isVerifiedValid = true;
+        item.verifiedAt = item.verifiedAt || new Date().toISOString();
+      }
       if (catatanVal) item.catatan = catatanVal;
 
       const actorName = getApprovalActorName();
@@ -10483,6 +10510,7 @@
       updateSidebarBadges();
       renderCurrentView(false);
       showToast(actionDesc, newStatus === 'REVISI' || newStatus === 'DITOLAK' ? 'warning' : 'success');
+      workflowActionInProgress = false;
     }
 
     // =========================================================================
@@ -10490,6 +10518,13 @@
     // =========================================================================
     function showToast(message, type = 'info') {
       const container = document.getElementById('toast-container');
+      if (container) {
+        const duplicate = [...container.querySelectorAll('[data-toast-message]')].find(node => node.dataset.toastMessage === `${type}:${message}`);
+        if (duplicate) {
+          duplicate.classList.remove('toast-enter');
+          return;
+        }
+      }
       const toast = document.createElement('div');
       
       const styles = {
@@ -10514,6 +10549,7 @@
       };
 
       toast.className = `toast-enter pointer-events-auto flex items-start gap-3 p-4 rounded-2xl border shadow-elevated ${styles[type]}`;
+      toast.dataset.toastMessage = `${type}:${message}`;
       toast.innerHTML = `
         <i data-lucide="${iconNames[type]}" class="w-5 h-5 shrink-0 mt-0.5 ${iconColors[type]}"></i>
         <p class="text-xs sm:text-sm font-medium leading-snug flex-1">${message}</p>
