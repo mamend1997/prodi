@@ -497,7 +497,15 @@
           </div>
         </button>
 
-        <!-- 9. Laporan -->
+        <!-- 9. Formulir Ijazah -->
+        <button onclick="navigate('formulir-ijazah')" id="nav-formulir-ijazah" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
+          <div class="flex items-center gap-3">
+            <i data-lucide="graduation-cap" class="w-4 h-4"></i>
+            <span class="sidebar-label">Formulir Ijazah</span>
+          </div>
+        </button>
+
+        <!-- 10. Laporan -->
         <button onclick="navigate('laporan')" id="nav-laporan" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
             <i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i>
@@ -691,6 +699,7 @@
         '/sempro': 'skripsi-sempro',
         '/sidang-akhir': 'sidang-akhir',
         '/persuratan': 'persuratan',
+        '/formulir-ijazah': 'formulir-ijazah',
         '/laporan': 'laporan',
         '/data-mahasiswa': 'mahasiswa',
         '/data-dosen': 'dosen',
@@ -849,6 +858,7 @@
       'sidang-akhir': '/sidang-akhir',
       'survei-kepuasan': '/survei-kepuasan',
       persuratan: '/persuratan',
+      'formulir-ijazah': '/formulir-ijazah',
       laporan: '/laporan',
       mahasiswa: '/data-mahasiswa',
       dosen: '/data-dosen',
@@ -867,6 +877,8 @@
       sidangAkhir: { gelombang: 'ALL', pembimbing1: 'ALL', pembimbing2: 'ALL', status: 'ALL' }
     };
     let laporanActiveTab = 'ringkasan';
+    let formulirIjazahSearch = '';
+    let formulirIjazahSelectedId = '';
     let laporanFilters = { modul: 'ALL', gelombang: 'ALL', status: 'ALL', angkatanKelas: 'ALL', dosen: 'ALL' };
     let ujikomFiltersOpen = false;
     let ujikomFilters = { gelombang: 'ALL', penguji1: 'ALL', penguji2: 'ALL', status: 'ALL' };
@@ -881,6 +893,7 @@
     const defaultSidangAkhirGelombangSettings = structuredClone(defaultUjikomGelombangSettings);
     let sidangAkhirGelombangSettings = { ...structuredClone(defaultSidangAkhirGelombangSettings), ...(JSON.parse(localStorage.getItem('pundakprodi-sidang-akhir-gelombang') || 'null') || {}) };
     let publicBuktiPembayaran = null;
+    let publicUjikomIjazahFormOpen = false;
     let layananBuktiPembayaran = null;
     let publicBuktiPembayaranPreviewUrl = '';
     let selectedPplIds = new Set();
@@ -1729,7 +1742,7 @@
       }
     }
 
-    const roleMenuNames = ['Dashboard', 'PPL', 'KKN', 'Uji Komprehensif', 'Pengajuan Judul', 'Sempro', 'Sidang Akhir', 'Survei Kepuasan Mahasiswa', 'Persuratan', 'Laporan', 'Data Mahasiswa', 'Data Dosen', 'Pengaturan'];
+    const roleMenuNames = ['Dashboard', 'PPL', 'KKN', 'Uji Komprehensif', 'Pengajuan Judul', 'Sempro', 'Sidang Akhir', 'Survei Kepuasan Mahasiswa', 'Persuratan', 'Formulir Ijazah', 'Laporan', 'Data Mahasiswa', 'Data Dosen', 'Pengaturan'];
     let currentAccessRole = 'Kaprodi';
     let roleAccessState = {
       'Kaprodi': {},
@@ -3108,6 +3121,8 @@
         'nav-sidang-akhir': 'Sidang Akhir',
         'nav-survei-kepuasan': 'Survei Kepuasan Mahasiswa',
         'nav-persuratan': 'Persuratan',
+      'nav-formulir-ijazah': 'Formulir Ijazah',
+        'nav-formulir-ijazah': 'Formulir Ijazah',
         'nav-laporan': 'Laporan',
         'nav-mahasiswa': 'Data Mahasiswa',
         'nav-dosen': 'Data Dosen',
@@ -3249,6 +3264,10 @@
           headerTitle.textContent = 'Persuratan';
           container.innerHTML = renderPersuratanView();
         }
+      } else if (currentView === 'formulir-ijazah') {
+        headerTitle.textContent = 'Formulir Ijazah';
+        container.innerHTML = renderFormulirIjazahView();
+        renderFormulirIjazahTable();
       } else if (currentView === 'laporan') {
         headerTitle.textContent = 'Laporan';
         container.innerHTML = renderLaporanView();
@@ -7556,6 +7575,98 @@
     }
 
     // -------------------------------------------------------------------------
+    function getFormulirIjazahRows() {
+      return (appData.ujikom || []).filter(item => item?.formulirIjazah).map(item => {
+        const form = item.formulirIjazah;
+        return {
+          id: item.id,
+          namaLengkap: form.namaLengkap || item.nama || '-',
+          nim: form.nim || item.nim || '-',
+          tempatTanggalLahir: form.tempatTanggalLahir || '-',
+          programStudi: form.programStudi || '-',
+          fakultas: form.fakultas || '-',
+          nomorWa: form.nomorWa || '-',
+          nik: form.nik || '-',
+          namaIbuKandung: form.namaIbuKandung || '-',
+          alamatKtp: form.alamatKtp || '-',
+          alamatDomisili: form.alamatDomisili || '-',
+          submittedAt: form.submittedAt || item.tanggalAjuan || '-',
+          item
+        };
+      });
+    }
+
+    function getFilteredFormulirIjazahRows() {
+      const query = String(formulirIjazahSearch || '').trim().toLocaleLowerCase('id-ID');
+      const rows = getFormulirIjazahRows();
+      if (!query) return rows;
+      return rows.filter(row => [row.namaLengkap, row.nim, row.tempatTanggalLahir, row.programStudi, row.fakultas, row.nomorWa, row.nik, row.namaIbuKandung, row.alamatKtp, row.alamatDomisili].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(query)));
+    }
+
+    function setFormulirIjazahSearch(value) {
+      formulirIjazahSearch = String(value || '');
+      resetTablePage('formulir-ijazah');
+      renderFormulirIjazahTable();
+    }
+
+    function renderFormulirIjazahView() {
+      return `<div class="space-y-5"><div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div class="w-full sm:max-w-md"><label for="formulir-ijazah-search" class="block text-xs font-semibold text-slate-700">Cari data formulir</label><div class="relative mt-1.5"><i data-lucide="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i><input id="formulir-ijazah-search" type="search" value="${htmlEscape(formulirIjazahSearch)}" oninput="setFormulirIjazahSearch(this.value)" placeholder="Nama, NIM, NIK, atau alamat" class="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-500"></div></div><div class="flex flex-wrap gap-2"><button type="button" onclick="exportFormulirIjazahWord()" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-text" class="h-4 w-4"></i>Ekspor Word</button><button type="button" onclick="exportFormulirIjazahPdf()" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="printer" class="h-4 w-4"></i>Ekspor PDF</button></div></div><div id="formulir-ijazah-table" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"></div></div>`;
+    }
+
+    function renderFormulirIjazahTable() {
+      const table = document.getElementById('formulir-ijazah-table');
+      if (!table) return;
+      const rows = getFilteredFormulirIjazahRows();
+      const pagination = getPaginatedRows('formulir-ijazah', rows);
+      const body = pagination.pageItems.length ? pagination.pageItems.map((row, index) => `<tr class="border-t border-slate-100 hover:bg-emerald-50/40"><td class="px-4 py-3 text-left text-sm text-slate-700">${pagination.start + index + 1}</td><td class="px-4 py-3 text-left text-sm font-semibold text-slate-900">${htmlEscape(row.namaLengkap)}</td><td class="px-4 py-3 text-left text-sm text-slate-700">${htmlEscape(row.nim)}</td><td class="px-4 py-3 text-left text-sm text-slate-700">${htmlEscape(row.programStudi)}</td><td class="px-4 py-3 text-left text-sm text-slate-700">${htmlEscape(row.fakultas)}</td><td class="px-4 py-3 text-left text-sm text-slate-700">${htmlEscape(row.nomorWa)}</td><td class="px-4 py-3 text-left"><button type="button" onclick="openFormulirIjazahDetail('${row.id}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700" title="Lihat Detail" aria-label="Lihat Detail ${htmlEscape(row.namaLengkap)}"><i data-lucide="eye" class="h-4 w-4"></i></button></td></tr>`).join('') : '<tr><td colspan="7" class="px-4 py-10 text-center text-sm text-slate-500">Belum ada data formulir ijazah.</td></tr>';
+      table.innerHTML = `<div class="overflow-x-auto"><table class="w-full min-w-[760px] text-left"><thead class="bg-[#f7faf8]"><tr><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">No</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">Nama Lengkap</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">NIM</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">Program Studi</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">Fakultas</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">Nomor HP / WA</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">Aksi</th></tr></thead><tbody>${body}</tbody></table></div>${renderTablePagination('formulir-ijazah', pagination)}`;
+      refreshIcons();
+    }
+
+    function openFormulirIjazahDetail(itemId) {
+      const row = getFormulirIjazahRows().find(item => item.id === itemId);
+      if (!row) return;
+      formulirIjazahSelectedId = itemId;
+      document.getElementById('modal-title').textContent = `Detail Formulir Ijazah — ${row.namaLengkap}`;
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="graduation-cap" class="h-5 w-5"></i>';
+      const fields = [
+        ['Nama Lengkap (Sesuai Ijazah Terakhir)', row.namaLengkap], ['NIM', row.nim], ['Tempat / Tanggal Lahir', row.tempatTanggalLahir], ['Program Studi', row.programStudi], ['Fakultas', row.fakultas], ['Nomor HP / WA', row.nomorWa], ['Nomor Induk Kependudukan', row.nik], ['Nama Ibu Kandung', row.namaIbuKandung], ['Alamat Sesuai KTP', row.alamatKtp], ['Alamat Domisili', row.alamatDomisili], ['Waktu Submit', row.submittedAt]
+      ];
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${fields.map(([label, value]) => `<section class="rounded-xl border border-slate-200 bg-[#f7faf8] p-4 ${['Alamat Sesuai KTP','Alamat Domisili'].includes(label) ? 'sm:col-span-2' : ''}"><dt class="text-xs font-semibold text-slate-500">${htmlEscape(label)}</dt><dd class="mt-1.5 whitespace-pre-wrap break-words text-sm font-semibold text-slate-900">${htmlEscape(value || '-')}</dd></section>`).join('')}</div>`;
+      document.getElementById('modal-footer').innerHTML = '<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>';
+      showModalElement();
+    }
+
+    async function exportFormulirIjazahWord() {
+      const rows = getFilteredFormulirIjazahRows();
+      if (!rows.length) { showToast('Tidak ada data formulir ijazah untuk diekspor.', 'warning'); return; }
+      if (!window.docx) { showToast('Generator Word belum tersedia.', 'error'); return; }
+      try {
+        const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, AlignmentType, WidthType } = window.docx;
+        const border = { style: 'single', size: 4, color: 'CBD5E1' };
+        const borders = { top: border, bottom: border, left: border, right: border };
+        const headerLabels = ['Nama Lengkap','NIM','Tempat/Tanggal Lahir','Program Studi','Fakultas','Nomor HP/WA','NIK','Nama Ibu Kandung','Alamat KTP','Alamat Domisili','Waktu Submit'];
+        const getValue = row => [row.namaLengkap,row.nim,row.tempatTanggalLahir,row.programStudi,row.fakultas,row.nomorWa,row.nik,row.namaIbuKandung,row.alamatKtp,row.alamatDomisili,row.submittedAt];
+        const table = new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [new TableRow({ children: headerLabels.map(label => new TableCell({ borders, children: [new Paragraph({ children: [new TextRun({ text: label, bold: true })], alignment: AlignmentType.LEFT })] })) }), ...rows.map(row => new TableRow({ children: getValue(row).map(value => new TableCell({ borders, children: [new Paragraph({ text: String(value || '-'), alignment: AlignmentType.LEFT })] })) }))] });
+        const approval = getUjikomExportApproval();
+        const children = [new Paragraph({ children: [new TextRun({ text: 'REKAP FORMULIR PERMOHONAN IJAZAH', bold: true, size: 32 })], alignment: AlignmentType.CENTER }), table, new Paragraph({ text: `${approval.place}, ${approval.date}`, alignment: AlignmentType.RIGHT }), new Paragraph({ text: approval.role, alignment: AlignmentType.RIGHT }), new Paragraph({ text: approval.name, bold: true, alignment: AlignmentType.RIGHT }), new Paragraph({ text: `${approval.identityLabel}. ${approval.identity}`, alignment: AlignmentType.RIGHT })];
+        const blob = await Packer.toBlob(new Document({ sections: [{ properties: { page: { size: { orientation: 'landscape' } } }, children }] }));
+        const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'rekap_formulir_ijazah.docx'; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+        showToast('Rekap Formulir Ijazah berhasil diekspor ke Word.', 'success');
+      } catch (error) { console.error(error); showToast('Gagal membuat data Word.', 'error'); }
+    }
+
+    function exportFormulirIjazahPdf() {
+      const rows = getFilteredFormulirIjazahRows();
+      if (!rows.length) { showToast('Tidak ada data formulir ijazah untuk diekspor.', 'warning'); return; }
+      const approval = getUjikomExportApproval();
+      const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan" style="max-height:20mm;max-width:45mm">` : '';
+      const pages = rows.map((row, index) => `<article class="document-page"><h1 class="attachment-title">FORMULIR PERMOHONAN IJAZAH ${index + 1}</h1><table class="doc-table"><tbody>${[
+        ['Nama Lengkap (Sesuai Ijazah Terakhir)',row.namaLengkap],['NIM',row.nim],['Tempat / Tanggal Lahir',row.tempatTanggalLahir],['Program Studi',row.programStudi],['Fakultas',row.fakultas],['Nomor HP / WA',row.nomorWa],['Nomor Induk Kependudukan',row.nik],['Nama Ibu Kandung',row.namaIbuKandung],['Alamat Sesuai KTP',row.alamatKtp],['Alamat Domisili',row.alamatDomisili],['Waktu Submit',row.submittedAt]
+      ].map(([label,value]) => `<tr><th style="width:38%;text-align:left">${htmlEscape(label)}</th><td style="text-align:left">${htmlEscape(value || '-')}</td></tr>`).join('')}</tbody></table><div class="sign-block">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`).join('');
+      openPplPrintDocument('Rekap Formulir Ijazah', `${renderKopHtml()}<h1 class="attachment-title">REKAP FORMULIR PERMOHONAN IJAZAH</h1>${pages}`, false);
+    }
+
     // VIEW 9: LAPORAN
     // -------------------------------------------------------------------------
     function getLaporanStatusLabel(status) {
@@ -10985,8 +11096,46 @@
       return `<div class="sm:col-span-2"><label for="layanan-bukti-pembayaran" class="block text-xs font-semibold text-slate-700">Upload Bukti Pembayaran (Wajib — JPG, maks. 500 KB)</label><div class="mt-1.5 rounded-xl border border-slate-200 bg-white p-3"><input id="layanan-bukti-pembayaran" type="file" accept=".jpg,.jpeg,image/jpeg" onchange="handleLayananBuktiPembayaranUpload(this)" class="block w-full text-xs"><p id="layanan-bukti-pembayaran-name" class="mt-1.5 text-xs text-slate-500">${existingProof?.name ? htmlEscape(existingProof.name) : 'Belum ada file dipilih'}</p><p id="layanan-bukti-pembayaran-error" role="alert" class="mt-1.5 hidden text-xs font-semibold text-rose-700">File harus berformat JPG/JPEG dan berukuran maksimal 500 KB.</p><div id="layanan-bukti-pembayaran-preview" class="mt-3 ${existingProof?.data ? '' : 'hidden'}">${preview}</div></div></div>`;
     }
 
+    function sanitizePublicNumericInput(input) {
+      input.value = String(input.value || '').replace(/[^0-9]/g, '');
+    }
+
+    function togglePublicUjikomIjazahForm() {
+      publicUjikomIjazahFormOpen = !publicUjikomIjazahFormOpen;
+      const panel = document.getElementById('public-ujikom-ijazah-form-panel');
+      if (panel) panel.classList.toggle('hidden', !publicUjikomIjazahFormOpen);
+      syncPublicUjikomIjazahIdentity();
+      refreshIcons();
+    }
+
+    function syncPublicUjikomIjazahIdentity() {
+      const nim = document.getElementById('public-nim')?.value || document.getElementById('public-ujikom-nim')?.value || '';
+      const nama = document.getElementById('public-nama')?.value || document.getElementById('public-ujikom-nama')?.value || '';
+      const nimInput = document.getElementById('public-ijazah-nim');
+      const nameInput = document.getElementById('public-ijazah-nama');
+      if (nimInput && !nimInput.dataset.userEdited) nimInput.value = String(nim).replace(/[^0-9]/g, '');
+      if (nameInput && !nameInput.dataset.userEdited) nameInput.value = nama;
+    }
+
+    function readPublicUjikomIjazahForm() {
+      const get = id => String(document.getElementById(id)?.value || '').trim();
+      return {
+        namaLengkap: get('public-ijazah-nama'),
+        nim: get('public-ijazah-nim'),
+        tempatTanggalLahir: get('public-ijazah-tempat-tanggal-lahir'),
+        programStudi: get('public-ijazah-program-studi'),
+        fakultas: get('public-ijazah-fakultas'),
+        nomorWa: get('public-ijazah-nomor-wa'),
+        nik: get('public-ijazah-nik'),
+        namaIbuKandung: get('public-ijazah-nama-ibu'),
+        alamatKtp: get('public-ijazah-alamat-ktp'),
+        alamatDomisili: get('public-ijazah-alamat-domisili')
+      };
+    }
+
     function renderPublicUjikomFields() {
-      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required onchange="updateUjikomGelombangDisplay('public')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">${renderUjikomGelombangOptions('1', false)}</select></div>`;
+      publicUjikomIjazahFormOpen = false;
+      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required onchange="updateUjikomGelombangDisplay('public')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">${renderUjikomGelombangOptions('1', false)}</select></div><div class="sm:col-span-2"><button type="button" onclick="togglePublicUjikomIjazahForm()" class="btn-press inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"><i data-lucide="graduation-cap" class="h-4 w-4"></i>Formulir Permohonan Ijazah</button><div id="public-ujikom-ijazah-form-panel" class="mt-3 hidden rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Nama Lengkap (Sesuai Ijazah Terakhir)</label><input id="public-ijazah-nama" type="text" oninput="this.dataset.userEdited='true'" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">NIM</label><input id="public-ijazah-nim" type="text" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="this.dataset.userEdited='true'; sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Tempat / Tanggal Lahir</label><input id="public-ijazah-tempat-tanggal-lahir" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Program Studi</label><input id="public-ijazah-program-studi" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Fakultas</label><input id="public-ijazah-fakultas" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Nomor HP / WA</label><input id="public-ijazah-nomor-wa" type="tel" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Nomor Induk Kependudukan</label><input id="public-ijazah-nik" type="text" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Nama Ibu Kandung</label><input id="public-ijazah-nama-ibu" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Alamat Sesuai KTP</label><textarea id="public-ijazah-alamat-ktp" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></textarea></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Alamat Domisili</label><textarea id="public-ijazah-alamat-domisili" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></textarea></div></div></div></div>`;
     }
 
     function renderPublicSkripsiJudulFields() {
@@ -11160,6 +11309,7 @@
       const ujikomNama = document.getElementById('public-ujikom-nama');
       if (ujikomNim) ujikomNim.value = nim;
       if (ujikomNama) ujikomNama.value = nama;
+      syncPublicUjikomIjazahIdentity();
       closePublicMahasiswaList();
     }
 
@@ -11239,6 +11389,7 @@
       const semproEligibility = serviceKey === 'skripsiSempro' ? validateSemproTitleEligibility(nim) : null;
       if (serviceKey === 'skripsiSempro' && !semproEligibility) return;
       const publicUjikomWave = serviceKey === 'ujikom' ? document.getElementById('public-ujikom-gelombang')?.value || '1' : '';
+      const publicUjikomIjazahForm = serviceKey === 'ujikom' ? readPublicUjikomIjazahForm() : null;
       const publicSemproGelombang = serviceKey === 'skripsiSempro' ? document.getElementById('public-sempro-gelombang')?.value || '1' : '';
       if (serviceKey === 'ujikom' && !validateUjikomGelombangSelection(publicUjikomWave)) return;
       if (serviceKey === 'skripsiSempro' && !validateSemproGelombangSelection(publicSemproGelombang)) return;
@@ -11262,7 +11413,7 @@
         Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: '', lokasi: '', periode: 'Belum Ditentukan', keteranganKerja: statusKerja, statusKerja, tempatBekerja, tempatTinggalSaatIni, noWa, pembimbingLapangan: 'Belum Ditentukan', berkas: { transkrip: false, suratPengantar: false, proposalPPL: false, buktiPembayaran: publicBuktiPembayaranPayload } });
       }
       else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false, buktiPembayaran: publicBuktiPembayaranPayload } });
-      else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: publicUjikomWave, penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, buktiPembayaran: publicBuktiPembayaranPayload } });
+      else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: publicUjikomWave, penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', formulirIjazah: publicUjikomIjazahForm ? { ...publicUjikomIjazahForm, namaLengkap: publicUjikomIjazahForm.namaLengkap || nama, nim: publicUjikomIjazahForm.nim || nim, submittedAt: new Date().toISOString() } : null, berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, buktiPembayaran: publicBuktiPembayaranPayload } });
       else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedDetails.length ? proposedDetails : proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: publicSemproGelombang, pembimbing1: 'Belum Ditentukan', pembimbing2: 'Belum Ditentukan', jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false, buktiPembayaran: publicBuktiPembayaranPayload } });
       else if (serviceKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, gelombang: document.getElementById('public-sidang-sidang-gelombang')?.value || '1', pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { ...(sidangAkhirBerkas || {}), buktiPembayaran: publicBuktiPembayaranPayload } });
