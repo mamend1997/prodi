@@ -4,6 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PundakProdi — Sistem Layanan & Operasional Program Studi</title>
+  <script>
+    (function () {
+      if (/^\/portal\/[^/]+\/[^/]+\/?$/i.test(window.location.pathname)) {
+        document.documentElement.classList.add('public-portal-route');
+      }
+    })();
+  </script>
   <link id="dynamic-app-favicon" rel="icon" type="image/png" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23065f46'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='32' fill='white' font-family='Arial'%3EP%3C/text%3E%3C/svg%3E">
   <!-- Tailwind CSS Play CDN (versi pin untuk konsistensi prototipe) -->
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -64,6 +71,24 @@
 
     :root {
       --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    html.public-portal-route #sidebar,
+    html.public-portal-route #sidebar-backdrop,
+    html.public-portal-route header,
+    html.public-portal-route #login-screen,
+    html.public-portal-route #action-modal {
+      display: none !important;
+    }
+
+    html.public-portal-route,
+    html.public-portal-route body {
+      background: #f6faf7 !important;
+    }
+
+    html.public-portal-route body > div:first-of-type {
+      display: block !important;
+      min-height: 100vh;
     }
 
     body,
@@ -5460,6 +5485,12 @@
     });
 
     window.addEventListener('DOMContentLoaded', () => {
+      const isPublicPortalRoute = /^\/portal\/[^/]+\/[^/]+\/?$/i.test(window.location.pathname);
+      if (isPublicPortalRoute) {
+        syncRouteFromUrl(true);
+        refreshIcons();
+        return;
+      }
       loadAccountsFromDatabase();
       loadLecturersFromDatabase();
       loadIdentitiesFromDatabase();
@@ -5589,6 +5620,7 @@
     }
 
     function renderPublicPortalPage(serviceKey, slug) {
+      document.documentElement.classList.add('public-portal-route');
       const sidebar = document.getElementById('sidebar');
       const shell = sidebar?.parentElement;
       const mainContent = document.getElementById('main-content');
@@ -5599,6 +5631,8 @@
       }
       const header = document.querySelector('header');
       if (header) header.classList.add('hidden');
+      const appShell = document.querySelector('body > div:first-of-type');
+      if (appShell) appShell.className = 'min-h-screen w-full bg-[#f6faf7]';
       const login = document.getElementById('login-screen');
       if (login) login.classList.add('hidden');
 
