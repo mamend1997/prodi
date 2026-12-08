@@ -463,6 +463,13 @@
           </div>
         </button>
 
+        <button onclick="navigate('survei-kepuasan')" id="nav-survei-kepuasan" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
+          <div class="flex items-center gap-3">
+            <i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i>
+            <span class="sidebar-label">Survei Kepuasan Mahasiswa</span>
+          </div>
+        </button>
+
         <!-- 8. Persuratan -->
         <button onclick="navigate('persuratan')" id="nav-persuratan" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
@@ -790,6 +797,7 @@
       'skripsi-judul': '/pengajuan-judul',
       'skripsi-sempro': '/sempro',
       'sidang-akhir': '/sidang-akhir',
+      'survei-kepuasan': '/survei-kepuasan',
       persuratan: '/persuratan',
       laporan: '/laporan',
       mahasiswa: '/data-mahasiswa',
@@ -875,7 +883,8 @@
       ujikom: 'Uji Komprehensif',
       skripsiJudul: 'Pengajuan Judul',
       skripsiSempro: 'Seminar Proposal (Sempro)',
-      sidangAkhir: 'Sidang Akhir'
+      sidangAkhir: 'Sidang Akhir',
+      surveiKepuasan: 'Survei Kepuasan Mahasiswa'
     };
 
     const defaultPublicSlugs = {
@@ -884,8 +893,286 @@
       ujikom: 'uji-komprehensif-mahasiswa',
       skripsiJudul: 'pengajuan-judul-mahasiswa',
       skripsiSempro: 'sempro-mahasiswa',
-      sidangAkhir: 'sidang-akhir-mahasiswa'
+      sidangAkhir: 'sidang-akhir-mahasiswa',
+      surveiKepuasan: 'survei-kepuasan-mahasiswa'
     };
+
+    const satisfactionSurveySections = [
+      { key: 'A', title: 'Bagian A — Kepuasan Terhadap Program Studi', questions: [
+        'Program Studi memberikan pelayanan akademik yang baik kepada mahasiswa',
+        'Informasi akademik disampaikan secara jelas dan tepat waktu',
+        'Kurikulum yang diterapkan sesuai dengan kebutuhan mahasiswa dan perkembangan ilmu pengetahuan',
+        'Program Studi memberikan solusi terhadap permasalahan akademik mahasiswa',
+        'Pelaksanaan kegiatan akademik berjalan sesuai kalender akademik',
+        'Program Studi menyediakan layanan bimbingan akademik yang memadai',
+        'Program Studi responsif terhadap saran dan keluhan mahasiswa',
+        'Secara umum saya puas terhadap pelayanan Program Studi'
+      ] },
+      { key: 'B', title: 'Bagian B — Kepuasan Terhadap Dosen', questions: [
+        'Dosen hadir tepat waktu sesuai jadwal perkuliahan',
+        'Dosen menguasai materi yang diajarkan',
+        'Dosen menjelaskan materi dengan jelas dan mudah dipahami',
+        'Dosen menggunakan metode pembelajaran yang efektif',
+        'Dosen memberikan kesempatan berdiskusi dan bertanya',
+        'Dosen memberikan penilaian secara objektif dan transparan',
+        'Dosen memberikan umpan balik terhadap tugas dan hasil belajar mahasiswa',
+        'Dosen bersikap ramah, sopan, dan menghargai mahasiswa',
+        'Dosen mudah dihubungi untuk konsultasi akademik',
+        'Secara umum saya puas terhadap kinerja dosen dalam pembelajaran'
+      ] },
+      { key: 'C', title: 'Bagian C — Kepuasan Terhadap Staf / Tenaga Kependidikan', questions: [
+        'Staf memberikan pelayanan yang ramah dan sopan',
+        'Staf memberikan informasi yang jelas dan akurat',
+        'Staf melayani kebutuhan administrasi mahasiswa dengan cepat',
+        'Staf mudah dihubungi saat dibutuhkan',
+        'Staf mampu menyelesaikan permasalahan administrasi dengan baik',
+        'Jam pelayanan administrasi sesuai dengan kebutuhan mahasiswa',
+        'Secara umum saya puas terhadap pelayanan staf'
+      ] },
+      { key: 'D', title: 'Bagian D — Kepuasan Terhadap Fasilitas Pembelajaran', questions: [
+        'Ruang kelas nyaman untuk kegiatan perkuliahan',
+        'Ketersediaan meja dan kursi mendukung proses pembelajaran',
+        'LCD/Proyektor tersedia dan berfungsi dengan baik',
+        'Sistem audio/sound system mendukung kegiatan pembelajaran',
+        'Akses internet/Wi-Fi mendukung kegiatan akademik',
+        'Laboratorium atau fasilitas praktik tersedia sesuai kebutuhan mata kuliah',
+        'Koleksi perpustakaan mendukung kebutuhan pembelajaran',
+        'Kebersihan ruang kelas dan lingkungan kampus terjaga dengan baik',
+        'Fasilitas pembelajaran mendukung pencapaian kompetensi mahasiswa',
+        'Secara umum saya puas terhadap fasilitas pembelajaran yang tersedia'
+      ] }
+    ];
+    const satisfactionSurveySuggestionFields = [
+      ['program', 'Saran untuk peningkatan layanan Program Studi'],
+      ['dosen', 'Saran untuk peningkatan kualitas dosen dalam pembelajaran'],
+      ['staf', 'Saran untuk peningkatan pelayanan staf'],
+      ['fasilitas', 'Saran untuk peningkatan fasilitas pembelajaran']
+    ];
+    const satisfactionScaleLabels = { 1: 'Sangat Tidak Puas', 2: 'Tidak Puas', 3: 'Cukup Puas', 4: 'Puas', 5: 'Sangat Puas' };
+    let satisfactionSurveyResponses = [];
+    let satisfactionSurveyLoaded = false;
+    let satisfactionSurveyLoading = null;
+    let satisfactionSurveyFilters = { semester: 'ALL', academicYear: 'ALL', search: '' };
+
+    function createSatisfactionSurveySeedResponses() {
+      const profiles = [
+        { semester: 'Ganjil', academicYear: '2025/2026', base: [4, 4, 4, 3] },
+        { semester: 'Genap', academicYear: '2025/2026', base: [4, 5, 4, 4] },
+        { semester: 'Ganjil', academicYear: '2026/2027', base: [4, 4, 3, 4] },
+        { semester: 'Genap', academicYear: '2026/2027', base: [5, 4, 4, 4] }
+      ];
+      const suggestions = [
+        { program: 'Informasi jadwal akademik dapat diumumkan lebih awal.', dosen: 'Pertahankan umpan balik tugas yang teratur.', staf: 'Perluas jam layanan administrasi pada masa KRS.', fasilitas: 'Tambahkan titik akses Wi-Fi di area belajar.' },
+        { program: 'Layanan bimbingan akademik sangat membantu.', dosen: 'Tambahkan contoh praktik pada materi.', staf: 'Pertahankan pelayanan yang ramah.', fasilitas: 'Perawatan proyektor kelas perlu dijadwalkan.' },
+        { program: 'Mohon sediakan panduan prosedur akademik yang ringkas.', dosen: 'Diskusi kelas membantu memahami materi.', staf: 'Informasi persyaratan administrasi sudah jelas.', fasilitas: 'Kursi di beberapa ruang kelas perlu diperbarui.' },
+        { program: 'Proses akademik berjalan baik.', dosen: 'Metode pembelajaran cukup bervariasi.', staf: 'Sediakan kanal informasi layanan terpusat.', fasilitas: 'Fasilitas laboratorium mendukung praktik.' }
+      ];
+      return Array.from({ length: 16 }, (_, index) => {
+        const profile = profiles[index % profiles.length];
+        const scores = Object.fromEntries(satisfactionSurveySections.map((section, sectionIndex) => [
+          section.key,
+          section.questions.map((_, questionIndex) => Math.max(1, Math.min(5, profile.base[sectionIndex] + ((index + questionIndex) % 3 === 0 ? -1 : (index + questionIndex) % 3 === 1 ? 0 : 1))))
+        ]));
+        return {
+          id: `SURVEI-DEMO-${String(index + 1).padStart(3, '0')}`,
+          semester: profile.semester,
+          academicYear: profile.academicYear,
+          scores,
+          suggestions: { ...suggestions[index % suggestions.length] },
+          submittedAt: new Date(Date.UTC(2025 + Math.floor(index / 8), (index * 2) % 12, 4 + index)).toISOString()
+        };
+      });
+    }
+
+    async function loadStudentSatisfactionSurveyData() {
+      if (satisfactionSurveyLoaded) return satisfactionSurveyResponses;
+      if (satisfactionSurveyLoading) return satisfactionSurveyLoading;
+      satisfactionSurveyLoading = (async () => {
+        try {
+          const stored = await apiRequest('/api/app-state/student-satisfaction-surveys');
+          satisfactionSurveyResponses = Array.isArray(stored) && stored.length ? stored : createSatisfactionSurveySeedResponses();
+        } catch {
+          if (!satisfactionSurveyResponses.length) satisfactionSurveyResponses = createSatisfactionSurveySeedResponses();
+        }
+        satisfactionSurveyLoaded = true;
+        satisfactionSurveyLoading = null;
+        return satisfactionSurveyResponses;
+      })();
+      return satisfactionSurveyLoading;
+    }
+
+    async function saveStudentSatisfactionSurveyData() {
+      await apiRequest('/api/app-state/student-satisfaction-surveys', {
+        method: 'PUT',
+        body: JSON.stringify(satisfactionSurveyResponses)
+      });
+    }
+
+    function getStudentSurveyYearOptions() {
+      const years = [...new Set(satisfactionSurveyResponses.map(response => response.academicYear).filter(Boolean))];
+      return years.sort((a, b) => b.localeCompare(a, 'id')).map(year => [year, year]);
+    }
+
+    function getStudentSurveyPeriodResponses() {
+      return satisfactionSurveyResponses.filter(response =>
+        (satisfactionSurveyFilters.semester === 'ALL' || response.semester === satisfactionSurveyFilters.semester)
+        && (satisfactionSurveyFilters.academicYear === 'ALL' || response.academicYear === satisfactionSurveyFilters.academicYear)
+      );
+    }
+
+    function getStudentSurveyVisibleResponses() {
+      const query = normalizeWorkflowIdentity(satisfactionSurveyFilters.search);
+      return getStudentSurveyPeriodResponses().filter(response => !query || [
+        response.semester,
+        response.academicYear,
+        ...satisfactionSurveySuggestionFields.map(([key]) => response.suggestions?.[key])
+      ].some(value => normalizeWorkflowIdentity(value).includes(query)));
+    }
+
+    function getStudentSurveyResponseAverage(response, sectionKey) {
+      const scores = (response.scores?.[sectionKey] || []).map(Number).filter(score => score >= 1 && score <= 5);
+      return scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null;
+    }
+
+    function getStudentSatisfactionCategory(score) {
+      if (!Number.isFinite(score) || score <= 0) return 'Belum ada data';
+      if (score >= 4.21) return 'Sangat Puas';
+      if (score >= 3.41) return 'Puas';
+      if (score >= 2.61) return 'Cukup Puas';
+      if (score >= 1.81) return 'Kurang Puas';
+      return 'Sangat Tidak Puas';
+    }
+
+    function getStudentSurveyAnalytics(responses) {
+      const allScores = [];
+      const sectionStats = satisfactionSurveySections.map(section => {
+        const values = [];
+        section.questions.forEach((question, index) => {
+          const scores = responses.map(response => Number(response.scores?.[section.key]?.[index])).filter(score => score >= 1 && score <= 5);
+          values.push(...scores);
+          allScores.push(...scores);
+        });
+        return { key: section.key, title: section.title, average: values.length ? values.reduce((sum, score) => sum + score, 0) / values.length : null };
+      });
+      const questionStats = satisfactionSurveySections.flatMap(section => section.questions.map((question, index) => {
+        const values = responses.map(response => Number(response.scores?.[section.key]?.[index])).filter(score => score >= 1 && score <= 5);
+        return { section: section.key, sectionTitle: section.title, question, average: values.length ? values.reduce((sum, score) => sum + score, 0) / values.length : null };
+      })).filter(item => item.average !== null);
+      const orderedQuestions = [...questionStats].sort((a, b) => a.average - b.average);
+      const distribution = [1, 2, 3, 4, 5].map(score => ({ score, count: allScores.filter(value => value === score).length }));
+      const overall = allScores.length ? allScores.reduce((sum, score) => sum + score, 0) / allScores.length : null;
+      return {
+        respondentCount: responses.length,
+        overall,
+        category: getStudentSatisfactionCategory(overall),
+        sectionStats,
+        highest: orderedQuestions.at(-1) || null,
+        lowest: orderedQuestions[0] || null,
+        distribution,
+        totalRatings: allScores.length
+      };
+    }
+
+    function formatStudentSurveyScore(score) {
+      return score === null || score === undefined ? '—' : Number(score).toFixed(2);
+    }
+
+    function setStudentSurveyPeriodFilter(key, value) {
+      satisfactionSurveyFilters[key] = value;
+      renderCurrentView(false);
+    }
+
+    function resetStudentSurveyFilters() {
+      satisfactionSurveyFilters = { semester: 'ALL', academicYear: 'ALL', search: '' };
+      renderCurrentView(false);
+    }
+
+    function updateStudentSurveySearch(value) {
+      satisfactionSurveyFilters.search = value;
+      renderStudentSatisfactionSurveyTable();
+    }
+
+    function renderStudentSatisfactionSurveyTable() {
+      const container = document.getElementById('survey-results-table-container');
+      if (!container) return;
+      const responses = getStudentSurveyVisibleResponses();
+      const headers = ['Semester', 'Tahun Akademik', 'Bagian A', 'Bagian B', 'Bagian C', 'Bagian D', 'Rata-rata', ...satisfactionSurveySuggestionFields.map(([, label]) => label)];
+      const rows = responses.map(response => {
+        const sectionAverages = satisfactionSurveySections.map(section => getStudentSurveyResponseAverage(response, section.key));
+        const validAverages = sectionAverages.filter(value => value !== null);
+        const overall = validAverages.length ? validAverages.reduce((sum, value) => sum + value, 0) / validAverages.length : null;
+        return `<tr class="align-top hover:bg-emerald-50/40"><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.semester || '-')}</td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.academicYear || '-')}</td>${sectionAverages.map(value => `<td class="px-3 py-3 text-sm font-semibold text-slate-800">${formatStudentSurveyScore(value)}</td>`).join('')}<td class="px-3 py-3 text-sm font-bold text-emerald-800">${formatStudentSurveyScore(overall)}</td>${satisfactionSurveySuggestionFields.map(([key]) => `<td class="min-w-52 whitespace-pre-wrap px-3 py-3 text-xs leading-relaxed text-slate-700">${htmlEscape(response.suggestions?.[key] || '—')}</td>`).join('')}</tr>`;
+      }).join('');
+      container.innerHTML = `<div class="overflow-x-auto"><table class="w-full min-w-[1250px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">${headers.map((header, index) => `<th class="px-3 py-3 ${index >= 2 && index <= 6 ? 'text-center' : ''}">${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-100">${rows || `<tr><td colspan="${headers.length}" class="px-4 py-10 text-center text-sm text-slate-500">Tidak ada hasil untuk filter saat ini.</td></tr>`}</tbody></table></div>`;
+    }
+
+    function renderStudentSatisfactionSurveyView() {
+      const responses = getStudentSurveyPeriodResponses();
+      const analytics = getStudentSurveyAnalytics(responses);
+      const yearOptions = getStudentSurveyYearOptions();
+      const average = formatStudentSurveyScore(analytics.overall);
+      const sectionBars = analytics.sectionStats.map(section => {
+        const score = section.average || 0;
+        return `<div class="grid grid-cols-[minmax(7rem,10rem)_minmax(0,1fr)_3.25rem] items-center gap-3"><span class="truncate text-xs font-semibold text-slate-700" title="${htmlEscape(section.title)}">Bagian ${section.key}</span><div class="h-3 overflow-hidden rounded-full bg-emerald-50"><div class="h-full rounded-full bg-emerald-600 transition-all" style="width:${Math.max(0, Math.min(100, score / 5 * 100))}%"></div></div><strong class="text-right text-xs text-slate-800">${formatStudentSurveyScore(section.average)}</strong></div>`;
+      }).join('');
+      const maxDistribution = Math.max(1, ...analytics.distribution.map(item => item.count));
+      const distributionBars = analytics.distribution.map(item => `<div class="grid grid-cols-[2rem_minmax(0,1fr)_3rem] items-center gap-3"><span class="text-xs font-bold text-slate-700">${item.score}</span><div class="h-3 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full ${item.score >= 4 ? 'bg-emerald-600' : item.score === 3 ? 'bg-teal-500' : 'bg-amber-500'}" style="width:${item.count / maxDistribution * 100}%"></div></div><span class="text-right text-xs text-slate-600">${item.count}</span></div>`).join('');
+      const highlight = (title, item, tone) => `<article class="rounded-xl border ${tone} p-4"><p class="text-xs font-bold uppercase tracking-wide">${title}</p><p class="mt-2 text-sm font-semibold leading-relaxed">${item ? htmlEscape(item.question) : 'Belum ada data penilaian.'}</p><p class="mt-2 text-xs">${item ? `Bagian ${item.section} • Rata-rata ${formatStudentSurveyScore(item.average)}` : '—'}</p></article>`;
+      return `<div class="space-y-5"><section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:flex-row sm:items-center sm:justify-between"><div><p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Evaluasi Layanan Program Studi</p><h2 class="mt-1 font-display text-xl font-bold text-slate-900">Survei Kepuasan Mahasiswa</h2><p class="mt-1 text-sm text-slate-500">${analytics.respondentCount} responden • Rata-rata ${average} / 5 • ${analytics.category}</p></div><div class="flex flex-wrap gap-2"><button onclick="openPublicPortalModal('surveiKepuasan')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="globe-2" class="h-4 w-4"></i>Portal Publik</button><details class="relative"><summary class="btn-press inline-flex cursor-pointer list-none items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></summary><div class="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportStudentSatisfactionExcel()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Excel (.xlsx)</button><button onclick="exportStudentSatisfactionWord()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Word (.docx)</button><button onclick="exportStudentSatisfactionPdf()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">PDF</button></div></details></div></section><section class="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto] lg:items-end"><label class="text-xs font-semibold text-slate-600">Semester<select onchange="setStudentSurveyPeriodFilter('semester',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${satisfactionSurveyFilters.semester === 'ALL' ? 'selected' : ''}>Semua Semester</option><option value="Ganjil" ${satisfactionSurveyFilters.semester === 'Ganjil' ? 'selected' : ''}>Ganjil</option><option value="Genap" ${satisfactionSurveyFilters.semester === 'Genap' ? 'selected' : ''}>Genap</option></select></label><label class="text-xs font-semibold text-slate-600">Tahun Akademik<select onchange="setStudentSurveyPeriodFilter('academicYear',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Tahun Akademik</option>${yearOptions.map(([value, label]) => `<option value="${htmlEscape(value)}" ${satisfactionSurveyFilters.academicYear === value ? 'selected' : ''}>${htmlEscape(label)}</option>`).join('')}</select></label><label class="text-xs font-semibold text-slate-600">Cari saran/masukan<input type="search" value="${htmlEscape(satisfactionSurveyFilters.search)}" oninput="updateStudentSurveySearch(this.value)" placeholder="Cari kata kunci saran..." class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"></label><button onclick="resetStudentSurveyFilters()" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Reset Filter</button></section><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Jumlah Responden</p><p class="mt-2 text-2xl font-bold text-slate-900">${analytics.respondentCount}</p><p class="mt-1 text-xs text-slate-500">Sesuai filter periode</p></article><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Rata-rata Keseluruhan</p><p class="mt-2 text-2xl font-bold text-emerald-800">${average}<span class="ml-1 text-sm font-semibold text-slate-500">/ 5</span></p><p class="mt-1 text-xs text-slate-500">${analytics.category}</p></article>${highlight('Poin Kepuasan Tertinggi', analytics.highest, 'border-emerald-200 bg-emerald-50/70 text-emerald-900')}${highlight('Poin Kepuasan Terendah', analytics.lowest, 'border-amber-200 bg-amber-50/70 text-amber-950')}</section><section class="grid grid-cols-1 gap-4 xl:grid-cols-2"><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Rata-rata Skor per Bagian</h3><div class="mt-4 space-y-4">${sectionBars}</div><p class="mt-3 text-[11px] text-slate-500">Skala rata-rata dari 1 (Sangat Tidak Puas) hingga 5 (Sangat Puas).</p></article><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Distribusi Jawaban Skala 1–5</h3><div class="mt-4 space-y-4">${distributionBars}</div><p class="mt-3 text-[11px] text-slate-500">Jumlah seluruh penilaian pada periode terpilih: ${analytics.totalRatings}.</p></article></section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-5 py-4"><h3 class="font-display text-sm font-bold text-slate-900">Tabel Rekap Hasil</h3><p class="mt-1 text-xs text-slate-500">Rekap anonim berdasarkan periode akademik, skor bagian A–D, dan saran Bagian E.</p></div><div id="survey-results-table-container"></div></section></div>`;
+    }
+
+    function renderStudentSurveyQuestion(sectionKey, index, question) {
+      const radioName = `survey-${sectionKey}-${index}`;
+      return `<fieldset class="border-b border-slate-100 py-4 last:border-b-0"><legend class="text-sm font-medium leading-relaxed text-slate-800">${index + 1}. ${htmlEscape(question)}</legend><div class="mt-3 grid grid-cols-5 gap-2">${Object.entries(satisfactionScaleLabels).map(([score, label]) => `<label title="${htmlEscape(`${score}: ${label}`)}" class="group flex cursor-pointer flex-col items-center gap-1"><input class="peer sr-only" type="radio" name="${radioName}" value="${score}" required aria-label="${htmlEscape(`${score}: ${label}`)}"><span class="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-700 transition peer-checked:border-emerald-700 peer-checked:bg-emerald-700 peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-emerald-600 group-hover:border-emerald-400">${score}</span><span class="sr-only">${htmlEscape(label)}</span></label>`).join('')}</div></fieldset>`;
+    }
+
+    function renderPublicSatisfactionSurveyPage() {
+      const mainContent = document.getElementById('main-content');
+      if (!mainContent) return;
+      const campusName = String(campusIdentity.name || campusIdentity.abbreviation || 'PUNDAKPRODI').trim();
+      const rawProdiName = String(prodiIdentity.name || prodiIdentity.faculty || '').trim();
+      const prodiName = rawProdiName ? (/^prodi\b/i.test(rawProdiName) ? rawProdiName : `Prodi ${rawProdiName}`) : 'Prodi Program Studi';
+      const logoUrl = getPublicProdiLogoUrl();
+      const currentAcademicYear = '2026/2027';
+      const years = [...new Set([...getStudentSurveyYearOptions().map(([year]) => year), currentAcademicYear, '2027/2028', '2028/2029'])].sort((a, b) => b.localeCompare(a, 'id'));
+      const sections = satisfactionSurveySections.map(section => `<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-emerald-100 bg-[#f7fcf9] px-4 py-3.5 sm:px-5"><h2 class="font-display text-sm font-bold text-emerald-950">${htmlEscape(section.title)}</h2></div><div class="px-4 sm:px-5">${section.questions.map((question, index) => renderStudentSurveyQuestion(section.key, index, question)).join('')}</div></section>`).join('');
+      const suggestionFields = satisfactionSurveySuggestionFields.map(([key, label], index) => `<label class="block text-sm font-medium text-slate-700">${index + 1}. ${htmlEscape(label)}<textarea name="suggestion-${key}" rows="3" class="mt-2 w-full resize-y rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Tuliskan saran atau masukan (opsional)"></textarea></label>`).join('');
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-4xl"><header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 sm:h-20 sm:w-20">${logoUrl ? `<img src="${htmlEscape(logoUrl)}" alt="Logo ${htmlEscape(prodiName)}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 font-display text-lg font-bold sm:text-xl">Survei Kepuasan Mahasiswa Terhadap Layanan Prodi</h1></div></div></header><form id="student-satisfaction-survey-form" onsubmit="submitStudentSatisfactionSurvey(event)" class="space-y-4"><section class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-soft sm:p-5"><h2 class="font-display text-sm font-bold text-slate-900">Periode Survei</h2><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><label class="text-xs font-semibold text-slate-600">Semester<select name="semester" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih Semester</option><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></label><label class="text-xs font-semibold text-slate-600">Tahun Akademik<select name="academicYear" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih Tahun Akademik</option>${years.map(year => `<option value="${htmlEscape(year)}" ${year === currentAcademicYear ? 'selected' : ''}>${htmlEscape(year)}</option>`).join('')}</select></label></div><p class="mt-3 text-xs text-slate-500">Skala: 1 Sangat Tidak Puas • 2 Tidak Puas • 3 Cukup Puas • 4 Puas • 5 Sangat Puas</p></section>${sections}<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-emerald-100 bg-[#f7fcf9] px-4 py-3.5 sm:px-5"><h2 class="font-display text-sm font-bold text-emerald-950">Bagian E — Saran dan Masukan</h2></div><div class="space-y-4 p-4 sm:p-5">${suggestionFields}</div></section><div class="flex justify-end pb-2"><button type="submit" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-semibold text-white"><i data-lucide="send" class="h-4 w-4"></i>Kirim Survei</button></div></form></div></div>`;
+      refreshIcons();
+    }
+
+    async function submitStudentSatisfactionSurvey(event) {
+      event.preventDefault();
+      const form = document.getElementById('student-satisfaction-survey-form');
+      if (!form) return;
+      const formData = new FormData(form);
+      const scores = {};
+      for (const section of satisfactionSurveySections) {
+        scores[section.key] = section.questions.map((_, index) => Number(formData.get(`survey-${section.key}-${index}`)));
+        if (scores[section.key].some(score => !Number.isInteger(score) || score < 1 || score > 5)) {
+          showToast(`Lengkapi seluruh penilaian pada ${section.title}.`, 'warning');
+          return;
+        }
+      }
+      const response = {
+        id: `SURVEI-${Date.now()}`,
+        semester: String(formData.get('semester') || ''),
+        academicYear: String(formData.get('academicYear') || ''),
+        scores,
+        suggestions: Object.fromEntries(satisfactionSurveySuggestionFields.map(([key]) => [key, String(formData.get(`suggestion-${key}`) || '').trim()])),
+        submittedAt: new Date().toISOString()
+      };
+      satisfactionSurveyResponses.unshift(response);
+      try {
+        await saveStudentSatisfactionSurveyData();
+        const mainContent = document.getElementById('main-content');
+        if (mainContent) mainContent.innerHTML = `<div class="flex min-h-[75vh] items-center justify-center px-4 py-8"><section class="w-full max-w-lg rounded-2xl border border-emerald-200 bg-white p-8 text-center shadow-soft"><div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-800"><i data-lucide="circle-check-big" class="h-7 w-7"></i></div><h1 class="mt-4 font-display text-xl font-bold text-slate-900">Survei Berhasil Dikirim</h1><p class="mt-2 text-sm leading-relaxed text-slate-600">Terima kasih atas masukan Anda untuk periode ${htmlEscape(response.semester)} ${htmlEscape(response.academicYear)}.</p></section></div>`;
+        refreshIcons();
+      } catch (error) {
+        satisfactionSurveyResponses = satisfactionSurveyResponses.filter(item => item.id !== response.id);
+        showToast(`Survei belum tersimpan: ${error.message}`, 'error');
+      }
+    }
 
     const persuratanSlugs = {
       'sk-sempro': { title: 'SK Seminar Proposal', description: 'Submit dan monitoring SK Seminar Proposal mahasiswa.', nomor: '046/UN.TI/SK/XII/2026', icon: 'stamp' },
@@ -1273,7 +1560,7 @@
       }
     }
 
-    const roleMenuNames = ['Dashboard', 'PPL', 'KKN', 'Uji Komprehensif', 'Pengajuan Judul', 'Sempro', 'Sidang Akhir', 'Persuratan', 'Laporan', 'Data Mahasiswa', 'Data Dosen', 'Pengaturan'];
+    const roleMenuNames = ['Dashboard', 'PPL', 'KKN', 'Uji Komprehensif', 'Pengajuan Judul', 'Sempro', 'Sidang Akhir', 'Survei Kepuasan Mahasiswa', 'Persuratan', 'Laporan', 'Data Mahasiswa', 'Data Dosen', 'Pengaturan'];
     let currentAccessRole = 'Kaprodi';
     let roleAccessState = {
       'Kaprodi': {},
@@ -2507,6 +2794,7 @@
         await loadAcademicWorkflows();
         await loadMahasiswaFromDatabase();
         await loadLecturersFromDatabase();
+        if (publicMatch[1] === 'surveiKepuasan') await loadStudentSatisfactionSurveyData();
         if (publicMatch[1] === 'ujikom') await loadUjikomGelombangSettings();
         renderPublicPortalPage(publicMatch[1], publicMatch[2]);
         return;
@@ -2600,6 +2888,7 @@
         'nav-skripsi-judul': 'Pengajuan Judul',
         'nav-skripsi-sempro': 'Sempro',
         'nav-sidang-akhir': 'Sidang Akhir',
+        'nav-survei-kepuasan': 'Survei Kepuasan Mahasiswa',
         'nav-persuratan': 'Persuratan',
         'nav-laporan': 'Laporan',
         'nav-mahasiswa': 'Data Mahasiswa',
@@ -2723,6 +3012,17 @@
       } else if (currentView === 'sidang-akhir') {
         headerTitle.textContent = 'Sidang Akhir';
         container.innerHTML = renderModuleTableView('sidangAkhir', 'Pendaftaran & Penjadwalan Sidang Akhir');
+      } else if (currentView === 'survei-kepuasan') {
+        headerTitle.textContent = 'Survei Kepuasan Mahasiswa';
+        container.innerHTML = renderStudentSatisfactionSurveyView();
+        renderStudentSatisfactionSurveyTable();
+        loadStudentSatisfactionSurveyData().then(() => {
+          if (currentView === 'survei-kepuasan') {
+            container.innerHTML = renderStudentSatisfactionSurveyView();
+            renderStudentSatisfactionSurveyTable();
+          }
+          refreshIcons();
+        });
       } else if (currentView === 'persuratan') {
         if (currentPersuratanSlug && persuratanSlugs[currentPersuratanSlug]) {
           headerTitle.textContent = persuratanSlugs[currentPersuratanSlug].title;
@@ -9508,6 +9808,11 @@
         if (mainContent) mainContent.innerHTML = `
           <div class="min-h-[80vh] flex items-center justify-center p-5"><div class="max-w-md w-full bg-white border border-slate-200 rounded-2xl shadow-soft p-8 text-center"><div class="w-12 h-12 mx-auto rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center"><i data-lucide="link-2-off" class="w-6 h-6"></i></div><h1 class="font-display text-xl font-bold text-slate-900 mt-4">Portal Tidak Tersedia</h1><p class="text-sm text-slate-500 mt-2">Link layanan tidak ditemukan atau portal telah dinonaktifkan.</p></div></div>`;
         refreshIcons();
+        return;
+      }
+
+      if (serviceKey === 'surveiKepuasan') {
+        renderPublicSatisfactionSurveyPage();
         return;
       }
 
