@@ -358,7 +358,6 @@
         background: white;
         padding: 20px;
       }
-      #print-preview-area .document-footer { position: static; margin-top: 12mm; }
     }
   </style>
 </head>
@@ -3682,7 +3681,7 @@
     }
 
     function documentPrintStyles() {
-      return `<style>@page{size:A4 portrait;margin:17mm 18mm}*{box-sizing:border-box}body{font-family:"Times New Roman",serif;color:#111;margin:0;font-size:12pt}.document-page{position:relative;min-height:260mm;page-break-after:always;padding-bottom:24mm}.document-page:last-child{page-break-after:auto}.document-kop{display:grid;grid-template-columns:24mm 1fr;align-items:center;min-height:28mm;text-align:center}.document-kop-logo{width:22mm;height:22mm}.document-kop-logo img{width:100%;height:100%;object-fit:contain}.document-kop-lines{line-height:1.15}.document-kop-image{text-align:center}.document-kop-image img{display:block;margin:auto;max-width:100%}.document-kop-rule{border-top:2px solid #111;border-bottom:1px solid #111;height:4px;margin:2mm 0 7mm}.document-footer{position:absolute;bottom:0;left:0;right:0;border-top:1px solid #111;padding-top:3mm;text-align:center;font-size:8pt;line-height:1.2}.doc-title{text-align:center;font-weight:bold;line-height:1.35}.doc-title p{margin:0}.decision-row{display:grid;grid-template-columns:31mm 5mm 1fr;gap:0 2mm;margin:3mm 0;line-height:1.3}.decision-label{font-weight:bold}.decision-items{margin:0;padding-left:7mm}.decision-items li{padding-left:1mm;margin-bottom:2mm}.diktum-title{text-align:center;font-weight:bold;margin:5mm 0}.sign-block{width:48%;margin-left:auto;text-align:left;line-height:1.4;margin-top:8mm}.sign-space{height:22mm}.copies{margin-top:7mm;font-size:10pt}.attachment-title{text-align:center;font-weight:bold;margin:8mm 0 5mm}.attachment-info{line-height:1.4}.doc-table{width:100%;border-collapse:collapse;font-size:9pt}.doc-table th,.doc-table td{border:1px solid #111;padding:5px;vertical-align:top}.doc-table th{text-align:center}.attachment-sign{width:45%;margin:12mm 0 0 auto;text-align:center;line-height:1.4}@media screen{body{padding:15mm;background:#f1f5f9}.document-page{background:white;padding:15mm;max-width:210mm;margin:0 auto 10mm;box-shadow:0 3px 14px #0002}}</style>`;
+      return `<style>@page{size:A4 portrait;margin:17mm 18mm}*{box-sizing:border-box}body{font-family:"Times New Roman",serif;color:#111;margin:0;font-size:12pt}.document-page{position:relative;min-height:260mm;page-break-after:always;padding-bottom:24mm}.document-page:last-child{page-break-after:auto}.document-kop{display:grid;grid-template-columns:24mm 1fr;align-items:center;min-height:28mm;text-align:center}.document-kop-logo{width:22mm;height:22mm}.document-kop-logo img{width:100%;height:100%;object-fit:contain}.document-kop-lines{line-height:1.15}.document-kop-image{text-align:center}.document-kop-image img{display:block;margin:auto;max-width:100%}.document-kop-rule{border-top:2px solid #111;border-bottom:1px solid #111;height:4px;margin:2mm 0 7mm}.doc-title{text-align:center;font-weight:bold;line-height:1.35}.doc-title p{margin:0}.decision-row{display:grid;grid-template-columns:31mm 5mm 1fr;gap:0 2mm;margin:3mm 0;line-height:1.3}.decision-label{font-weight:bold}.decision-items{margin:0;padding-left:7mm}.decision-items li{padding-left:1mm;margin-bottom:2mm}.diktum-title{text-align:center;font-weight:bold;margin:5mm 0}.sign-block{width:48%;margin-left:auto;text-align:left;line-height:1.4;margin-top:8mm}.sign-space{height:22mm}.copies{margin-top:7mm;font-size:10pt}.attachment-title{text-align:center;font-weight:bold;margin:8mm 0 5mm}.attachment-info{line-height:1.4}.doc-table{width:100%;border-collapse:collapse;font-size:9pt}.doc-table th,.doc-table td{border:1px solid #111;padding:5px;vertical-align:top}.doc-table th{text-align:center}.attachment-sign{width:45%;margin:12mm 0 0 auto;text-align:center;line-height:1.4}@media screen{body{padding:15mm;background:#f1f5f9}.document-page{background:white;padding:15mm;max-width:210mm;margin:0 auto 10mm;box-shadow:0 3px 14px #0002}}</style>`;
     }
 
     function groupPplByDpl() {
@@ -3696,8 +3695,7 @@
     }
 
     function renderDocumentFooterHtml() {
-      const contact = (kopSettings.rows || defaultKopSettings.rows).slice(3).map(row => row.text).filter(Boolean).join(' • ');
-      return `<div class="document-footer">${htmlEscape(contact || `${campusIdentity.address || ''} • ${campusIdentity.phone || ''} • ${campusIdentity.website || ''}`)}</div>`;
+      return '';
     }
 
     function renderSkPplPrintPages() {
@@ -3729,7 +3727,7 @@
       await ensureDocumentSettingsLoaded();
       if (!window.docx) { showToast('Generator Word belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
       try {
-        const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header, Footer, PageBreak } = window.docx;
+        const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header, PageBreak } = window.docx;
         const font = 'Times New Roman';
         const textRun = (value, options = {}) => new TextRun({ text: String(value ?? ''), font, size: 24, ...options });
         const para = (value, options = {}) => new Paragraph({ children: [textRun(value, options.bold ? { bold: true } : {})], spacing: { after: 100 }, ...options });
@@ -3769,8 +3767,7 @@
           if (skPplTemplate.tandaTangan) children.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: [imageRun(skPplTemplate.tandaTangan, 112, 56)] }));
           children.push(para(`${skPplTemplate.namaPenandatangan || '................................'}\nNUPTK. ${skPplTemplate.nuptk || '................................'}`, { alignment: AlignmentType.RIGHT }));
         }
-        const footerText = kopSettings.mode === 'lines' ? kopSettings.rows.slice(3).map(row => row.text).filter(Boolean).join(' • ') : [campusIdentity.address, campusIdentity.phone, campusIdentity.email, campusIdentity.website].filter(Boolean).join(' • ');
-        const doc = new Document({ sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1800, bottom: 1500, left: 1020, right: 1020 } } }, headers: { default: new Header({ children: headerChildren }) }, footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [textRun(footerText, { size: 16 })] })] }) }, children }] });
+        const doc = new Document({ sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1800, bottom: 1500, left: 1020, right: 1020 } } }, headers: { default: new Header({ children: headerChildren }) }, children }] });
         const blob = await Packer.toBlob(doc);
         const downloadUrl = URL.createObjectURL(blob);
         const link = document.createElement('a'); link.href = downloadUrl; link.download = 'SK_PPL.docx'; document.body.appendChild(link); link.click(); link.remove();
@@ -6305,6 +6302,13 @@
       link.click();
     }
 
+    function getPublicProdiLogoUrl() {
+      const logoUrl = String(prodiIdentity.logoUrl || '').trim();
+      if (/^https?:\/\//i.test(logoUrl)) return logoUrl;
+      const dataUrlMatch = logoUrl.match(/^data:image\/(?:png|jpeg|webp|svg\+xml);base64,([A-Za-z0-9+/]+={0,2})$/i);
+      return dataUrlMatch && dataUrlMatch[1].length > 64 ? logoUrl : '';
+    }
+
     function renderPublicPortalPage(serviceKey, slug) {
       document.documentElement.classList.add('public-portal-route');
       const sidebar = document.getElementById('sidebar');
@@ -6339,7 +6343,7 @@
 
       if (mainContent) mainContent.innerHTML = `
         <div class="min-h-[80vh] py-4 sm:py-8"><div class="max-w-3xl mx-auto">
-          <div class="mb-5 text-center"><div class="w-12 h-12 mx-auto rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center"><i data-lucide="graduation-cap" class="w-6 h-6"></i></div><p class="text-xs font-bold text-emerald-700 mt-3">PUNDAKPRODI</p><h1 class="font-display text-2xl font-bold text-slate-900 mt-1">${serviceKey === 'ppl' ? 'FORM PENDATAAN PPL MAHASISWA' : `Portal Pengajuan ${title}`}</h1></div>
+          <div class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7 sm:py-8"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 shadow-sm sm:h-20 sm:w-20">${getPublicProdiLogoUrl() ? `<img src="${htmlEscape(getPublicProdiLogoUrl())}" alt="Logo ${htmlEscape(prodiIdentity.name || 'Program Studi')}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0"><p class="text-[11px] font-bold uppercase text-emerald-100">${htmlEscape(campusIdentity.abbreviation || 'PUNDAKPRODI')}</p><p class="mt-1 text-xs font-medium text-emerald-50">${htmlEscape(prodiIdentity.name || prodiIdentity.faculty || title)}</p><h1 class="mt-2 font-display text-lg font-bold leading-tight sm:text-2xl">${serviceKey === 'ppl' ? 'FORM PENDATAAN PPL MAHASISWA' : `Portal Pengajuan ${htmlEscape(title)}`}</h1></div></div></div>
           <form onsubmit="submitPublicPortal(event, '${serviceKey}')" class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-7">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               ${serviceKey === 'ppl' ? `<div class="sm:col-span-2 relative" id="public-mahasiswa-combobox"><label for="public-mahasiswa-input" class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><input id="public-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-mahasiswa-list" placeholder="Ketik nama atau NIM mahasiswa" oninput="filterPublicMahasiswa(this.value)" onkeydown="handlePublicMahasiswaKeydown(event)" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="public-nim" type="hidden"><input id="public-nama" type="hidden"><div id="public-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>` : `<div><label class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><select id="public-nim" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white">${appData.mahasiswaAktif.map(m => `<option value="${m.nim}|${m.nama}">${m.nim} — ${m.nama}</option>`).join('')}</select></div>`}
