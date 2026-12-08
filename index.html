@@ -66,6 +66,19 @@
       --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
     }
 
+    body,
+    button,
+    input,
+    select,
+    textarea {
+      font-family: 'Inter', sans-serif;
+    }
+
+    .font-mono {
+      font-family: 'Inter', sans-serif !important;
+      font-variant-numeric: normal;
+    }
+
     /* Animasi Perpindahan Halaman: Slide Up + Zoom In */
     .view-enter {
       animation: viewSlideZoom 0.42s var(--ease-out-expo) forwards;
@@ -686,7 +699,7 @@
 
     function normalizeInstansiPpl(item) {
       let picName = String(item?.picName || item?.namaPic || '').trim();
-      let picPhone = String(item?.picPhone || item?.kontakPic || '').trim();
+      let picPhone = String(item?.picPhone || item?.kontakPic || '').replace(/[^0-9]/g, '').trim();
       const legacyContact = String(item?.contact || item?.pic || '').trim();
       if ((!picName || !picPhone) && legacyContact) {
         const phoneMatch = legacyContact.match(/(?:\+?62|0)[\d\s-]{8,}/);
@@ -2971,7 +2984,7 @@
           <div><label for="instansi-lokasi" class="block text-xs font-semibold text-slate-600 mb-1.5">Lokasi Instansi</label><input id="instansi-lokasi" value="${existing?.lokasi || ''}" required placeholder="Kota / alamat instansi" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div><label for="instansi-pic-name" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama PIC</label><input id="instansi-pic-name" value="${existing?.picName || ''}" placeholder="Nama penanggung jawab" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
-            <div><label for="instansi-pic-phone" class="block text-xs font-semibold text-slate-600 mb-1.5">No. Kontak / Telp</label><input id="instansi-pic-phone" type="tel" value="${existing?.picPhone || ''}" placeholder="Contoh: 081234567890" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
+            <div><label for="instansi-pic-phone" class="block text-xs font-semibold text-slate-600 mb-1.5">No. Kontak / Telp</label><input id="instansi-pic-phone" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="20" onkeydown="if(event.key.length===1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) event.preventDefault()" value="${existing?.picPhone || ''}" oninput="this.value=this.value.replace(/[^0-9]/g,'')" onpaste="handleNumericPhonePaste(event, 'instansi-pic-phone')" placeholder="Contoh: 081234567890" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
           </div>
           <div><label for="instansi-kuota" class="block text-xs font-semibold text-slate-600 mb-1.5">Kuota</label><input id="instansi-kuota" type="number" min="0" step="1" value="${existing?.kuota ?? 0}" placeholder="Jumlah kuota mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
         </div>`;
@@ -2979,11 +2992,18 @@
       showModalElement();
     }
 
+    function handleNumericPhonePaste(event, inputId) {
+      event.preventDefault();
+      const digits = (event.clipboardData?.getData('text') || '').replace(/[^0-9]/g, '').slice(0, 20);
+      const input = document.getElementById(inputId);
+      if (input) input.value = digits;
+    }
+
     async function saveInstansiForm(editId = null) {
       const nama = document.getElementById('instansi-nama')?.value.trim();
       const lokasi = document.getElementById('instansi-lokasi')?.value.trim();
       const picName = document.getElementById('instansi-pic-name')?.value.trim() || '';
-      const picPhone = document.getElementById('instansi-pic-phone')?.value.trim() || '';
+      const picPhone = (document.getElementById('instansi-pic-phone')?.value.trim() || '').replace(/[^0-9]/g, '');
       const kuota = Number.parseInt(document.getElementById('instansi-kuota')?.value || '0', 10);
       if (!nama || !lokasi) { showToast('Nama dan Lokasi Instansi wajib diisi.', 'error'); return; }
       if (!Number.isFinite(kuota) || kuota < 0) { showToast('Kuota tidak boleh bernilai negatif.', 'error'); return; }
