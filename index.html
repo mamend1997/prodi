@@ -10243,7 +10243,7 @@
 
     function hasPassedVerificationValid(dataKey, item) {
       if (!item) return false;
-      const normalizedStatus = normalizePortalStatus(item.status);
+      const normalizedStatus = normalizeWorkflowStatus(item.status);
       if (['REVISI', 'DITOLAK', 'MENUNGGU_STAF'].includes(normalizedStatus)) return false;
       if (item.isVerifiedValid === true || item.verifiedAt) {
         if (normalizedStatus === 'MENUNGGU_KAPRODI' || normalizedStatus === 'DISETUJUI') return true;
@@ -10251,16 +10251,16 @@
       const history = getPortalStatusHistory(item, dataKey);
       const hasVerificationHistory = history.some(entry => {
         const text = `${entry.label || ''} ${entry.status || ''} ${entry.source || ''} ${entry.note || ''}`.toLowerCase();
-        return normalizePortalStatus(entry.status) === 'MENUNGGU_KAPRODI'
+        return normalizeWorkflowStatus(entry.status) === 'MENUNGGU_KAPRODI'
           || /verifikasi valid|berkas.*terverifikasi|meneruskan ke kaprodi|verifikasi.*kaprodi/i.test(text);
       });
-      return normalizePortalStatus(item.status) === 'MENUNGGU_KAPRODI'
-        || normalizePortalStatus(item.status) === 'DISETUJUI'
+      return normalizedStatus === 'MENUNGGU_KAPRODI'
+        || normalizedStatus === 'DISETUJUI'
         || hasVerificationHistory;
     }
 
     function validateVerificationReadiness(dataKey, item, newStatus) {
-      if (dataKey === 'skripsiJudul' || !['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) return [];
+      if (dataKey === 'skripsiJudul' || !['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizeWorkflowStatus(newStatus))) return [];
       const missing = [];
       const proof = item.berkas?.buktiPembayaran;
       if (dataKey !== 'skripsiJudul' && (!proof?.data)) missing.push('Bukti Pembayaran');
@@ -10358,14 +10358,14 @@
       const item = appData[dataKey].find(i => i.id === itemId);
       if (!item) return;
 
-      if (dataKey !== 'skripsiJudul' && normalizePortalStatus(newStatus) === 'DISETUJUI') {
+      if (dataKey !== 'skripsiJudul' && normalizeWorkflowStatus(newStatus) === 'DISETUJUI') {
         if (!hasPassedVerificationValid(dataKey, item)) {
           showToast('Pengajuan harus melalui Verifikasi Valid terlebih dahulu sebelum disetujui.', 'error');
           return;
         }
       }
 
-      if (dataKey !== 'skripsiJudul' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) {
+      if (dataKey !== 'skripsiJudul' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizeWorkflowStatus(newStatus))) {
         const missingFields = getMissingVerificationFields(dataKey, item, newStatus);
         if (missingFields.length) {
           showToast(`Data belum lengkap! Lengkapi terlebih dahulu: ${missingFields.join(', ')}.`, 'error');
@@ -10384,7 +10384,7 @@
         return;
       }
 
-      if (dataKey === 'sidangAkhir' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) {
+      if (dataKey === 'sidangAkhir' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizeWorkflowStatus(newStatus))) {
         const jadwal = document.getElementById('input-jadwal-sidang')?.value.trim();
         const ruangan = document.getElementById('input-ruang-sidang')?.value.trim();
         const ketua = document.getElementById('select-ketua-penguji')?.value.trim();
@@ -10395,14 +10395,14 @@
         if (anggota) item.anggotaPenguji = anggota;
       }
 
-      if (dataKey === 'ujikom' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) {
+      if (dataKey === 'ujikom' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizeWorkflowStatus(newStatus))) {
         const penguji1 = String(document.getElementById('detail-ujikom-penguji1')?.value || '').trim();
         const penguji2 = String(document.getElementById('detail-ujikom-penguji2')?.value || '').trim();
         item.penguji1 = penguji1 || 'Belum Ditentukan';
         item.penguji2 = penguji2 || 'Belum Ditentukan';
       }
 
-      if (dataKey === 'skripsiSempro' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) {
+      if (dataKey === 'skripsiSempro' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizeWorkflowStatus(newStatus))) {
         const penguji1 = document.getElementById('select-penguji-1')?.value.trim();
         const penguji2 = document.getElementById('select-penguji-2')?.value.trim();
         const jadwal = document.getElementById('input-jadwal-sempro')?.value.trim();
@@ -10413,7 +10413,7 @@
         if (ruangan) item.ruangan = ruangan;
       }
 
-      if (dataKey !== 'skripsiJudul' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) {
+      if (dataKey !== 'skripsiJudul' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizeWorkflowStatus(newStatus))) {
         const missing = validateVerificationReadiness(dataKey, item, newStatus);
         if (missing.length) {
           showToast(`Verifikasi valid dibatalkan. Lengkapi: ${missing.join(', ')}.`, 'error');
