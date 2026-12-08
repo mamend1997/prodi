@@ -868,6 +868,7 @@
       };
     }
     let publicPortalLinks = {};
+    let publicStatusSelections = {};
     let pplSelectedMahasiswa = null;
     let pplSelectedInstansi = null;
     let pplMahasiswaMatches = [];
@@ -1891,6 +1892,7 @@
         {
           nim: '230101014',
           nama: 'Nadia Putri Maharani',
+          tanggalLahir: '2005-04-12',
           angkatan: '2023',
           kelas: 'Reguler A',
           jenisPendaftaran: 'Peserta Didik Baru',
@@ -1905,6 +1907,7 @@
         {
           nim: '230101029',
           nama: 'Rizky Ramadhan Pratama',
+          tanggalLahir: '2004-11-23',
           angkatan: '2023',
           kelas: 'Reguler B',
           jenisPendaftaran: 'Peserta Didik Baru',
@@ -1937,6 +1940,7 @@
         {
           nim: '220102011',
           nama: 'Hendra Gunawan',
+          tanggalLahir: '2005-05-10',
           angkatan: '2022',
           kelas: 'Non Reguler (Kelas Karyawan)',
           jenisPendaftaran: 'Alih Jenjang',
@@ -1951,6 +1955,7 @@
         {
           nim: '240101007',
           nama: 'Zahra Khairunnisa',
+          tanggalLahir: '2006-01-15',
           angkatan: '2024',
           kelas: 'Reguler A',
           jenisPendaftaran: 'Peserta Didik Baru',
@@ -1965,6 +1970,7 @@
         {
           nim: '210101018',
           nama: 'Dedi Setiawan',
+          tanggalLahir: '2003-08-19',
           angkatan: '2021',
           kelas: 'Reguler B',
           jenisPendaftaran: 'Pindahan',
@@ -9491,6 +9497,9 @@
       closeTopDropdowns();
       const activeAutocomplete = activeAutocompleteDropdown;
       if (activeAutocomplete && event.target && !activeAutocomplete.input.contains(event.target) && !activeAutocomplete.list.contains(event.target)) hideAutocompleteDropdown(activeAutocomplete.list);
+      const publicStatusDropdown = document.getElementById('public-status-dropdown');
+      const publicStatusSearch = document.getElementById('public-status-search');
+      if (publicStatusDropdown && !publicStatusDropdown.classList.contains('hidden') && event.target && !publicStatusDropdown.contains(event.target) && event.target !== publicStatusSearch) publicStatusDropdown.classList.add('hidden');
       const exportMenu = document.getElementById('ppl-export-dropdown');
       if (exportMenu && !exportMenu.classList.contains('hidden') && !event.target.closest('#ppl-export-dropdown')) exportMenu.classList.add('hidden');
       const skripsiJudulExportContainer = document.getElementById('skripsi-judul-export-container');
@@ -9593,22 +9602,92 @@
       return `<article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 p-4 sm:p-5"><div class="flex flex-wrap items-start justify-between gap-3"><div><p class="text-xs font-semibold text-slate-500">${htmlEscape(item.nama || 'Mahasiswa')} • ${htmlEscape(item.nim || '-')}</p><h2 class="mt-1 break-words text-base font-bold text-slate-900">${htmlEscape(publicServiceNames[dataKey])}</h2><p class="mt-1 text-xs text-slate-500">Pengajuan ${htmlEscape(item.tanggalAjuan || 'tanggal tidak tercatat')}</p></div><span class="inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold ${getPortalStatusTone(status)}">${htmlEscape(getPortalStatusLabel(status))}</span></div>${statusMessage ? `<p class="mt-3 rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-900">${statusMessage}</p>` : ''}</div><div class="grid gap-5 p-4 sm:grid-cols-2 sm:p-5"><dl class="grid content-start gap-4 sm:grid-cols-2">${summaryMarkup || '<p class="text-sm text-slate-500">Ringkasan pengajuan tidak tersedia.</p>'}${note && retryable ? `<div class="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-3"><dt class="text-xs font-bold text-amber-900">Catatan perbaikan</dt><dd class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-amber-950">${htmlEscape(note)}</dd></div>` : ''}${canRetry ? `<div class="sm:col-span-2"><a href="${htmlEscape(getPublicPortalUrl(dataKey))}" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>Ajukan Ulang di Portal Publik</a></div>` : ''}</dl><section aria-label="Riwayat Status"><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Riwayat Status</h3><ol class="space-y-0">${historyMarkup}</ol></section></div></article>`;
     }
 
-    function renderPublicStatusResults(dataKey, query) {
+    function resetPublicStatusVerification(dataKey) {
+      publicStatusSelections[dataKey] = { nim: '', nama: '', verified: false };
       const results = document.getElementById('public-status-results');
-      if (!results) return;
+      if (results) results.innerHTML = '<div class="rounded-2xl border border-dashed border-emerald-200 bg-white/80 p-6 text-center"><p class="text-sm font-semibold text-slate-700">Belum ada status yang ditampilkan</p><p class="mt-1 text-xs text-slate-500">Pilih mahasiswa, lengkapi tanggal lahir, lalu klik Lihat Status.</p></div>';
+    }
+
+    function renderPublicStatusStudentDropdown(dataKey, query) {
+      const dropdown = document.getElementById('public-status-dropdown');
+      const results = document.getElementById('public-status-results');
+      if (!dropdown) return;
       const normalizedQuery = String(query || '').trim().toLocaleLowerCase('id-ID');
       if (!normalizedQuery) {
-        results.innerHTML = '<div class="rounded-2xl border border-dashed border-emerald-200 bg-white/80 p-6 text-center"><p class="text-sm font-semibold text-slate-700">Cari dengan NIM atau nama mahasiswa</p><p class="mt-1 text-xs text-slate-500">Status dan riwayat akan ditampilkan setelah pencarian.</p></div>';
+        dropdown.classList.add('hidden');
+        dropdown.innerHTML = '';
         return;
       }
+
+      const selectedState = publicStatusSelections[dataKey];
+      if (selectedState?.nim && String(query).trim() !== `${selectedState.nim} — ${selectedState.nama}`) resetPublicStatusVerification(dataKey);
+
+      const seenNims = new Set();
+      const matches = (appData.mahasiswaAktif || []).filter(student => {
+        const nim = String(student.nim || '').trim();
+        if (seenNims.has(nim)) return false;
+        if (!`${nim} ${student.nama || ''}`.toLocaleLowerCase('id-ID').includes(normalizedQuery)) return false;
+        seenNims.add(nim);
+        return true;
+      }).slice(0, 8);
+
+      if (results && !matches.length) results.innerHTML = '<div class="rounded-2xl border border-dashed border-emerald-200 bg-white/80 p-6 text-center"><p class="text-sm font-semibold text-slate-700">Belum ada status yang ditampilkan</p><p class="mt-1 text-xs text-slate-500">Pilih mahasiswa dari daftar, lalu lakukan verifikasi.</p></div>';
+      dropdown.innerHTML = matches.length
+        ? matches.map(student => `<button type="button" data-public-status-nim="${htmlEscape(student.nim)}" onclick="selectPublicStatusStudent('${dataKey}','${htmlEscape(student.nim)}')" class="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-emerald-50"><span class="min-w-0"><strong class="block truncate text-sm text-slate-800">${htmlEscape(student.nama || 'Nama tidak tersedia')}</strong><span class="mt-0.5 block text-xs text-slate-500">NIM ${htmlEscape(student.nim)}</span></span><i data-lucide="chevron-right" class="h-4 w-4 shrink-0 text-emerald-600"></i></button>`).join('')
+        : '<p class="px-3.5 py-3 text-xs text-slate-500">Mahasiswa tidak ditemukan.</p>';
+      dropdown.classList.remove('hidden');
+      refreshIcons();
+    }
+
+    function selectPublicStatusStudent(dataKey, nim) {
+      const student = (appData.mahasiswaAktif || []).find(item => String(item.nim || '').trim() === String(nim || '').trim());
+      if (!student) return;
+      publicStatusSelections[dataKey] = { nim: String(student.nim), nama: String(student.nama || ''), verified: false };
+      const input = document.getElementById('public-status-search');
+      if (input) input.value = `${student.nim} — ${student.nama || ''}`;
+      document.getElementById('public-status-dropdown')?.classList.add('hidden');
+      const results = document.getElementById('public-status-results');
+      if (results) results.innerHTML = '<div class="rounded-2xl border border-dashed border-emerald-200 bg-white/80 p-6 text-center"><p class="text-sm font-semibold text-slate-700">Mahasiswa sudah dipilih</p><p class="mt-1 text-xs text-slate-500">Isi tanggal lahir lalu klik Lihat Status untuk menampilkan data.</p></div>';
+    }
+
+    function verifyPublicStatusStudent(dataKey) {
+      const state = publicStatusSelections[dataKey] || {};
+      const birthInput = document.getElementById('public-status-birthdate');
+      const birthDate = String(birthInput?.value || '').trim();
+      const results = document.getElementById('public-status-results');
+      if (!results) return;
+
+      if (!state.nim) {
+        results.innerHTML = '<div class="rounded-xl border border-rose-200 bg-rose-50 p-4"><p class="text-sm font-bold text-rose-800">Mahasiswa belum dipilih</p><p class="mt-1 text-xs text-rose-700">Pilih mahasiswa dari daftar nama dan NIM terlebih dahulu.</p></div>';
+        return;
+      }
+      if (!birthDate) {
+        results.innerHTML = '<div class="rounded-xl border border-rose-200 bg-rose-50 p-4"><p class="text-sm font-bold text-rose-800">Tanggal lahir belum diisi</p><p class="mt-1 text-xs text-rose-700">Lengkapi tanggal lahir untuk memverifikasi identitas mahasiswa.</p></div>';
+        return;
+      }
+
+      const student = (appData.mahasiswaAktif || []).find(item => String(item.nim || '').trim() === String(state.nim));
+      const storedBirthDate = String(student?.tanggalLahir || '').trim();
+      if (!storedBirthDate) {
+        results.innerHTML = '<div class="rounded-xl border border-amber-200 bg-amber-50 p-4"><p class="text-sm font-bold text-amber-900">Tanggal lahir belum tersedia</p><p class="mt-1 text-xs text-amber-800">Data tanggal lahir mahasiswa ini belum tersedia. Hubungi Staf Prodi untuk memperbarui data identitas.</p></div>';
+        return;
+      }
+      if (birthDate !== storedBirthDate) {
+        results.innerHTML = '<div class="rounded-xl border border-rose-200 bg-rose-50 p-4"><p class="text-sm font-bold text-rose-800">Verifikasi identitas tidak sesuai</p><p class="mt-1 text-xs text-rose-700">Tanggal lahir tidak cocok dengan mahasiswa yang dipilih. Data status tidak ditampilkan.</p></div>';
+        return;
+      }
+
+      publicStatusSelections[dataKey] = { ...state, verified: true };
       const seenNims = new Set();
       const matches = (appData[dataKey] || []).filter(item => {
         const nim = String(item.nim || '').trim();
-        if (seenNims.has(nim) || ![item.nim, item.nama].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(normalizedQuery))) return false;
+        if (nim !== String(state.nim) || seenNims.has(nim)) return false;
         seenNims.add(nim);
         return true;
       });
-      results.innerHTML = matches.length ? `<div class="space-y-4">${matches.slice(0, 10).map(item => renderPublicStatusRecord(dataKey, item)).join('')}</div>` : '<div class="rounded-2xl border border-slate-200 bg-white p-6 text-center"><p class="text-sm font-semibold text-slate-700">Pengajuan tidak ditemukan</p><p class="mt-1 text-xs text-slate-500">Periksa kembali NIM atau nama yang dimasukkan.</p></div>';
+      results.innerHTML = matches.length
+        ? `<div class="space-y-4">${matches.slice(0, 10).map(item => renderPublicStatusRecord(dataKey, item)).join('')}</div>`
+        : '<div class="rounded-2xl border border-slate-200 bg-white p-6 text-center"><p class="text-sm font-semibold text-slate-700">Pengajuan belum ditemukan</p><p class="mt-1 text-xs text-slate-500">Identitas telah terverifikasi, tetapi mahasiswa ini belum memiliki pengajuan pada modul ini.</p></div>';
       refreshIcons();
     }
 
@@ -9629,8 +9708,8 @@
       const rawProdiName = String(prodiIdentity.name || prodiIdentity.faculty || '').trim();
       const prodiName = rawProdiName ? (/^prodi\b/i.test(rawProdiName) ? rawProdiName : `Prodi ${rawProdiName}`) : 'Prodi Program Studi';
       const logoUrl = getPublicProdiLogoUrl();
-      if (mainContent) mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-4xl"><header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 sm:h-20 sm:w-20">${logoUrl ? `<img src="${htmlEscape(logoUrl)}" alt="Logo ${htmlEscape(prodiName)}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 text-lg font-bold sm:text-xl">Portal Status — ${htmlEscape(publicServiceNames[dataKey])}</h1></div></div></header><section class="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><label for="public-status-search" class="block text-xs font-semibold text-slate-700">NIM atau Nama Mahasiswa</label><div class="relative mt-2"><i data-lucide="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i><input id="public-status-search" type="search" autocomplete="off" oninput="renderPublicStatusResults('${dataKey}',this.value)" class="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-emerald-500" placeholder="Contoh: 220101003 atau nama mahasiswa"></div></section><div id="public-status-results" class="space-y-4"></div><div class="mt-5 flex justify-end"><a href="${htmlEscape(getPublicPortalUrl(dataKey))}" class="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan Publik</a></div></div></div>`;
-      renderPublicStatusResults(dataKey, '');
+      if (mainContent) mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-4xl"><header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 sm:h-20 sm:w-20">${logoUrl ? `<img src="${htmlEscape(logoUrl)}" alt="Logo ${htmlEscape(prodiName)}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 text-lg font-bold sm:text-xl">Portal Status — ${htmlEscape(publicServiceNames[dataKey])}</h1></div></div></header><section class="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto] sm:items-end"><div><label for="public-status-search" class="block text-xs font-semibold text-slate-700">NIM atau Nama Mahasiswa</label><div class="relative mt-2"><i data-lucide="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i><input id="public-status-search" type="search" autocomplete="off" oninput="renderPublicStatusStudentDropdown('${dataKey}',this.value)" onfocus="renderPublicStatusStudentDropdown('${dataKey}',this.value)" class="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-emerald-500" placeholder="Contoh: 220101003 atau nama mahasiswa"><div id="public-status-dropdown" class="absolute left-0 right-0 top-[calc(100%+6px)] z-30 hidden max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated"></div></div></div><div><label for="public-status-birthdate" class="block text-xs font-semibold text-slate-700">Tanggal Lahir</label><input id="public-status-birthdate" type="date" class="mt-2 w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm outline-none focus:border-emerald-500"></div><button type="button" onclick="verifyPublicStatusStudent('${dataKey}')" class="btn-press inline-flex h-[46px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 text-sm font-semibold text-white shadow-sm"><i data-lucide="search-check" class="h-4 w-4"></i>Lihat Status</button></div></section><div id="public-status-results" class="space-y-4"></div><div class="mt-5 flex justify-end"><a href="${htmlEscape(getPublicPortalUrl(dataKey))}" class="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan Publik</a></div></div></div>`;
+      resetPublicStatusVerification(dataKey);
       refreshIcons();
     }
 

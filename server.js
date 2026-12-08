@@ -138,12 +138,30 @@ async function initializeDatabase() {
   const studentCount = await get('SELECT COUNT(*) AS total FROM mahasiswa');
   if (studentCount.total === 0) {
     const seedStudents = [
-      ['230101014','Nadia Putri Maharani','2023','Aktif'],['230101029','Rizky Ramadhan Pratama','2023','Aktif'],
-      ['220101003','Anisa Nurul Hidayah','2022','Aktif'],['220101017','Maya Sari Dewi','2022','Aktif'],
-      ['240101007','Zahra Khairunnisa','2024','Aktif'],['210101018','Dedi Setiawan','2021','Aktif']
+      ['230101014','Nadia Putri Maharani','2023','Aktif','2005-04-12'],['230101029','Rizky Ramadhan Pratama','2023','Aktif','2004-11-23'],
+      ['220101003','Anisa Nurul Hidayah','2022','Aktif','2004-09-08'],['220101017','Maya Sari Dewi','2022','Aktif','2004-06-14'],
+      ['240101007','Zahra Khairunnisa','2024','Aktif','2006-01-15'],['210101018','Dedi Setiawan','2021','Aktif','2003-08-19']
     ];
-    for (const [nim, nama, angkatan, status] of seedStudents) {
-      await run('INSERT OR IGNORE INTO mahasiswa (nim, name, data_json) VALUES (?, ?, ?)', [nim, nama, JSON.stringify({ nim, nama, status, angkatan, sistemKuliah: 'Reguler', jenisPendaftaran: 'Peserta Didik Baru', jalurPendaftaran: 'Mandiri', gelombang: 'Gelombang 1', kurikulum: 'Kurikulum OBE 2024', kelasPerkuliahan: 'TI-A Pagi', ipk: 3.5, periodeMasuk: '2023/2024 Ganjil', periodeKeluar: 'Belum Lulus' })]);
+    for (const [nim, nama, angkatan, status, tanggalLahir] of seedStudents) {
+      await run('INSERT OR IGNORE INTO mahasiswa (nim, name, data_json) VALUES (?, ?, ?)', [nim, nama, JSON.stringify({ nim, nama, status, tanggalLahir, angkatan, sistemKuliah: 'Reguler', jenisPendaftaran: 'Peserta Didik Baru', jalurPendaftaran: 'Mandiri', gelombang: 'Gelombang 1', kurikulum: 'Kurikulum OBE 2024', kelasPerkuliahan: 'TI-A Pagi', ipk: 3.5, periodeMasuk: '2023/2024 Ganjil', periodeKeluar: 'Belum Lulus' })]);
+    }
+  }
+
+  const seedBirthDates = {
+    '230101014': '2005-04-12',
+    '230101029': '2004-11-23',
+    '220101003': '2004-09-08',
+    '220101017': '2004-06-14',
+    '240101007': '2006-01-15',
+    '210101018': '2003-08-19'
+  };
+  for (const [nim, tanggalLahir] of Object.entries(seedBirthDates)) {
+    const row = await get('SELECT data_json FROM mahasiswa WHERE nim = ?', [nim]);
+    if (!row) continue;
+    let data = {};
+    try { data = JSON.parse(row.data_json || '{}'); } catch {}
+    if (!String(data.tanggalLahir || '').trim()) {
+      await run('UPDATE mahasiswa SET data_json=?, updated_at=CURRENT_TIMESTAMP WHERE nim=?', [JSON.stringify({ ...data, nim, tanggalLahir }), nim]);
     }
   }
 
