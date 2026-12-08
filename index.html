@@ -1625,13 +1625,22 @@
 
     function guardWorkflowRecordMutation(dataKey, itemId, action) {
       const item = (appData[dataKey] || []).find(record => String(record.id) === String(itemId));
-      if (!item || currentRole === 'kaprodi' || !isWorkflowRecordApproved(dataKey, item)) return true;
-      showToast(`Data ${publicServiceNames[dataKey] || dataKey} ${item.nama || ''} sudah Disetujui; perubahan edit/hapus tidak dapat dilakukan.`, 'warning');
+      if (!item) return true;
+      if (action === 'menghapus' || action === 'hapus') return true;
+      if (currentRole === 'kaprodi' || !isWorkflowRecordApproved(dataKey, item)) return true;
+      showToast(`Data ${publicServiceNames[dataKey] || dataKey} ${item.nama || ''} sudah Disetujui; perubahan edit dikunci.`, 'warning');
       return false;
     }
 
     function applyApprovedWorkflowActionLocks(container) {
-      if (!container || currentRole === 'kaprodi') return;
+      if (!container) return;
+      container.querySelectorAll('button[aria-label*="Hapus"], button[title="Hapus"], button[title*="Hapus"], button[onclick*="openDelete"]').forEach(button => {
+        button.disabled = false;
+        button.removeAttribute('aria-disabled');
+        button.title = button.title?.replace(/Data sudah Disetujui[^.]*\.?/i, 'Hapus') || 'Hapus';
+        button.classList.remove('cursor-not-allowed', 'opacity-40');
+      });
+      if (currentRole === 'kaprodi') return;
       const dataKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir'];
       const entries = dataKeys.flatMap(dataKey => (appData[dataKey] || []).map(item => ({ dataKey, item })));
       container.querySelectorAll('tbody tr').forEach(row => {
@@ -1642,8 +1651,8 @@
         if (!match || !isWorkflowRecordApproved(match.dataKey, match.item)) return;
         buttons.forEach(button => {
           const handler = button.getAttribute('onclick') || '';
-          if (!/(edit|delete|hapus|remove)/i.test(handler)) return;
-          const message = 'Data sudah Disetujui; Edit dan Hapus dikunci.';
+          if (!/(edit|pencil)/i.test(handler)) return;
+          const message = 'Data sudah Disetujui; Edit dikunci.';
           button.disabled = true;
           button.title = message;
           button.setAttribute('aria-disabled', 'true');
@@ -1654,11 +1663,12 @@
     }
 
     function guardWorkflowBulkMutation(dataKey, recordIds, action) {
+      if (action === 'menghapus' || action === 'hapus') return true;
       if (currentRole === 'kaprodi') return true;
       const selectedIds = new Set([...recordIds].map(String));
       const locked = (appData[dataKey] || []).find(item => selectedIds.has(String(item.id)) && isWorkflowRecordApproved(dataKey, item));
       if (!locked) return true;
-      showToast(`Sebagian data ${publicServiceNames[dataKey] || dataKey} sudah Disetujui; Edit/Hapus data tersebut dikunci.`, 'warning');
+      showToast(`Sebagian data ${publicServiceNames[dataKey] || dataKey} sudah Disetujui; Edit data tersebut dikunci.`, 'warning');
       return false;
     }
 
