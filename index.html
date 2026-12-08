@@ -3606,7 +3606,7 @@
         </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan Sidang Akhir', "clearServiceSelection('sidangAkhir')", "openBulkDeleteServiceConfirm('sidangAkhir')")}</div>`;
     }
 
-      function renderSkripsiJudulTableView(filteredList, rawList) {
+      function renderSkripsiJudulTableViewBase(filteredList, rawList) {
         const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds.skripsiJudul?.has(item.id));
         const selectedCount = [...(selectedServiceIds.skripsiJudul || new Set())].filter(id => rawList.some(item => item.id === id)).length;
         return `<div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
@@ -3615,6 +3615,42 @@
           ${filteredList.length ? filteredList.map((item, index) => { const proposals = getSkripsiJudulProposals(item); return `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('skripsiJudul', '${item.id}', this.checked)" ${selectedServiceIds.skripsiJudul?.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600 align-top">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-4 align-top"><p class="font-semibold text-slate-800">${htmlEscape(proposals[0] || 'Belum ada usulan judul')}</p>${proposals.length > 1 ? `<button onclick="openDetailModal('skripsiJudul', '${item.id}')" class="mt-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900 hover:underline">${proposals.length - 1} judul lainnya</button>` : ''}</td><td class="py-4 px-4 align-top"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('skripsiJudul', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openSkripsiJudulEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button><button onclick="openDeleteSkripsiJudulConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus</button></div></td></tr>`; }).join('') : '<tr><td colspan="6" class="py-10 text-center text-sm text-slate-500">Tidak ada pengajuan judul skripsi.</td></tr>'}
           </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan judul skripsi', "clearServiceSelection('skripsiJudul')", "openBulkDeleteServiceConfirm('skripsiJudul')")}</div>`;
       }
+
+    function renderSkripsiJudulTableView(filteredList, rawList) {
+      const template = document.createElement('template');
+      template.innerHTML = renderSkripsiJudulTableViewBase(filteredList, rawList);
+      const table = template.content.querySelector('table');
+      const headerRow = table?.querySelector('thead tr');
+      const actionHeader = [...(headerRow?.children || [])].find(cell => cell.textContent.trim() === 'Aksi');
+      if (actionHeader) {
+        const statusHeader = document.createElement('th');
+        statusHeader.className = actionHeader.className.replace('text-right', '').trim();
+        statusHeader.textContent = 'Status';
+        actionHeader.before(statusHeader);
+      }
+      if (filteredList.length) {
+        table.querySelectorAll('tbody tr').forEach((row, index) => {
+          const statusCell = document.createElement('td');
+          statusCell.className = 'py-4 px-4 align-top';
+          statusCell.innerHTML = renderSkripsiJudulStatusBadge(filteredList[index]);
+          row.insertBefore(statusCell, row.lastElementChild);
+        });
+      } else {
+        table.querySelector('tbody td')?.setAttribute('colspan', '7');
+      }
+      table?.classList.replace('min-w-[980px]', 'min-w-[1180px]');
+
+      const addButton = [...template.content.querySelectorAll('button')].find(button => button.textContent.trim() === 'Tambah Pengajuan');
+      if (addButton) {
+        const portalButton = document.createElement('button');
+        portalButton.type = 'button';
+        portalButton.className = 'btn-press inline-flex items-center gap-2 self-start rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800';
+        portalButton.setAttribute('onclick', "openPublicPortalModal('skripsiJudul')");
+        portalButton.innerHTML = '<i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik';
+        addButton.before(portalButton);
+      }
+      return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
+    }
 
     function openSidangAkhirEditModal(itemId) {
       const item = appData.sidangAkhir.find(record => record.id === itemId);
@@ -4626,6 +4662,78 @@
       const savedProposals = Array.isArray(item?.judulUsulan) ? item.judulUsulan : [];
       const source = savedProposals.length ? savedProposals : [item?.judul];
       return source.map(value => String(value || '').trim()).filter(Boolean);
+    }
+
+    const skripsiJudulStatusOptions = [
+      ['PROSES_PENINJAUAN', 'Proses Peninjauan'],
+      ['REVISI', 'Revisi'],
+      ['DITOLAK', 'Tolak'],
+      ['DISETUJUI', 'Disetujui']
+    ];
+
+    function getSkripsiJudulStatuses(item) {
+      const proposals = getSkripsiJudulProposals(item);
+      const valid = new Set(skripsiJudulStatusOptions.map(([value]) => value));
+      const saved = Array.isArray(item?.statusJudul) ? item.statusJudul : [];
+      const fallback = item?.status === 'DISETUJUI' ? 'DISETUJUI' : item?.status === 'REVISI' ? 'REVISI' : item?.status === 'DITOLAK' ? 'DITOLAK' : 'PROSES_PENINJAUAN';
+      const statuses = proposals.map((_, index) => valid.has(saved[index]) ? saved[index] : item?.status === 'DISETUJUI' && index > 0 ? 'PROSES_PENINJAUAN' : fallback);
+      const approvedIndex = statuses.indexOf('DISETUJUI');
+      return approvedIndex < 0 ? statuses : statuses.map((status, index) => status === 'DISETUJUI' && index !== approvedIndex ? 'PROSES_PENINJAUAN' : status);
+    }
+
+    function getSkripsiJudulOverallStatus(item) {
+      const statuses = getSkripsiJudulStatuses(item);
+      const approvedIndex = statuses.indexOf('DISETUJUI');
+      if (approvedIndex >= 0) return { value: 'DISETUJUI', label: 'Disetujui' };
+      if (statuses.includes('REVISI')) return { value: 'REVISI', label: 'Revisi' };
+      if (statuses.includes('DITOLAK')) return { value: 'DITOLAK', label: 'Tolak' };
+      return { value: 'PROSES_PENINJAUAN', label: 'Proses Peninjauan' };
+    }
+
+    function renderSkripsiJudulStatusBadge(item) {
+      const status = getSkripsiJudulOverallStatus(item);
+      const style = status.value === 'DISETUJUI' ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+        : status.value === 'DITOLAK' ? 'border-rose-200 bg-rose-50 text-rose-800'
+          : status.value === 'REVISI' ? 'border-amber-200 bg-amber-50 text-amber-800'
+            : 'border-teal-200 bg-teal-50 text-teal-800';
+      return `<span class="inline-flex whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold ${style}">${htmlEscape(status.label)}</span>`;
+    }
+
+    function renderSkripsiJudulStatusList(item) {
+      const proposals = getSkripsiJudulProposals(item);
+      const statuses = getSkripsiJudulStatuses(item);
+      const list = proposals.map((proposal, index) => `<li class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_210px] sm:items-center"><div class="min-w-0"><p class="text-[11px] font-semibold text-slate-500">Usulan Judul ${index + 1}</p><p class="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900">${htmlEscape(proposal)}</p></div><div>${currentRole === 'kaprodi' ? `<label class="block text-[11px] font-semibold text-slate-500">Status Judul<select id="skripsi-judul-status-${index}" onchange="setSkripsiJudulProposalStatus('${item.id}', ${index}, this.value)" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none">${skripsiJudulStatusOptions.map(([value, label]) => `<option value="${value}" ${statuses[index] === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : `<div><p class="mb-1 text-[11px] font-semibold text-slate-500">Status Judul</p>${renderSkripsiJudulStatusBadge({ ...item, judulUsulan: [proposal], statusJudul: [statuses[index]] })}</div>`}</div></li>`).join('');
+      return `<ol class="space-y-3">${list || '<li class="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-500">Belum ada usulan judul.</li>'}</ol>${currentRole === 'kaprodi' ? '' : '<p class="mt-3 text-xs text-slate-500">Penetapan status judul dilakukan oleh Kaprodi.</p>'}`;
+    }
+
+    async function setSkripsiJudulProposalStatus(itemId, index, newStatus) {
+      if (currentRole !== 'kaprodi') { showToast('Hanya Kaprodi yang dapat menetapkan status judul.', 'error'); return; }
+      if (!skripsiJudulStatusOptions.some(([value]) => value === newStatus)) return;
+      const item = (appData.skripsiJudul || []).find(record => record.id === itemId);
+      if (!item) return;
+      const statuses = getSkripsiJudulStatuses(item);
+      if (index < 0 || index >= statuses.length) return;
+      const previousStatuses = Array.isArray(item.statusJudul) ? [...item.statusJudul] : null;
+      const previousOverallStatus = item.status;
+      if (newStatus === 'DISETUJUI') {
+        statuses.fill('PROSES_PENINJAUAN');
+        statuses[index] = 'DISETUJUI';
+      } else statuses[index] = newStatus;
+      item.statusJudul = statuses;
+      item.status = statuses.includes('DISETUJUI') ? 'DISETUJUI' : statuses.includes('REVISI') ? 'REVISI' : statuses.includes('DITOLAK') ? 'DITOLAK' : 'MENUNGGU_KAPRODI';
+      try {
+        await saveAcademicWorkflows();
+        activityLog.unshift({ time: 'Baru saja', actor: 'Kaprodi', text: `Menetapkan status Usulan Judul ${index + 1} milik ${item.nama}: ${skripsiJudulStatusOptions.find(([value]) => value === newStatus)?.[1]}`, type: newStatus === 'DITOLAK' ? 'warning' : 'success' });
+        renderCurrentView(false);
+        await openDetailModal('skripsiJudul', itemId);
+        showToast(`Status Usulan Judul ${index + 1} berhasil diperbarui.`, 'success');
+      } catch (error) {
+        if (previousStatuses) item.statusJudul = previousStatuses;
+        else delete item.statusJudul;
+        item.status = previousOverallStatus;
+        showToast(error.message, 'error');
+        await openDetailModal('skripsiJudul', itemId);
+      }
     }
 
     function renderSkripsiJudulProposalFields(prefix, proposals = []) {
@@ -6449,7 +6557,7 @@
       }
       else if (dataKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('layanan-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('layanan-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('layanan-periode', 'Belum Ditentukan'), dpl: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
       else if (dataKey === 'ujikom') Object.assign(item, { gelombang: document.getElementById('layanan-ujikom-gelombang')?.value || '1', penguji1: document.getElementById('layanan-ujikom-penguji1')?.value || 'Belum Ditentukan', penguji2: document.getElementById('layanan-ujikom-penguji2')?.value || 'Belum Ditentukan', status: document.getElementById('layanan-ujikom-status')?.value || 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: layananUjikomIjazah } });
-      else if (dataKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
+      else if (dataKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (dataKey === 'skripsiSempro') Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', jumlahBimbingan: 'Belum Dicek', jadwalSempro: valueOrDefault('layanan-periode', ''), ruangan: '', penguji1: valueOrDefault('layanan-penguji', ''), penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
       else Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('layanan-periode', ''), ruangan: '', ketuaPenguji: valueOrDefault('layanan-penguji', ''), anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
 
@@ -6483,7 +6591,11 @@
       const proposals = readSkripsiJudulProposals('layanan');
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
       if (!proposals.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
-      Object.assign(item, { nim, nama, judul: proposals[0], judulUsulan: proposals });
+      const currentStatuses = getSkripsiJudulStatuses(item);
+      const updatedStatuses = proposals.map((_, index) => currentStatuses[index] || 'PROSES_PENINJAUAN');
+      Object.assign(item, { nim, nama, judul: proposals[0], judulUsulan: proposals, statusJudul: updatedStatuses });
+      if (updatedStatuses.includes('DISETUJUI')) item.status = 'DISETUJUI';
+      else if (item.status === 'DISETUJUI') item.status = 'MENUNGGU_KAPRODI';
       try {
         await saveAcademicWorkflows();
         closeModal();
@@ -6700,6 +6812,14 @@
       const modalTitle = document.getElementById('modal-title');
       const modalBody = document.getElementById('modal-body');
       const modalFooter = document.getElementById('modal-footer');
+
+      if (dataKey === 'skripsiJudul') {
+        modalTitle.textContent = `${item.nama || 'Mahasiswa'} — ${item.nim || '-'}`;
+        modalBody.innerHTML = `<div class="space-y-4"><div class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7faf8] p-4 text-sm sm:grid-cols-2"><div><span class="block text-xs font-semibold text-slate-500">Nama Mahasiswa</span><strong class="mt-1 block text-slate-900">${htmlEscape(item.nama || '-')}</strong></div><div><span class="block text-xs font-semibold text-slate-500">NIM</span><strong class="mt-1 block font-mono text-slate-900">${htmlEscape(item.nim || '-')}</strong></div></div><section><h4 class="mb-2 font-display text-sm font-bold text-slate-900">Daftar Usulan Judul Skripsi</h4>${renderSkripsiJudulStatusList(item)}</section></div>`;
+        modalFooter.innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70">Tutup</button>`;
+        showModalElement();
+        return;
+      }
 
       const categoryNames = {
         ppl: 'Praktik Pengalaman Lapangan (PPL)',
@@ -7171,6 +7291,10 @@
     async function processItemAction(dataKey, itemId, newStatus) {
       const item = appData[dataKey].find(i => i.id === itemId);
       if (!item) return;
+      if (dataKey === 'skripsiJudul') {
+        showToast(currentRole === 'kaprodi' ? 'Tetapkan status pada setiap usulan judul di Detail.' : 'Penetapan status judul hanya dapat dilakukan oleh Kaprodi.', currentRole === 'kaprodi' ? 'info' : 'error');
+        return;
+      }
 
       const catatanVal = document.getElementById('modal-catatan-input')?.value.trim();
 
@@ -7661,7 +7785,7 @@
       }
       else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-periode', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
       else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: document.getElementById('public-ujikom-gelombang')?.value || '1', penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: publicUjikomIjazah } });
-      else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
+      else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', jumlahBimbingan: 'Belum Dicek', jadwalSempro: valueOrDefault('public-periode', ''), ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
       else Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('public-periode', ''), ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
       appData[serviceKey].unshift(item);
