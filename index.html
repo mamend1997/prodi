@@ -2987,7 +2987,12 @@
     async function syncRouteFromUrl(initial = false) {
       const statusMatch = window.location.pathname.match(/^\/portal-status\/([^/]+)\/?$/i);
       if (statusMatch) {
-        const dataKey = Object.keys(publicServiceNames).find(key => key.toLowerCase() === statusMatch[1].toLowerCase());
+        await loadPublicPortalLinks();
+        const requestedStatusSlug = statusMatch[1].toLowerCase();
+        const dataKey = Object.keys(publicServiceNames).find(key => {
+          const statusSlug = normalizePortalSlug(publicPortalLinks[key]?.statusSlug || getPublicStatusDefaultSlug(key));
+          return statusSlug.toLowerCase() === requestedStatusSlug || key.toLowerCase() === requestedStatusSlug;
+        });
         if (dataKey) {
           await loadPublicPortalLinks();
           await loadIdentitiesFromDatabase();
@@ -7057,10 +7062,24 @@
       renderCurrentView(false);
     }
 
-    function getSkripsiJudulProposals(item) {
+    function normalizeSkripsiJudulProposal(value) {
+      if (value && typeof value === 'object') return {
+        judul: String(value.judul || value.title || '').trim(),
+        masalah: String(value.masalah || value.gap || '').trim(),
+        alasan: String(value.alasan || '').trim()
+      };
+      const judul = String(value || '').trim();
+      return { judul, masalah: '', alasan: '' };
+    }
+
+    function getSkripsiJudulProposalDetails(item) {
       const savedProposals = Array.isArray(item?.judulUsulan) ? item.judulUsulan : [];
       const source = savedProposals.length ? savedProposals : [item?.judul];
-      return source.map(value => String(value || '').trim()).filter(Boolean);
+      return source.map(normalizeSkripsiJudulProposal).filter(proposal => proposal.judul).slice(0, 3);
+    }
+
+    function getSkripsiJudulProposals(item) {
+      return getSkripsiJudulProposalDetails(item).map(proposal => proposal.judul);
     }
 
     const skripsiJudulStatusOptions = [
@@ -7218,9 +7237,9 @@
     }
 
     function renderSkripsiJudulStatusList(item) {
-      const proposals = getSkripsiJudulProposals(item);
+      const proposalDetails = getSkripsiJudulProposalDetails(item);
       const statuses = getSkripsiJudulStatuses(item);
-      const list = proposals.map((proposal, index) => `<li class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_210px] sm:items-center"><div class="min-w-0"><p class="text-[11px] font-semibold text-slate-500">Usulan Judul ${index + 1}</p><p class="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900">${htmlEscape(proposal)}</p></div><div>${currentRole === 'kaprodi' ? `<label class="block text-[11px] font-semibold text-slate-500">Status Judul<select id="skripsi-judul-status-${index}" onchange="setSkripsiJudulProposalStatus('${item.id}', ${index}, this.value)" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none">${skripsiJudulStatusOptions.map(([value, label]) => `<option value="${value}" ${statuses[index] === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : `<div><p class="mb-1 text-[11px] font-semibold text-slate-500">Status Judul</p>${renderSkripsiJudulStatusBadge({ ...item, judulUsulan: [proposal], statusJudul: [statuses[index]] })}</div>`}</div></li>`).join('');
+      const list = proposalDetails.map((proposal, index) => `<li class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_210px] sm:items-center"><div class="min-w-0"><p class="text-[11px] font-semibold text-slate-500">Usulan Judul ${index + 1}</p><p class="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900">${htmlEscape(proposal.judul)}</p><div class="mt-2 space-y-1"><p class="text-[11px] font-semibold text-slate-500">Masalah Utama (Gap Analysys)</p><p class="text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.masalah || 'Belum diisi')}</p><p class="mt-1 text-[11px] font-semibold text-slate-500">Alasan Memilih Judul</p><p class="text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></div></div><div>${currentRole === 'kaprodi' ? `<label class="block text-[11px] font-semibold text-slate-500">Status Judul<select id="skripsi-judul-status-${index}" onchange="setSkripsiJudulProposalStatus('${item.id}', ${index}, this.value)" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none">${skripsiJudulStatusOptions.map(([value, label]) => `<option value="${value}" ${statuses[index] === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : `<div><p class="mb-1 text-[11px] font-semibold text-slate-500">Status Judul</p>${renderSkripsiJudulStatusBadge({ ...item, judulUsulan: [proposal], statusJudul: [statuses[index]] })}</div>`}</div></li>`).join('');
       return `<ol class="space-y-3">${list || '<li class="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-500">Belum ada usulan judul.</li>'}</ol>${currentRole === 'kaprodi' ? '' : '<p class="mt-3 text-xs text-slate-500">Penetapan status judul dilakukan oleh Kaprodi.</p>'}`;
     }
 
@@ -7302,26 +7321,24 @@
     }
 
     function renderSkripsiJudulProposalFields(prefix, proposals = []) {
-      const values = [...proposals];
-      while (values.length < 3) values.push('');
-      return `<div class="sm:col-span-2 space-y-3"><div id="${prefix}-judul-proposals" class="space-y-3">${values.map((title, index) => `<label class="block text-xs font-semibold text-slate-600">Usulan Judul ${index + 1}<textarea id="${prefix}-judul-${index + 1}" data-skripsi-judul-proposal rows="2" ${index === 0 ? 'required' : ''} class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Masukkan usulan judul skripsi ${index + 1}">${htmlEscape(title)}</textarea></label>`).join('')}</div><button type="button" onclick="addSkripsiJudulProposal('${prefix}')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="plus" class="w-4 h-4"></i>Tambah Usulan Judul</button></div>`;
-    }
-
-    function addSkripsiJudulProposal(prefix) {
-      const container = document.getElementById(`${prefix}-judul-proposals`);
-      if (!container) return;
-      const number = container.querySelectorAll('[data-skripsi-judul-proposal]').length + 1;
-      const label = document.createElement('label');
-      label.className = 'block text-xs font-semibold text-slate-600';
-      label.innerHTML = `Usulan Judul ${number}<textarea id="${prefix}-judul-${number}" data-skripsi-judul-proposal rows="2" class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Masukkan usulan judul skripsi ${number}"></textarea>`;
-      container.appendChild(label);
-      refreshIcons();
+      const details = Array.isArray(proposals) ? proposals.map(normalizeSkripsiJudulProposal).slice(0, 3) : [];
+      while (details.length < 3) details.push({ judul: '', masalah: '', alasan: '' });
+      return `<div class="sm:col-span-2 space-y-3"><div id="${prefix}-judul-proposals" class="space-y-3">${details.map((proposal, index) => {
+        const number = index + 1;
+        return `<fieldset class="rounded-xl border border-slate-200 bg-[#f9fbfa] p-3 sm:p-4"><legend class="px-2 text-xs font-bold text-emerald-800">Usulan Judul ${number}</legend><div class="space-y-3"><label class="block text-xs font-semibold text-slate-600">Usulan Judul ${number}<textarea id="${prefix}-judul-${number}" data-skripsi-judul-proposal rows="2" ${number === 1 ? 'required' : ''} class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Masukkan usulan judul skripsi ${number}">${htmlEscape(proposal.judul)}</textarea></label><label class="block text-xs font-semibold text-slate-600">Masalah Utama (Gap Analysys)<textarea id="${prefix}-judul-${number}-masalah" data-skripsi-judul-masalah rows="3" class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Tulis masalah utama atau gap penelitian">${htmlEscape(proposal.masalah)}</textarea></label><label class="block text-xs font-semibold text-slate-600">Alasan Memilih Judul<textarea id="${prefix}-judul-${number}-alasan" data-skripsi-judul-alasan rows="3" class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Tulis alasan memilih judul ini">${htmlEscape(proposal.alasan)}</textarea></label></div></fieldset>`;
+      }).join('')}</div></div>`;
     }
 
     function readSkripsiJudulProposals(prefix) {
-      return [...(document.getElementById(`${prefix}-judul-proposals`)?.querySelectorAll('[data-skripsi-judul-proposal]') || [])]
-        .map(input => input.value.trim())
-        .filter(Boolean);
+      const fields = [...(document.getElementById(`${prefix}-judul-proposals`)?.querySelectorAll('[data-skripsi-judul-proposal]') || [])];
+      return fields.slice(0, 3).map((input, index) => {
+        const number = index + 1;
+        return {
+          judul: input.value.trim(),
+          masalah: document.getElementById(`${prefix}-judul-${number}-masalah`)?.value.trim() || '',
+          alasan: document.getElementById(`${prefix}-judul-${number}-alasan`)?.value.trim() || ''
+        };
+      }).filter(proposal => proposal.judul);
     }
 
     function handleSearch(val) {
@@ -9291,7 +9308,8 @@
       if (rejectDuplicateWorkflowIdentity(dataKey, nim, nama)) return;
       const ujikomWave = dataKey === 'ujikom' ? document.getElementById('layanan-ujikom-gelombang')?.value || '1' : '';
       if (dataKey === 'ujikom' && !validateUjikomGelombangSelection(ujikomWave)) return;
-      const proposedTitles = dataKey === 'skripsiJudul' ? readSkripsiJudulProposals('layanan') : [];
+      const proposedDetails = dataKey === 'skripsiJudul' ? readSkripsiJudulProposals('layanan') : [];
+      const proposedTitles = proposedDetails.map(proposal => proposal.judul);
       if (dataKey === 'skripsiJudul' && !proposedTitles.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
       const semproEligibility = dataKey === 'skripsiSempro' ? validateSemproTitleEligibility(nim) : null;
       if (dataKey === 'skripsiSempro' && !semproEligibility) return;
@@ -9333,7 +9351,7 @@
       }
       else if (dataKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('layanan-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('layanan-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('layanan-periode', 'Belum Ditentukan'), dpl: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false, buktiPembayaran: layananBuktiPembayaran } });
       else if (dataKey === 'ujikom') Object.assign(item, { gelombang: ujikomWave, penguji1: document.getElementById('layanan-ujikom-penguji1')?.value || 'Belum Ditentukan', penguji2: document.getElementById('layanan-ujikom-penguji2')?.value || 'Belum Ditentukan', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: layananUjikomIjazah, buktiPembayaran: layananBuktiPembayaran } });
-      else if (dataKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
+      else if (dataKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedDetails.length ? proposedDetails : proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (dataKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: semproGelombang, pembimbing1: semproPembimbing1, pembimbing2: semproPembimbing2, jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false, buktiPembayaran: layananBuktiPembayaran } });
       else if (dataKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, gelombang: document.getElementById('layanan-sidang-sidang-gelombang')?.value || '1', pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { ...(sidangAkhirBerkas || {}), buktiPembayaran: layananBuktiPembayaran } });
       else Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('layanan-periode', ''), ruangan: '', ketuaPenguji: valueOrDefault('layanan-penguji', ''), anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
@@ -9369,7 +9387,8 @@
       if (!guardWorkflowRecordMutation('skripsiJudul', itemId, 'mengedit')) return;
       const nim = document.getElementById('layanan-mahasiswa-nim')?.value || '';
       const nama = document.getElementById('layanan-mahasiswa-nama')?.value || '';
-      const proposals = readSkripsiJudulProposals('layanan');
+      const proposalDetails = readSkripsiJudulProposals('layanan');
+      const proposals = proposalDetails.map(proposal => proposal.judul);
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
       if (!proposals.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
       const identityChanged = normalizeWorkflowIdentity(nim) !== normalizeWorkflowIdentity(item.nim) || normalizeWorkflowIdentity(nama) !== normalizeWorkflowIdentity(item.nama);
@@ -9377,7 +9396,7 @@
       const previousStatus = item.status;
       const currentStatuses = getSkripsiJudulStatuses(item);
       const updatedStatuses = proposals.map((_, index) => currentStatuses[index] || 'PROSES_PENINJAUAN');
-      Object.assign(item, { nim, nama, judul: proposals[0], judulUsulan: proposals, statusJudul: updatedStatuses });
+      Object.assign(item, { nim, nama, judul: proposals[0], judulUsulan: proposalDetails, statusJudul: updatedStatuses });
       if (updatedStatuses.includes('DISETUJUI')) item.status = 'DISETUJUI';
       else if (item.status === 'DISETUJUI') item.status = 'MENUNGGU_KAPRODI';
       if (item.status !== previousStatus) appendPortalStatusHistory(item, item.status, currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', item.catatan || '', 'Perubahan pengajuan judul');
@@ -10319,8 +10338,13 @@
       return `${window.location.origin}/portal/${dataKey}/${encodeURIComponent(slug)}`;
     }
 
+    function getPublicStatusDefaultSlug(dataKey) {
+      return `${defaultPublicSlugs[dataKey] || dataKey}-status`;
+    }
+
     function getPublicStatusUrl(dataKey) {
-      return `${window.location.origin}/portal-status/${encodeURIComponent(dataKey)}`;
+      const statusSlug = normalizePortalSlug(publicPortalLinks[dataKey]?.statusSlug || getPublicStatusDefaultSlug(dataKey));
+      return `${window.location.origin}/portal-status/${encodeURIComponent(statusSlug)}`;
     }
 
     function getPortalStatusTone(status) {
@@ -10509,18 +10533,56 @@
               <div>
                 <div class="flex flex-wrap gap-2"><input id="portal-slug-input" value="${config.slug}" oninput="this.value=normalizePortalSlug(this.value)" class="min-w-0 flex-1 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"><button onclick="generateRandomPortalSlug('${dataKey}')" class="btn-press shrink-0 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700"><i data-lucide="shuffle" class="mr-1 inline h-3.5 w-3.5"></i>Acak</button><button onclick="resetPublicPortalSlug('${dataKey}')" class="btn-press shrink-0 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">Reset Default</button></div>
               </div>
-              <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700"><input id="portal-enabled" type="checkbox" ${config.enabled ? 'checked' : ''} class="accent-emerald-700"> Portal aktif dan dapat diakses mahasiswa</label>
+              <div class="flex flex-wrap items-center gap-2"><label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700"><input id="portal-enabled" type="checkbox" ${config.enabled ? 'checked' : ''} class="accent-emerald-700"> Portal aktif dan dapat diakses mahasiswa</label><button type="button" onclick="window.open(document.getElementById('portal-public-link').value, '_blank')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="external-link" class="h-3.5 w-3.5"></i>Buka Link</button></div>
             </div>
             <div class="text-center">
               <div id="portal-qr-box" class="w-[150px] h-[150px] mx-auto rounded-xl border border-slate-200 bg-white p-2 flex items-center justify-center text-slate-400 text-xs">QR Code</div>
               <button onclick="downloadPortalQr()" class="btn-press mt-2 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold"><i data-lucide="download" class="w-3.5 h-3.5"></i>Unduh QR</button>
             </div>
           </div>
-          ${dataKey === 'surveiKepuasan' ? '' : `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="text-sm font-bold text-slate-800">Portal Status Mahasiswa</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Status terkini, catatan revisi/penolakan, dan riwayat pengajuan mahasiswa.</p></div><i data-lucide="list-checks" class="h-5 w-5 text-emerald-700"></i></div><div class="mt-3 flex flex-wrap gap-2"><input id="portal-status-link" readonly value="${statusUrl}" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"><button onclick="copyTextToClipboard(document.getElementById('portal-status-link').value)" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="copy" class="h-3.5 w-3.5"></i>Salin Link</button><button onclick="window.open(document.getElementById('portal-status-link').value,'_blank')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="external-link" class="h-3.5 w-3.5"></i>Buka Portal Status</button></div></section>`}
+          ${dataKey === 'surveiKepuasan' ? '' : `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="text-sm font-bold text-slate-800">Portal Status Mahasiswa</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Status terkini, catatan revisi/penolakan, dan riwayat pengajuan mahasiswa.</p></div><i data-lucide="list-checks" class="h-5 w-5 text-emerald-700"></i></div><div class="mt-3 flex flex-wrap items-end gap-2"><div class="min-w-[240px] flex-1"><label class="mb-1 block text-[11px] font-semibold text-slate-600">Custom Slug Portal Status</label><div class="flex gap-2"><input id="portal-status-slug-input" value="${htmlEscape(publicPortalLinks[dataKey]?.statusSlug || getPublicStatusDefaultSlug(dataKey))}" oninput="this.value=normalizePortalSlug(this.value)" class="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs"><button type="button" onclick="generateRandomStatusPortalSlug('${dataKey}')" class="btn-press rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-700">Acak</button><button type="button" onclick="resetPublicStatusPortalSlug('${dataKey}')" class="btn-press rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-700">Reset</button></div></div><div id="portal-status-qr-box" class="h-20 w-20 shrink-0 rounded-lg border border-slate-200 bg-white p-1 text-center text-[10px]">QR</div><button type="button" onclick="downloadPortalStatusQr()" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="download" class="h-3.5 w-3.5"></i>Unduh QR</button></div><div class="mt-3 flex flex-wrap gap-2"><input id="portal-status-link" readonly value="${statusUrl}" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"><button onclick="copyTextToClipboard(document.getElementById('portal-status-link').value)" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="copy" class="h-3.5 w-3.5"></i>Salin Link</button><button onclick="window.open(document.getElementById('portal-status-link').value,'_blank')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="external-link" class="h-3.5 w-3.5"></i>Buka Portal Status</button></div></section>`}
         </div>`;
-      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button><button onclick="window.open(document.getElementById('portal-public-link').value, '_blank')" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700">Buka Link</button><button onclick="applyPublicPortalSlug('${dataKey}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Custom Link</button>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button><button onclick="applyPublicPortalSlug('${dataKey}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Custom Link</button>`;
       showModalElement();
       renderPortalQr(url);
+      renderPortalStatusQr(statusUrl);
+    }
+
+    async function renderPortalStatusQr(text) {
+      const box = document.getElementById('portal-status-qr-box');
+      if (!box) return;
+      box.dataset.qrUrl = text;
+      delete box.dataset.dataUrl;
+      const url = `/api/portal-qr?text=${encodeURIComponent(text)}&v=${Date.now()}`;
+      box.innerHTML = `<img src="${url}" alt="QR Code Portal Status" class="h-full w-full object-contain">`;
+      try {
+        const response = await fetch(url);
+        const blob = await response.blob();
+        if (!response.ok) throw new Error('QR status gagal dibuat');
+        const reader = new FileReader();
+        reader.onload = () => { if (box.dataset.qrUrl === text) box.dataset.dataUrl = reader.result; };
+        reader.readAsDataURL(blob);
+      } catch (error) { if (box.dataset.qrUrl === text) box.textContent = 'QR gagal dibuat'; }
+    }
+
+    function generateRandomStatusPortalSlug(dataKey) {
+      const input = document.getElementById('portal-status-slug-input');
+      if (input) input.value = `${dataKey}-status-${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    function resetPublicStatusPortalSlug(dataKey) {
+      const input = document.getElementById('portal-status-slug-input');
+      if (input) input.value = getPublicStatusDefaultSlug(dataKey);
+    }
+
+    function downloadPortalStatusQr() {
+      const box = document.getElementById('portal-status-qr-box');
+      const dataUrl = box?.dataset.dataUrl;
+      if (!dataUrl) { showToast('QR Portal Status belum tersedia.', 'warning'); return; }
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = 'portal-status-pundakprodi.png';
+      link.click();
     }
 
     async function renderPortalQr(text) {
@@ -10559,11 +10621,20 @@
       if (!slug) { showToast('Slug publik tidak boleh kosong.', 'error'); return; }
       const conflict = Object.entries(publicPortalLinks).find(([key, value]) => key !== dataKey && value.slug === slug);
       if (conflict) { showToast('Slug sudah digunakan layanan lain. Gunakan slug berbeda.', 'error'); return; }
-      publicPortalLinks[dataKey] = { slug, enabled: document.getElementById('portal-enabled')?.checked !== false };
+      const statusSlugInput = document.getElementById('portal-status-slug-input');
+      const statusSlug = normalizePortalSlug(statusSlugInput?.value || publicPortalLinks[dataKey]?.statusSlug || getPublicStatusDefaultSlug(dataKey));
+      if (!statusSlug) { showToast('Slug Portal Status tidak boleh kosong.', 'error'); return; }
+      const statusConflict = Object.entries(publicPortalLinks).find(([key, value]) => key !== dataKey && (normalizePortalSlug(value.statusSlug || getPublicStatusDefaultSlug(key)) === statusSlug));
+      if (statusConflict) { showToast('Slug Portal Status sudah digunakan layanan lain. Gunakan slug berbeda.', 'error'); return; }
+      publicPortalLinks[dataKey] = { slug, statusSlug, enabled: document.getElementById('portal-enabled')?.checked !== false };
       await savePublicPortalLinks();
       const url = getPublicPortalUrl(dataKey);
       document.getElementById('portal-public-link').value = url;
       await renderPortalQr(url);
+      const statusUrl = getPublicStatusUrl(dataKey);
+      const statusLink = document.getElementById('portal-status-link');
+      if (statusLink) statusLink.value = statusUrl;
+      await renderPortalStatusQr(statusUrl);
       showToast('Pengaturan portal publik berhasil diterapkan.', 'success');
     }
 
@@ -11022,7 +11093,8 @@
       const publicSemproGelombang = serviceKey === 'skripsiSempro' ? document.getElementById('public-sempro-gelombang')?.value || '1' : '';
       if (serviceKey === 'ujikom' && !validateUjikomGelombangSelection(publicUjikomWave)) return;
       if (serviceKey === 'skripsiSempro' && !validateSemproGelombangSelection(publicSemproGelombang)) return;
-      const proposedTitles = serviceKey === 'skripsiJudul' ? readSkripsiJudulProposals('public') : [];
+      const proposedDetails = serviceKey === 'skripsiJudul' ? readSkripsiJudulProposals('public') : [];
+      const proposedTitles = proposedDetails.map(proposal => proposal.judul);
       if (serviceKey === 'skripsiJudul' && !proposedTitles.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
       if (serviceKey === 'ujikom') {
         const file = publicUjikomIjazah;
@@ -11059,7 +11131,7 @@
       }
       else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false, buktiPembayaran: publicBuktiPembayaranPayload } });
       else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: publicUjikomWave, penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: publicUjikomIjazah, buktiPembayaran: publicBuktiPembayaranPayload } });
-      else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
+      else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedDetails.length ? proposedDetails : proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: publicSemproGelombang, pembimbing1: 'Belum Ditentukan', pembimbing2: 'Belum Ditentukan', jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false, buktiPembayaran: publicBuktiPembayaranPayload } });
       else if (serviceKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, gelombang: document.getElementById('public-sidang-sidang-gelombang')?.value || '1', pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { ...(sidangAkhirBerkas || {}), buktiPembayaran: publicBuktiPembayaranPayload } });
       else Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('public-periode', ''), ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
