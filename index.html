@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"> 
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PundakProdi — Sistem Layanan & Operasional Program Studi</title>
+  <title>PundakProdi â€” Sistem Layanan & Operasional Program Studi</title>
   <script>
     (function () {
       var isPublicPortalRoute = /^\/(?:portal\/[^/]+\/[^/]+|portal-status\/[^/]+)\/?$/i.test(window.location.pathname);
@@ -717,6 +717,22 @@
 
     const kelasMahasiswaOptions = ['Reguler A', 'Reguler B', 'Reguler C', 'Non Reguler (Kelas Karyawan)'];
     const sistemKuliahOptions = ['Reguler', 'Non Reguler', 'Non Reguler Pindahan', 'Non Reguler A', 'Non Reguler B', 'Non Reguler C', 'Non Reguler D', 'Non Reguler PB', 'Non Reguler PA', 'Non Reguler X', 'Non Reguler Y', 'Non Reguler Kerjasama', 'Non Reguler E', 'Non Reguler F', 'Non Reguler G', 'Non Reguler H', 'Non Reguler I', 'Non Reguler J', 'Non Reguler Konversi', 'Non Reguler K', 'Non Reguler L', 'Non Reguler RPL'];
+    const kelasPerkuliahanOptions = ['Kelas A', 'Kelas B', 'Kelas C', 'Kelas D', 'Kelas E', 'Kelas F', 'Kelas G', 'Kelas H'];
+
+    function normalizeSistemKuliah(value) {
+      const normalized = String(value || '').trim();
+      return sistemKuliahOptions.includes(normalized) ? normalized : 'Reguler';
+    }
+
+    function normalizeKelasPerkuliahan(value) {
+      const normalized = String(value || '').trim();
+      if (kelasPerkuliahanOptions.includes(normalized)) return normalized;
+      const legacyMatch = normalized.match(/^[A-H]$/i);
+      if (legacyMatch) return `Kelas ${normalized.toUpperCase()}`;
+      const oldMatch = normalized.match(/(?:TI[- ]?)?(?:Kelas |Kelas)?([A-H])/i);
+      if (oldMatch) return `Kelas ${oldMatch[1].toUpperCase()}`;
+      return 'Kelas A';
+    }
 
     function getDynamicAngkatanOptions() {
       const currentYear = new Date().getFullYear();
@@ -865,7 +881,7 @@
         const phoneMatch = legacyContact.match(/(?:\+?62|0)[\d\s-]{8,}/);
         if (phoneMatch) {
           picPhone = picPhone || phoneMatch[0].replace(/\s+/g, '').trim();
-          picName = picName || legacyContact.replace(phoneMatch[0], '').replace(/\s[-–]\s*$/, '').replace(/[-–]\s*$/, '').trim();
+          picName = picName || legacyContact.replace(phoneMatch[0], '').replace(/\s[-â€“]\s*$/, '').replace(/[-â€“]\s*$/, '').trim();
         } else if (!picName) {
           picName = legacyContact;
         }
@@ -922,7 +938,7 @@
     };
 
     const satisfactionSurveySections = [
-      { key: 'A', title: 'Bagian A — Kepuasan Terhadap Program Studi', questions: [
+      { key: 'A', title: 'Bagian A â€” Kepuasan Terhadap Program Studi', questions: [
         'Program Studi memberikan pelayanan akademik yang baik kepada mahasiswa',
         'Informasi akademik disampaikan secara jelas dan tepat waktu',
         'Kurikulum yang diterapkan sesuai dengan kebutuhan mahasiswa dan perkembangan ilmu pengetahuan',
@@ -932,7 +948,7 @@
         'Program Studi responsif terhadap saran dan keluhan mahasiswa',
         'Secara umum saya puas terhadap pelayanan Program Studi'
       ] },
-      { key: 'B', title: 'Bagian B — Kepuasan Terhadap Dosen', questions: [
+      { key: 'B', title: 'Bagian B â€” Kepuasan Terhadap Dosen', questions: [
         'Dosen hadir tepat waktu sesuai jadwal perkuliahan',
         'Dosen menguasai materi yang diajarkan',
         'Dosen menjelaskan materi dengan jelas dan mudah dipahami',
@@ -944,7 +960,7 @@
         'Dosen mudah dihubungi untuk konsultasi akademik',
         'Secara umum saya puas terhadap kinerja dosen dalam pembelajaran'
       ] },
-      { key: 'C', title: 'Bagian C — Kepuasan Terhadap Staf / Tenaga Kependidikan', questions: [
+      { key: 'C', title: 'Bagian C â€” Kepuasan Terhadap Staf / Tenaga Kependidikan', questions: [
         'Staf memberikan pelayanan yang ramah dan sopan',
         'Staf memberikan informasi yang jelas dan akurat',
         'Staf melayani kebutuhan administrasi mahasiswa dengan cepat',
@@ -953,7 +969,7 @@
         'Jam pelayanan administrasi sesuai dengan kebutuhan mahasiswa',
         'Secara umum saya puas terhadap pelayanan staf'
       ] },
-      { key: 'D', title: 'Bagian D — Kepuasan Terhadap Fasilitas Pembelajaran', questions: [
+      { key: 'D', title: 'Bagian D â€” Kepuasan Terhadap Fasilitas Pembelajaran', questions: [
         'Ruang kelas nyaman untuk kegiatan perkuliahan',
         'Ketersediaan meja dan kursi mendukung proses pembelajaran',
         'LCD/Proyektor tersedia dan berfungsi dengan baik',
@@ -1099,7 +1115,7 @@
     }
 
     function formatStudentSurveyScore(score) {
-      return score === null || score === undefined ? '—' : Number(score).toFixed(2);
+      return score === null || score === undefined ? 'â€”' : Number(score).toFixed(2);
     }
 
     function setStudentSurveyPeriodFilter(key, value) {
@@ -1157,9 +1173,9 @@
         return `<section class="overflow-hidden rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-3 border-b border-emerald-100 bg-[#f7fcf9] px-4 py-3"><h3 class="text-sm font-bold text-slate-900">${htmlEscape(section.title)}</h3><span class="shrink-0 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-xs font-bold text-emerald-800">Rata-rata ${formatStudentSurveyScore(average)}</span></div><div class="px-4">${questionMarkup}</div></section>`;
       }).join('');
       const suggestionsMarkup = satisfactionSurveySuggestionFields.map(([key, label]) => `<div class="rounded-xl border border-slate-200 bg-white p-3"><dt class="text-xs font-bold text-slate-700">${htmlEscape(label)}</dt><dd class="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-600">${htmlEscape(response.suggestions?.[key] || 'Tidak ada saran.')}</dd></div>`).join('');
-      document.getElementById('modal-title').textContent = `Detail Survei — ${htmlEscape(response.semester || '-')} • ${htmlEscape(response.academicYear || '-')}`;
+      document.getElementById('modal-title').textContent = `Detail Survei â€” ${htmlEscape(response.semester || '-')} â€¢ ${htmlEscape(response.academicYear || '-')}`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-list" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="space-y-4">${sectionsMarkup}<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="mb-3 text-sm font-bold text-slate-900">Bagian E — Saran dan Masukan</h3><dl class="space-y-2">${suggestionsMarkup}</dl></section></div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4">${sectionsMarkup}<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="mb-3 text-sm font-bold text-slate-900">Bagian E â€” Saran dan Masukan</h3><dl class="space-y-2">${suggestionsMarkup}</dl></section></div>`;
       document.getElementById('modal-footer').innerHTML = '<button onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>';
       showModalElement();
     }
@@ -1221,7 +1237,7 @@
         const sectionAverages = satisfactionSurveySections.map(section => getStudentSurveyResponseAverage(response, section.key));
         const validAverages = sectionAverages.filter(value => value !== null);
         const overall = validAverages.length ? validAverages.reduce((sum, value) => sum + value, 0) / validAverages.length : null;
-        return `<tr class="align-top hover:bg-emerald-50/40"><td class="w-12 px-3 py-3 text-center"><input type="checkbox" aria-label="Pilih respon ${htmlEscape(response.semester)} ${htmlEscape(response.academicYear)}" onchange="toggleStudentSurveySelection('${htmlEscape(response.id)}', this.checked)" ${satisfactionSurveySelectedIds.has(response.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.semester || '-')}</td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.academicYear || '-')}</td>${sectionAverages.map(value => `<td class="px-3 py-3 text-sm font-semibold text-slate-800">${formatStudentSurveyScore(value)}</td>`).join('')}<td class="px-3 py-3 text-sm font-bold text-emerald-800">${formatStudentSurveyScore(overall)}</td>${satisfactionSurveySuggestionFields.map(([key]) => `<td class="min-w-52 whitespace-pre-wrap px-3 py-3 text-xs leading-relaxed text-slate-700">${htmlEscape(response.suggestions?.[key] || '—')}</td>`).join('')}<td class="w-20 px-3 py-3 text-right"><button type="button" onclick="openStudentSurveyDetailModal('${htmlEscape(response.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Detail" aria-label="Detail survei"><i data-lucide="eye" class="h-4 w-4"></i></button></td></tr>`;
+        return `<tr class="align-top hover:bg-emerald-50/40"><td class="w-12 px-3 py-3 text-center"><input type="checkbox" aria-label="Pilih respon ${htmlEscape(response.semester)} ${htmlEscape(response.academicYear)}" onchange="toggleStudentSurveySelection('${htmlEscape(response.id)}', this.checked)" ${satisfactionSurveySelectedIds.has(response.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.semester || '-')}</td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.academicYear || '-')}</td>${sectionAverages.map(value => `<td class="px-3 py-3 text-sm font-semibold text-slate-800">${formatStudentSurveyScore(value)}</td>`).join('')}<td class="px-3 py-3 text-sm font-bold text-emerald-800">${formatStudentSurveyScore(overall)}</td>${satisfactionSurveySuggestionFields.map(([key]) => `<td class="min-w-52 whitespace-pre-wrap px-3 py-3 text-xs leading-relaxed text-slate-700">${htmlEscape(response.suggestions?.[key] || 'â€”')}</td>`).join('')}<td class="w-20 px-3 py-3 text-right"><button type="button" onclick="openStudentSurveyDetailModal('${htmlEscape(response.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Detail" aria-label="Detail survei"><i data-lucide="eye" class="h-4 w-4"></i></button></td></tr>`;
       }).join('');
       const floatingBar = satisfactionSurveySelectedIds.size ? `<div class="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-emerald-200 bg-white px-3 py-2 shadow-elevated"><span class="whitespace-nowrap text-xs font-semibold text-slate-700">${satisfactionSurveySelectedIds.size} dipilih</span><button type="button" onclick="openDeleteSelectedStudentSurveys()" class="btn-press inline-flex items-center gap-2 rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white"><i data-lucide="trash-2" class="h-4 w-4"></i>Hapus Terpilih</button><button type="button" onclick="clearStudentSurveySelection()" class="btn-press h-8 w-8 rounded-lg border border-slate-200 text-slate-500" title="Batalkan pilihan" aria-label="Batalkan pilihan"><i data-lucide="x" class="mx-auto h-4 w-4"></i></button></div>` : '';
       container.innerHTML = `${floatingBar}<div class="overflow-x-auto"><table class="w-full min-w-[1400px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-12 px-3 py-3 text-center"><input type="checkbox" aria-label="Pilih semua hasil di halaman" onchange="toggleAllStudentSurveySelection(this.checked)" ${allVisibleSelected ? 'checked' : ''} class="accent-emerald-700"></th>${headers.slice(1).map((header, index) => `<th class="px-3 py-3 ${index >= 2 && index <= 6 ? 'text-center' : ''}">${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-100">${rows || `<tr><td colspan="${headers.length}" class="px-4 py-10 text-center text-sm text-slate-500">Tidak ada hasil untuk filter saat ini.</td></tr>`}</tbody></table></div>`;
@@ -1239,8 +1255,8 @@
       }).join('');
       const maxDistribution = Math.max(1, ...analytics.distribution.map(item => item.count));
       const distributionBars = analytics.distribution.map(item => `<div class="grid grid-cols-[2rem_minmax(0,1fr)_3rem] items-center gap-3"><span class="text-xs font-bold text-slate-700">${item.score}</span><div class="h-3 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full ${item.score >= 4 ? 'bg-emerald-600' : item.score === 3 ? 'bg-teal-500' : 'bg-amber-500'}" style="width:${item.count / maxDistribution * 100}%"></div></div><span class="text-right text-xs text-slate-600">${item.count}</span></div>`).join('');
-      const highlight = (title, item, tone) => `<article class="rounded-xl border ${tone} p-4"><p class="text-xs font-bold uppercase tracking-wide">${title}</p><p class="mt-2 text-sm font-semibold leading-relaxed">${item ? htmlEscape(item.question) : 'Belum ada data penilaian.'}</p><p class="mt-2 text-xs">${item ? `Bagian ${item.section} • Rata-rata ${formatStudentSurveyScore(item.average)}` : '—'}</p></article>`;
-      return `<div class="space-y-5"><section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:flex-row sm:items-center sm:justify-between"><div><p class="text-sm text-slate-500">${analytics.respondentCount} responden • Rata-rata ${average} / 5 • ${analytics.category}</p></div><div class="flex flex-wrap gap-2"><button onclick="openPublicPortalModal('surveiKepuasan')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="globe-2" class="h-4 w-4"></i>Portal Publik</button><details class="relative"><summary class="btn-press inline-flex cursor-pointer list-none items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></summary><div class="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportStudentSatisfactionExcel()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Excel (.xlsx)</button><button onclick="exportStudentSatisfactionWord()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Word (.docx)</button><button onclick="exportStudentSatisfactionPdf()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">PDF</button></div></details></div></section><section class="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto] lg:items-end"><label class="text-xs font-semibold text-slate-600">Semester<select onchange="setStudentSurveyPeriodFilter('semester',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${satisfactionSurveyFilters.semester === 'ALL' ? 'selected' : ''}>Semua Semester</option><option value="Ganjil" ${satisfactionSurveyFilters.semester === 'Ganjil' ? 'selected' : ''}>Ganjil</option><option value="Genap" ${satisfactionSurveyFilters.semester === 'Genap' ? 'selected' : ''}>Genap</option></select></label><label class="text-xs font-semibold text-slate-600">Tahun Akademik<select onchange="setStudentSurveyPeriodFilter('academicYear',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Tahun Akademik</option>${yearOptions.map(([value, label]) => `<option value="${htmlEscape(value)}" ${satisfactionSurveyFilters.academicYear === value ? 'selected' : ''}>${htmlEscape(label)}</option>`).join('')}</select></label><label class="text-xs font-semibold text-slate-600">Cari saran/masukan<input type="search" value="${htmlEscape(satisfactionSurveyFilters.search)}" oninput="updateStudentSurveySearch(this.value)" placeholder="Cari kata kunci saran..." class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"></label><button onclick="resetStudentSurveyFilters()" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Reset Filter</button></section><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Jumlah Responden</p><p class="mt-2 text-2xl font-bold text-slate-900">${analytics.respondentCount}</p><p class="mt-1 text-xs text-slate-500">Sesuai filter periode</p></article><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Rata-rata Keseluruhan</p><p class="mt-2 text-2xl font-bold text-emerald-800">${average}<span class="ml-1 text-sm font-semibold text-slate-500">/ 5</span></p><p class="mt-1 text-xs text-slate-500">${analytics.category}</p></article>${highlight('Poin Kepuasan Tertinggi', analytics.highest, 'border-emerald-200 bg-emerald-50/70 text-emerald-900')}${highlight('Poin Kepuasan Terendah', analytics.lowest, 'border-amber-200 bg-amber-50/70 text-amber-950')}</section><section class="grid grid-cols-1 gap-4 xl:grid-cols-2"><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Rata-rata Skor per Bagian</h3><div class="mt-4 space-y-4">${sectionBars}</div><p class="mt-3 text-[11px] text-slate-500">Skala rata-rata dari 1 (Sangat Tidak Puas) hingga 5 (Sangat Puas).</p></article><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Distribusi Jawaban Skala 1–5</h3><div class="mt-4 space-y-4">${distributionBars}</div><p class="mt-3 text-[11px] text-slate-500">Jumlah seluruh penilaian pada periode terpilih: ${analytics.totalRatings}.</p></article></section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-5 py-4"><h3 class="font-display text-sm font-bold text-slate-900">Tabel Rekap Hasil</h3><p class="mt-1 text-xs text-slate-500">Rekap anonim berdasarkan periode akademik, skor bagian A–D, dan saran Bagian E.</p></div><div id="survey-results-table-container"></div></section></div>`;
+      const highlight = (title, item, tone) => `<article class="rounded-xl border ${tone} p-4"><p class="text-xs font-bold uppercase tracking-wide">${title}</p><p class="mt-2 text-sm font-semibold leading-relaxed">${item ? htmlEscape(item.question) : 'Belum ada data penilaian.'}</p><p class="mt-2 text-xs">${item ? `Bagian ${item.section} â€¢ Rata-rata ${formatStudentSurveyScore(item.average)}` : 'â€”'}</p></article>`;
+      return `<div class="space-y-5"><section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:flex-row sm:items-center sm:justify-between"><div><p class="text-sm text-slate-500">${analytics.respondentCount} responden â€¢ Rata-rata ${average} / 5 â€¢ ${analytics.category}</p></div><div class="flex flex-wrap gap-2"><button onclick="openPublicPortalModal('surveiKepuasan')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="globe-2" class="h-4 w-4"></i>Portal Publik</button><details class="relative"><summary class="btn-press inline-flex cursor-pointer list-none items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></summary><div class="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportStudentSatisfactionExcel()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Excel (.xlsx)</button><button onclick="exportStudentSatisfactionWord()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Word (.docx)</button><button onclick="exportStudentSatisfactionPdf()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">PDF</button></div></details></div></section><section class="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto] lg:items-end"><label class="text-xs font-semibold text-slate-600">Semester<select onchange="setStudentSurveyPeriodFilter('semester',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${satisfactionSurveyFilters.semester === 'ALL' ? 'selected' : ''}>Semua Semester</option><option value="Ganjil" ${satisfactionSurveyFilters.semester === 'Ganjil' ? 'selected' : ''}>Ganjil</option><option value="Genap" ${satisfactionSurveyFilters.semester === 'Genap' ? 'selected' : ''}>Genap</option></select></label><label class="text-xs font-semibold text-slate-600">Tahun Akademik<select onchange="setStudentSurveyPeriodFilter('academicYear',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Tahun Akademik</option>${yearOptions.map(([value, label]) => `<option value="${htmlEscape(value)}" ${satisfactionSurveyFilters.academicYear === value ? 'selected' : ''}>${htmlEscape(label)}</option>`).join('')}</select></label><label class="text-xs font-semibold text-slate-600">Cari saran/masukan<input type="search" value="${htmlEscape(satisfactionSurveyFilters.search)}" oninput="updateStudentSurveySearch(this.value)" placeholder="Cari kata kunci saran..." class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"></label><button onclick="resetStudentSurveyFilters()" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Reset Filter</button></section><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Jumlah Responden</p><p class="mt-2 text-2xl font-bold text-slate-900">${analytics.respondentCount}</p><p class="mt-1 text-xs text-slate-500">Sesuai filter periode</p></article><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Rata-rata Keseluruhan</p><p class="mt-2 text-2xl font-bold text-emerald-800">${average}<span class="ml-1 text-sm font-semibold text-slate-500">/ 5</span></p><p class="mt-1 text-xs text-slate-500">${analytics.category}</p></article>${highlight('Poin Kepuasan Tertinggi', analytics.highest, 'border-emerald-200 bg-emerald-50/70 text-emerald-900')}${highlight('Poin Kepuasan Terendah', analytics.lowest, 'border-amber-200 bg-amber-50/70 text-amber-950')}</section><section class="grid grid-cols-1 gap-4 xl:grid-cols-2"><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Rata-rata Skor per Bagian</h3><div class="mt-4 space-y-4">${sectionBars}</div><p class="mt-3 text-[11px] text-slate-500">Skala rata-rata dari 1 (Sangat Tidak Puas) hingga 5 (Sangat Puas).</p></article><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Distribusi Jawaban Skala 1â€“5</h3><div class="mt-4 space-y-4">${distributionBars}</div><p class="mt-3 text-[11px] text-slate-500">Jumlah seluruh penilaian pada periode terpilih: ${analytics.totalRatings}.</p></article></section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-5 py-4"><h3 class="font-display text-sm font-bold text-slate-900">Tabel Rekap Hasil</h3><p class="mt-1 text-xs text-slate-500">Rekap anonim berdasarkan periode akademik, skor bagian Aâ€“D, dan saran Bagian E.</p></div><div id="survey-results-table-container"></div></section></div>`;
     }
 
     function renderStudentSurveyQuestion(sectionKey, index, question) {
@@ -1259,7 +1275,7 @@
       const years = [...new Set([...getStudentSurveyYearOptions().map(([year]) => year), currentAcademicYear, '2027/2028', '2028/2029'])].sort((a, b) => b.localeCompare(a, 'id'));
       const sections = satisfactionSurveySections.map(section => `<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-emerald-100 bg-[#f7fcf9] px-4 py-3.5 sm:px-5"><h2 class="font-display text-sm font-bold text-emerald-950">${htmlEscape(section.title)}</h2></div><div class="px-4 sm:px-5">${section.questions.map((question, index) => renderStudentSurveyQuestion(section.key, index, question)).join('')}</div></section>`).join('');
       const suggestionFields = satisfactionSurveySuggestionFields.map(([key, label], index) => `<label class="block text-sm font-medium text-slate-700">${index + 1}. ${htmlEscape(label)}<textarea name="suggestion-${key}" rows="3" class="mt-2 w-full resize-y rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Tuliskan saran atau masukan (opsional)"></textarea></label>`).join('');
-      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-4xl"><header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 sm:h-20 sm:w-20">${logoUrl ? `<img src="${htmlEscape(logoUrl)}" alt="Logo ${htmlEscape(prodiName)}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 font-display text-lg font-bold sm:text-xl">Survei Kepuasan Mahasiswa Terhadap Layanan Prodi</h1></div></div></header><form id="student-satisfaction-survey-form" onsubmit="submitStudentSatisfactionSurvey(event)" class="space-y-4"><section class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-soft sm:p-5"><h2 class="font-display text-sm font-bold text-slate-900">Periode Survei</h2><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><label class="text-xs font-semibold text-slate-600">Semester<select name="semester" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih Semester</option><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></label><label class="text-xs font-semibold text-slate-600">Tahun Akademik<select name="academicYear" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih Tahun Akademik</option>${years.map(year => `<option value="${htmlEscape(year)}" ${year === currentAcademicYear ? 'selected' : ''}>${htmlEscape(year)}</option>`).join('')}</select></label></div><p class="mt-3 text-xs text-slate-500">Skala: 1 Sangat Tidak Puas • 2 Tidak Puas • 3 Cukup Puas • 4 Puas • 5 Sangat Puas</p></section>${sections}<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-emerald-100 bg-[#f7fcf9] px-4 py-3.5 sm:px-5"><h2 class="font-display text-sm font-bold text-emerald-950">Bagian E — Saran dan Masukan</h2></div><div class="space-y-4 p-4 sm:p-5">${suggestionFields}</div></section><div class="flex justify-end pb-2"><button type="submit" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-semibold text-white"><i data-lucide="send" class="h-4 w-4"></i>Kirim Survei</button></div></form></div></div>`;
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-4xl"><header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 sm:h-20 sm:w-20">${logoUrl ? `<img src="${htmlEscape(logoUrl)}" alt="Logo ${htmlEscape(prodiName)}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 font-display text-lg font-bold sm:text-xl">Survei Kepuasan Mahasiswa Terhadap Layanan Prodi</h1></div></div></header><form id="student-satisfaction-survey-form" onsubmit="submitStudentSatisfactionSurvey(event)" class="space-y-4"><section class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-soft sm:p-5"><h2 class="font-display text-sm font-bold text-slate-900">Periode Survei</h2><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><label class="text-xs font-semibold text-slate-600">Semester<select name="semester" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih Semester</option><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></label><label class="text-xs font-semibold text-slate-600">Tahun Akademik<select name="academicYear" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih Tahun Akademik</option>${years.map(year => `<option value="${htmlEscape(year)}" ${year === currentAcademicYear ? 'selected' : ''}>${htmlEscape(year)}</option>`).join('')}</select></label></div><p class="mt-3 text-xs text-slate-500">Skala: 1 Sangat Tidak Puas â€¢ 2 Tidak Puas â€¢ 3 Cukup Puas â€¢ 4 Puas â€¢ 5 Sangat Puas</p></section>${sections}<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-emerald-100 bg-[#f7fcf9] px-4 py-3.5 sm:px-5"><h2 class="font-display text-sm font-bold text-emerald-950">Bagian E â€” Saran dan Masukan</h2></div><div class="space-y-4 p-4 sm:p-5">${suggestionFields}</div></section><div class="flex justify-end pb-2"><button type="submit" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-semibold text-white"><i data-lucide="send" class="h-4 w-4"></i>Kirim Survei</button></div></form></div></div>`;
       refreshIcons();
     }
 
@@ -1731,7 +1747,7 @@
           sksLulus: 118,
           instansi: 'PT Telkom Indonesia (Divisi Digital Service)',
           lokasi: 'Bandung, Jawa Barat',
-          periode: '1 Feb 2026 – 30 Apr 2026',
+          periode: '1 Feb 2026 â€“ 30 Apr 2026',
           berkas: { transkrip: true, suratPengantar: true, proposalPPL: true },
           status: 'MENUNGGU_KAPRODI',
           keteranganKerja: 'Sudah Kerja',
@@ -1747,7 +1763,7 @@
           sksLulus: 112,
           instansi: 'Dinas Komunikasi dan Informatika Kab. Ciamis',
           lokasi: 'Ciamis, Jawa Barat',
-          periode: '1 Feb 2026 – 30 Apr 2026',
+          periode: '1 Feb 2026 â€“ 30 Apr 2026',
           berkas: { transkrip: true, suratPengantar: false, proposalPPL: true },
           status: 'MENUNGGU_STAF',
           keteranganKerja: 'Belum Kerja',
@@ -1763,7 +1779,7 @@
           sksLulus: 116,
           instansi: 'Bank Rakyat Indonesia (Kanwil Jawa Barat)',
           lokasi: 'Bandung, Jawa Barat',
-          periode: '1 Feb 2026 – 30 Apr 2026',
+          periode: '1 Feb 2026 â€“ 30 Apr 2026',
           berkas: { transkrip: true, suratPengantar: true, proposalPPL: true },
           status: 'DISETUJUI',
           keteranganKerja: 'Sudah Kerja',
@@ -1944,7 +1960,7 @@
           pembimbing2: 'Dr. Siti Aminah, S.T., M.T.',
           jumlahBimbingan: '9x Bimbingan (Memenuhi)',
           berkas: { accPembimbing: true, draftProposal: true, kartuBimbingan: true, bebasPlagiasi: true },
-          jadwalSempro: '11 Des 2026 • 10:00 WIB',
+          jadwalSempro: '11 Des 2026 â€¢ 10:00 WIB',
           ruangan: 'Ruang Sidang Utama Lt. 2',
           penguji1: 'Dr. Hendra Wijaya, M.Kom.',
           penguji2: 'Ahmad Fauzi, Ph.D.',
@@ -2000,7 +2016,7 @@
           sksLulus: 146,
           ipk: 3.84,
           berkas: { accSidang: true, bebasPustaka: true, bebasKeuangan: true, bebasPlagiasi: true },
-          jadwalSidang: '17 Des 2026 • 13:00 WIB',
+          jadwalSidang: '17 Des 2026 â€¢ 13:00 WIB',
           ruangan: 'Ruang Sidang Munaqosyah 1',
           ketuaPenguji: 'Dr. Hendra Wijaya, M.Kom.',
           anggotaPenguji: 'Budi Santoso, M.Cs.',
@@ -2021,7 +2037,7 @@
           jalurPendaftaran: 'SNBP',
           gelombang: 'Gelombang 1',
           kurikulum: 'Kurikulum OBE 2024',
-          kelasPerkuliahan: 'TI-A Pagi',
+          kelasPerkuliahan: 'Kelas A',
           ipk: 3.78,
           periodeMasuk: '2023/2024 Ganjil',
           periodeKeluar: 'Belum Lulus'
@@ -2031,12 +2047,13 @@
           nama: 'Rizky Ramadhan Pratama',
           tanggalLahir: '2004-11-23',
           angkatan: '2023',
-          kelas: 'Reguler B',
+          kelas: 'Kelas B',
+          sistemKuliah: 'Reguler',
           jenisPendaftaran: 'Peserta Didik Baru',
           jalurPendaftaran: 'SNBT',
           gelombang: 'Gelombang 2',
           kurikulum: 'Kurikulum OBE 2024',
-          kelasPerkuliahan: 'TI-B Pagi',
+          kelasPerkuliahan: 'Kelas B',
           ipk: 3.45,
           periodeMasuk: '2023/2024 Ganjil',
           periodeKeluar: 'Belum Lulus'
@@ -2045,12 +2062,13 @@
           nim: '220101003',
           nama: 'Anisa Nurul Hidayah',
           angkatan: '2022',
-          kelas: 'Reguler C',
+          kelas: 'Kelas C',
+          sistemKuliah: 'Reguler',
           jenisPendaftaran: 'Peserta Didik Baru',
           jalurPendaftaran: 'Beasiswa KIP',
           gelombang: 'Gelombang 1',
           kurikulum: 'Kurikulum KKNI 2020',
-          kelasPerkuliahan: 'TI-A Pagi',
+          kelasPerkuliahan: 'Kelas A',
           ipk: 3.85,
           periodeMasuk: '2022/2023 Ganjil',
           periodeKeluar: 'Belum Lulus',
@@ -2069,7 +2087,7 @@
           jalurPendaftaran: 'Mandiri',
           gelombang: 'Gelombang 3',
           kurikulum: 'Kurikulum KKNI 2020',
-          kelasPerkuliahan: 'TI-C Malam',
+          kelasPerkuliahan: 'Kelas C',
           ipk: 3.32,
           periodeMasuk: '2022/2023 Genap',
           periodeKeluar: 'Belum Lulus'
@@ -2084,7 +2102,7 @@
           jalurPendaftaran: 'SNBP',
           gelombang: 'Gelombang 1',
           kurikulum: 'Kurikulum OBE 2024',
-          kelasPerkuliahan: 'TI-A Pagi',
+          kelasPerkuliahan: 'Kelas A',
           ipk: 3.91,
           periodeMasuk: '2024/2025 Ganjil',
           periodeKeluar: 'Belum Lulus'
@@ -2099,7 +2117,7 @@
           jalurPendaftaran: 'Mandiri',
           gelombang: 'Gelombang 2',
           kurikulum: 'Kurikulum KKNI 2020',
-          kelasPerkuliahan: 'TI-B Pagi',
+          kelasPerkuliahan: 'Kelas B',
           ipk: 2.94,
           periodeMasuk: '2021/2022 Ganjil',
           periodeKeluar: '2026/2027 Ganjil'
@@ -2862,7 +2880,7 @@
         <div class="space-y-4 py-1">
           <div class="text-center">
             <p class="text-sm font-semibold text-slate-800">Selamat datang, ${account.name}</p>
-            <p class="text-xs text-slate-500 mt-1">${account.roleLabel || 'Pengguna Prodi'} • Menyiapkan Dashboard</p>
+            <p class="text-xs text-slate-500 mt-1">${account.roleLabel || 'Pengguna Prodi'} â€¢ Menyiapkan Dashboard</p>
           </div>
           <div>
             <div class="flex items-center justify-between text-xs font-semibold mb-2">
@@ -3233,7 +3251,7 @@
           <div class="px-5 py-4 border-b border-slate-100"><h3 class="font-display text-sm font-bold text-slate-900">Log Aktivitas</h3></div>
           <div class="p-4 space-y-3 max-h-72 overflow-y-auto">
             ${activityLog.slice(0, 6).map((log, index) => `
-              <div class="flex items-start gap-3"><div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="activity" class="w-4 h-4"></i></div><div class="min-w-0 flex-1"><p class="text-xs text-slate-700 leading-snug">${log.text}</p><p class="text-[11px] text-slate-400 mt-1">${log.actor} • ${log.time}</p></div><button onclick="openDeleteActivityConfirm(${index})" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-rose-100 bg-white text-rose-600 text-[11px] font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Hapus Riwayat</span></button></div>
+              <div class="flex items-start gap-3"><div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="activity" class="w-4 h-4"></i></div><div class="min-w-0 flex-1"><p class="text-xs text-slate-700 leading-snug">${log.text}</p><p class="text-[11px] text-slate-400 mt-1">${log.actor} â€¢ ${log.time}</p></div><button onclick="openDeleteActivityConfirm(${index})" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-rose-100 bg-white text-rose-600 text-[11px] font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Hapus Riwayat</span></button></div>
             `).join('')}
           </div>
         </section>`;
@@ -3299,7 +3317,7 @@
 
     function renderKopSettingsEditor() {
       const rowFields = kopSettings.rows.map((row, index) => `<fieldset class="grid grid-cols-1 sm:grid-cols-12 gap-3 p-3 border border-slate-200 rounded-lg"><legend class="px-1 text-xs font-semibold text-slate-600">Baris ${index + 1}</legend><input data-kop-row="${index}" data-kop-key="text" value="${htmlEscape(row.text)}" oninput="updateKopPreview()" placeholder="Teks kop" class="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-200 text-sm"><select data-kop-row="${index}" data-kop-key="font" onchange="updateKopPreview()" class="sm:col-span-2 px-2 py-2 rounded-lg border border-slate-200 text-sm">${['Times New Roman','Arial','Calibri','Georgia','Helvetica'].map(font => `<option ${row.font === font ? 'selected' : ''}>${font}</option>`).join('')}</select><label class="sm:col-span-1 text-xs text-slate-500">pt<input data-kop-row="${index}" data-kop-key="size" type="number" min="8" max="20" value="${Number(row.size) || 10}" oninput="updateKopPreview()" class="mt-1 w-full px-2 py-2 rounded-lg border border-slate-200"></label><select data-kop-row="${index}" data-kop-key="style" onchange="updateKopPreview()" class="sm:col-span-2 px-2 py-2 rounded-lg border border-slate-200 text-sm"><option value="regular" ${row.style === 'regular' ? 'selected' : ''}>Reguler</option><option value="bold" ${row.style === 'bold' ? 'selected' : ''}>Bold</option><option value="italic" ${row.style === 'italic' ? 'selected' : ''}>Italic</option></select><label class="sm:col-span-3 flex items-center gap-2 text-xs text-slate-500">Warna<input data-kop-row="${index}" data-kop-key="color" type="color" value="${/^#[0-9a-f]{6}$/i.test(row.color) ? row.color : '#000000'}" oninput="updateKopPreview()" class="h-9 w-12"></label></fieldset>`).join('');
-      return `<div class="space-y-5"><div class="flex flex-wrap gap-2"><button onclick="setKopMode('image')" class="px-4 py-2.5 rounded-lg border text-sm font-semibold ${kopSettings.mode === 'image' ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'}">Mode A · Gambar kop lengkap</button><button onclick="setKopMode('lines')" class="px-4 py-2.5 rounded-lg border text-sm font-semibold ${kopSettings.mode === 'lines' ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'}">Mode B · Logo + 5 baris</button></div>
+      return `<div class="space-y-5"><div class="flex flex-wrap gap-2"><button onclick="setKopMode('image')" class="px-4 py-2.5 rounded-lg border text-sm font-semibold ${kopSettings.mode === 'image' ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'}">Mode A Â· Gambar kop lengkap</button><button onclick="setKopMode('lines')" class="px-4 py-2.5 rounded-lg border text-sm font-semibold ${kopSettings.mode === 'lines' ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'}">Mode B Â· Logo + 5 baris</button></div>
         ${kopSettings.mode === 'image' ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div><label class="block text-xs font-semibold mb-2">Gambar kop utuh (PNG/JPG/WEBP)</label><input type="file" accept="image/png,image/jpeg,image/webp" onchange="handleDocumentImageUpload(this,'fullKop')" class="block w-full text-xs"><div class="mt-3 min-h-20 border border-slate-200 p-2 flex items-center justify-center">${kopSettings.fullImage ? `<img src="${kopSettings.fullImage}" style="width:${kopSettings.width}%;height:${kopSettings.height}cm;object-fit:contain">` : '<span class="text-xs text-slate-400">Belum ada gambar kop</span>'}</div><button onclick="resetDocumentImage('fullKop')" class="mt-2 text-xs text-rose-600">Hapus / Reset gambar</button></div><div class="grid grid-cols-2 gap-3"><label class="text-xs font-semibold">Lebar (%)<input data-kop-size="width" type="number" min="30" max="100" value="${kopSettings.width}" oninput="updateKopPreview()" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200"></label><label class="text-xs font-semibold">Tinggi (cm)<input data-kop-size="height" type="number" min="1" max="8" step="0.1" value="${kopSettings.height}" oninput="updateKopPreview()" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200"></label></div></div>` : `<div class="space-y-3"><div><label class="block text-xs font-semibold mb-2">Logo institusi</label><input type="file" accept="image/png,image/jpeg,image/webp" onchange="handleDocumentImageUpload(this,'logo')" class="block w-full text-xs"><div class="mt-2 flex items-center gap-3"><div class="w-16 h-16 border border-slate-200 p-1">${kopSettings.logo ? `<img src="${kopSettings.logo}" class="w-full h-full object-contain">` : '<span class="text-[10px] text-slate-400">Logo</span>'}</div><button onclick="resetDocumentImage('logo')" class="text-xs text-rose-600">Hapus / Reset logo</button></div></div>${rowFields}</div>`}
         <div class="mt-4 border border-slate-200 bg-white p-4"><h3 class="text-xs uppercase font-bold tracking-wide text-slate-500 mb-3">Pratinjau langsung</h3><div id="kop-live-preview">${renderKopHtml()}</div></div><div class="flex flex-wrap justify-end gap-2"><button onclick="resetKopSettings()" class="px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-semibold">Reset Default</button><button onclick="saveDocumentSettings('kop')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-700 text-white text-sm font-semibold"><i data-lucide="save" class="w-4 h-4"></i>Simpan Kop</button></div></div>`;
     }
@@ -3701,7 +3719,7 @@
         if (!normalized.length) throw new Error('File tidak memiliki baris data dosen yang valid.');
         const result = await apiRequest('/api/lecturers/import', { method: 'POST', body: JSON.stringify({ rows: normalized }) });
         await loadLecturersFromDatabase();
-        document.getElementById('dosen-import-summary').innerHTML = `<span class="text-emerald-700 font-semibold">Berhasil: ${result.imported}</span>${result.rejected ? ` • <span class="text-rose-600 font-semibold">Ditolak: ${result.rejected}</span>` : ''}`;
+        document.getElementById('dosen-import-summary').innerHTML = `<span class="text-emerald-700 font-semibold">Berhasil: ${result.imported}</span>${result.rejected ? ` â€¢ <span class="text-rose-600 font-semibold">Ditolak: ${result.rejected}</span>` : ''}`;
         renderCurrentView(false);
         showToast(`Import selesai: ${result.imported} dosen ditambahkan.`, result.rejected ? 'warning' : 'success');
       } catch (error) {
@@ -3876,7 +3894,7 @@
                       <p class="text-slate-700 leading-snug">${log.text}</p>
                       <div class="flex items-center gap-2 text-[11px] text-slate-400">
                         <span class="font-semibold text-slate-600">${log.actor}</span>
-                        <span>•</span>
+                        <span>â€¢</span>
                         <span>${log.time}</span>
                       </div>
                     </div>
@@ -3910,7 +3928,7 @@
           </div>
           
           <div class="flex items-center justify-between text-xs text-slate-600 mb-2">
-            <span>Staf: <strong class="text-slate-800">${waitStaf}</strong> • ACC: <strong class="text-slate-800">${waitKaprodi}</strong></span>
+            <span>Staf: <strong class="text-slate-800">${waitStaf}</strong> â€¢ ACC: <strong class="text-slate-800">${waitKaprodi}</strong></span>
             <span class="font-semibold text-emerald-700">${done}/${total}</span>
           </div>
 
@@ -4053,7 +4071,7 @@
 
         if (!imported) throw new Error('Tidak ada baris instansi yang valid pada file.');
         await saveInstansiPpl();
-        document.getElementById('instansi-import-summary').innerHTML = `<span class="text-emerald-700 font-semibold">Berhasil: ${imported}</span>${rejected ? ` • <span class="text-rose-600 font-semibold">Ditolak: ${rejected}</span>` : ''}`;
+        document.getElementById('instansi-import-summary').innerHTML = `<span class="text-emerald-700 font-semibold">Berhasil: ${imported}</span>${rejected ? ` â€¢ <span class="text-rose-600 font-semibold">Ditolak: ${rejected}</span>` : ''}`;
         renderCurrentView(false);
         showToast(`Import selesai: ${imported} instansi ditambahkan.`, rejected ? 'warning' : 'success');
       } catch (error) {
@@ -4678,7 +4696,7 @@
       await loadSemproGelombangSettings();
       document.getElementById('modal-title').textContent = 'Edit Pengajuan Sempro';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="layanan-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div><div><label for="layanan-mahasiswa-nim-display" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>${renderSemproApprovedTitleField('layanan', item.judul || '')}${renderSemproGelombangField('sempro-edit', getSemproGelombang(item) || '1')}${renderSemproLecturerField('sempro-edit-pembimbing1', 'Dosen Pembimbing 1', item.pembimbing1)}${renderSemproLecturerField('sempro-edit-pembimbing2', 'Dosen Pembimbing 2', item.pembimbing2)}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} â€” ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="layanan-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div><div><label for="layanan-mahasiswa-nim-display" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>${renderSemproApprovedTitleField('layanan', item.judul || '')}${renderSemproGelombangField('sempro-edit', getSemproGelombang(item) || '1')}${renderSemproLecturerField('sempro-edit-pembimbing1', 'Dosen Pembimbing 1', item.pembimbing1)}${renderSemproLecturerField('sempro-edit-pembimbing2', 'Dosen Pembimbing 2', item.pembimbing2)}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveSemproEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Perubahan</button>`;
       showModalElement();
       updateSemproApprovedTitle('layanan', item.nim);
@@ -4848,13 +4866,13 @@
         return;
       }
       error?.classList.add('hidden');
-      if (name) name.textContent = `${file.name} • Membaca file...`;
+      if (name) name.textContent = `${file.name} â€¢ Membaca file...`;
       const reader = new FileReader();
       sidangAkhirFileReadsByTarget[target][key] = new Promise(resolve => {
         reader.onload = () => {
           if (input.dataset.uploadVersion === uploadVersion) {
             sidangAkhirFilesByTarget[target][key] = { name: file.name, type: 'application/pdf', size: file.size, data: reader.result };
-            if (name) name.textContent = `${file.name} • ${formatUjikomFileSize(file.size)}`;
+            if (name) name.textContent = `${file.name} â€¢ ${formatUjikomFileSize(file.size)}`;
           }
           resolve();
         };
@@ -4916,7 +4934,7 @@
       if (!input || !student || !getSidangAkhirSemproEligibility(student.nim).eligible) return;
       document.getElementById(ids.nim).value = student.nim;
       document.getElementById(ids.nama).value = student.nama;
-      input.value = `${student.nama} — ${student.nim}`;
+      input.value = `${student.nama} â€” ${student.nim}`;
       updateSidangAkhirFields(target, student.nim);
       hideAutocompleteDropdown(ids.list);
       input.setAttribute('aria-expanded', 'false');
@@ -5013,9 +5031,9 @@
       if (!guardWorkflowRecordMutation('sidangAkhir', itemId, 'mengedit')) return;
       sidangAkhirFilesByTarget.edit = {};
       sidangAkhirFileReadsByTarget.edit = {};
-      document.getElementById('modal-title').textContent = 'Edit Pengajuan — Sidang Akhir';
+      document.getElementById('modal-title').textContent = 'Edit Pengajuan â€” Sidang Akhir';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="sm:col-span-2 relative" id="sidang-akhir-edit-mahasiswa-combobox"><label for="sidang-akhir-edit-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="sidang-akhir-edit-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sidang-akhir-edit-mahasiswa-list" oninput="filterSidangAkhirMahasiswa('edit', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('edit', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="sidang-akhir-edit-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="sidang-akhir-edit-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="sidang-akhir-edit-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('edit')}${renderSidangAkhirUploadFields('edit', item.berkas || {})}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="sm:col-span-2 relative" id="sidang-akhir-edit-mahasiswa-combobox"><label for="sidang-akhir-edit-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="sidang-akhir-edit-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} â€” ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sidang-akhir-edit-mahasiswa-list" oninput="filterSidangAkhirMahasiswa('edit', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('edit', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="sidang-akhir-edit-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="sidang-akhir-edit-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="sidang-akhir-edit-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('edit')}${renderSidangAkhirUploadFields('edit', item.berkas || {})}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveSidangAkhirEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Perubahan</button>`;
       showModalElement();
       const eligibility = updateSidangAkhirFields('edit', item.nim);
@@ -5090,7 +5108,7 @@
       if (!settings.tanggal) return 'Jadwal belum ditentukan';
       const date = formatPplDateForDisplay(settings.tanggal);
       const time = [settings.jamMulai, settings.jamAkhir].filter(Boolean).join(' - ');
-      return `${date}${time ? ` • ${time}` : ''}`;
+      return `${date}${time ? ` â€¢ ${time}` : ''}`;
     }
 
     function isUjikomGelombangPast(value, now = new Date()) {
@@ -5121,7 +5139,7 @@
 
     function getUjikomGelombangLabel(value) {
       const settings = ujikomGelombangSettings[String(value)] || {};
-      return `Gelombang ${value}${settings.tanggal ? ` — ${getUjikomGelombangSchedule(value)}` : ''}`;
+      return `Gelombang ${value}${settings.tanggal ? ` â€” ${getUjikomGelombangSchedule(value)}` : ''}`;
     }
 
     function renderUjikomGelombangOptions(selectedWave, includeAddOption = true) {
@@ -5150,7 +5168,7 @@
       if (!settings.tanggal) return 'Jadwal belum ditentukan';
       const date = formatPplDateForDisplay(settings.tanggal);
       const time = [settings.jamMulai, settings.jamAkhir].filter(Boolean).join(' - ');
-      return `${date}${time ? ` • ${time}` : ''}`;
+      return `${date}${time ? ` â€¢ ${time}` : ''}`;
     }
 
     function isSemproGelombangPast(value, now = new Date()) {
@@ -5179,7 +5197,7 @@
 
     function getSemproGelombangLabel(value) {
       const settings = semproGelombangSettings[String(value)] || {};
-      return `Gelombang ${value}${settings.tanggal ? ` — ${getSemproGelombangSchedule(value)}` : ''}`;
+      return `Gelombang ${value}${settings.tanggal ? ` â€” ${getSemproGelombangSchedule(value)}` : ''}`;
     }
 
     function renderSemproGelombangOptions(selectedWave, includeAddOption = true) {
@@ -5535,7 +5553,7 @@
     }
 
     function getServiceExportRows(report) {
-      return report.rows.length ? report.rows : [report.headers.map((_, index) => index === 0 ? '—' : index === 1 ? 'Belum ada data pengajuan.' : '—')];
+      return report.rows.length ? report.rows : [report.headers.map((_, index) => index === 0 ? 'â€”' : index === 1 ? 'Belum ada data pengajuan.' : 'â€”')];
     }
 
     async function exportServiceExcel(dataKey) {
@@ -5692,7 +5710,7 @@
       const printWindow = window.open('', '_blank', 'width=1100,height=800');
       if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
       await ensureDocumentSettingsLoaded();
-      const rows = report.rows.length ? report.rows : [report.headers.map((_, index) => index === 0 ? '—' : index === 1 ? 'Belum ada data pengajuan.' : '—')];
+      const rows = report.rows.length ? report.rows : [report.headers.map((_, index) => index === 0 ? 'â€”' : index === 1 ? 'Belum ada data pengajuan.' : 'â€”')];
       const tableRows = rows.map(row => `<tr>${row.map((value, index) => `<td${index === 0 ? ' style="text-align:center"' : ''}>${htmlEscape(value)}</td>`).join('')}</tr>`).join('');
       const approval = getUjikomExportApproval();
       const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan pengesahan" style="max-height:20mm;max-width:45mm;object-fit:contain">` : '';
@@ -6185,7 +6203,7 @@
                 <button type="button" onclick="togglePplFilters()" aria-expanded="${pplFiltersOpen}" aria-controls="ppl-filter-panel" class="btn-press inline-flex shrink-0 items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border ${pplFiltersOpen ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700'} text-xs font-semibold"><i data-lucide="filter" class="w-4 h-4"></i>Filter</button>
               </div>
               ${currentRole === 'staf' ? `<div class="flex flex-wrap gap-2 shrink-0"><button onclick="navigate('ppl-instansi')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="building-2" class="w-4 h-4"></i>Daftar Instansi</button>
-                <div class="relative"><button type="button" onclick="togglePplExportDropdown(event)" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="download" class="w-4 h-4"></i>Export<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button><div id="ppl-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] w-64 rounded-2xl border border-slate-200 bg-white shadow-elevated p-2 z-30"><button onclick="exportPplSuratExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Export Excel</small></span></button><button onclick="printPplSuratPdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Cetak / PDF</small></span></button><div class="border-t border-slate-100 my-1"></div><button onclick="exportPplPresenceExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="clipboard-list" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Excel</small></span></button><button onclick="printPplPresencePdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="printer" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Cetak/PDF</small></span></button></div></div>
+                <div class="relative"><button type="button" onclick="togglePplExportDropdown(event)" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="download" class="w-4 h-4"></i>Export<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button><div id="ppl-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] w-64 rounded-2xl border border-slate-200 bg-white shadow-elevated p-2 z-30"><button onclick="exportPplSuratExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Export Excel</small></span></button><button onclick="printPplSuratPdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Cetak / PDF</small></span></button><div class="border-t border-slate-100 my-1"></div><button onclick="exportPplPresenceExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="clipboard-list" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi â€¢ Excel</small></span></button><button onclick="printPplPresencePdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="printer" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi â€¢ Cetak/PDF</small></span></button></div></div>
                 <button onclick="openPublicPortalModal('ppl')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('ppl', 'staf')" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah / Input Pengajuan</button></div>` : `<div class="flex flex-wrap gap-2 shrink-0"><button onclick="navigate('ppl-instansi')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="building-2" class="w-4 h-4"></i>Daftar Instansi</button>${renderPplExportDropdownMarkup()}<button onclick="openPublicPortalModal('ppl')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('ppl', 'mandiri')" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold shrink-0"><i data-lucide="send" class="w-4 h-4"></i>Ajukan Mandiri</button></div>`}
             </div>
             ${renderPplFilterPanel(rawList)}
@@ -6232,7 +6250,7 @@
         { text: 'UNIVERSITAS ISLAM TASIKMALAYA', font: 'Times New Roman', size: 15, style: 'bold', color: '#000000' },
         { text: 'FAKULTAS TARBIYAH', font: 'Times New Roman', size: 13, style: 'bold', color: '#000000' },
         { text: 'Jl. Peta No. 177, Tasikmalaya', font: 'Times New Roman', size: 9, style: 'regular', color: '#000000' },
-        { text: 'Telp. (0265) 123456 • www.unistas.ac.id', font: 'Times New Roman', size: 9, style: 'regular', color: '#000000' }
+        { text: 'Telp. (0265) 123456 â€¢ www.unistas.ac.id', font: 'Times New Roman', size: 9, style: 'regular', color: '#000000' }
       ]
     };
     const defaultAttendanceTemplate = {
@@ -6543,7 +6561,7 @@
     function parseLegacyPplPeriode(value) {
       const text = String(value || '').trim();
       if (/^\d{4}-\d{2}-\d{2}/.test(text)) {
-        const parts = text.split(/\s+(?:-|–|—|s\.d\.?)\s+/i);
+        const parts = text.split(/\s+(?:-|â€“|â€”|s\.d\.?)\s+/i);
         return { tanggalMulai: parts[0]?.trim() || '', tanggalAkhir: parts[1]?.trim() || '' };
       }
       const monthMap = { jan:'01', feb:'02', mar:'03', apr:'04', mei:'05', jun:'06', jul:'07', agu:'08', sep:'09', okt:'10', nov:'11', des:'12' };
@@ -6580,7 +6598,7 @@
     }
 
     function renderPplExportDropdownMarkup() {
-      return `<div class="relative"><button type="button" onclick="togglePplExportDropdown(event)" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="download" class="w-4 h-4"></i>Export<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button><div id="ppl-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] w-64 rounded-2xl border border-slate-200 bg-white shadow-elevated p-2 z-30"><button onclick="exportPplSuratExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Export Excel</small></span></button><button onclick="printPplSuratPdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Cetak / PDF</small></span></button><div class="border-t border-slate-100 my-1"></div><button onclick="exportPplPresenceExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="clipboard-list" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Excel</small></span></button><button onclick="printPplPresencePdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="printer" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Cetak/PDF</small></span></button></div></div>`;
+      return `<div class="relative"><button type="button" onclick="togglePplExportDropdown(event)" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="download" class="w-4 h-4"></i>Export<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button><div id="ppl-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] w-64 rounded-2xl border border-slate-200 bg-white shadow-elevated p-2 z-30"><button onclick="exportPplSuratExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Export Excel</small></span></button><button onclick="printPplSuratPdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Surat PPL</strong><small class="block text-slate-400">Cetak / PDF</small></span></button><div class="border-t border-slate-100 my-1"></div><button onclick="exportPplPresenceExcel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="clipboard-list" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi â€¢ Excel</small></span></button><button onclick="printPplPresencePdf()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="printer" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir</strong><small class="block text-slate-400">Per Instansi â€¢ Cetak/PDF</small></span></button></div></div>`;
     }
 
     function normalizePplExportMarkup(markup) {
@@ -6588,12 +6606,12 @@
         .replaceAll('onclick="exportPplSuratExcel()"', 'onclick="exportSkPplDocx()"')
         .replaceAll('onclick="printPplSuratPdf()"', 'onclick="printSkPplPdf()"')
         .replaceAll('onclick="exportPplPresenceExcel()"', 'onclick="exportPplPresenceDocx()"')
-        .replace('Surat PPL</strong><small class="block text-slate-400">Export Excel', 'SK PPL — Word</strong><small class="block text-slate-400">Unduh .docx')
-        .replace('Surat PPL</strong><small class="block text-slate-400">Cetak / PDF', 'SK PPL — PDF</strong><small class="block text-slate-400">Cetak / Simpan PDF')
-        .replace('Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Excel', 'Daftar Hadir Pembekalan PPL — Word</strong><small class="block text-slate-400">Unduh .docx')
-        .replace('Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Cetak/PDF', 'Daftar Hadir Pembekalan PPL — PDF</strong><small class="block text-slate-400">Cetak / Simpan PDF')
-        .replace('<i data-lucide="clipboard-list" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir Pembekalan PPL — Word', '<i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir Pembekalan PPL — Word')
-        .replace('<i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>SK PPL — Word', '<i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>SK PPL — Word');
+        .replace('Surat PPL</strong><small class="block text-slate-400">Export Excel', 'SK PPL â€” Word</strong><small class="block text-slate-400">Unduh .docx')
+        .replace('Surat PPL</strong><small class="block text-slate-400">Cetak / PDF', 'SK PPL â€” PDF</strong><small class="block text-slate-400">Cetak / Simpan PDF')
+        .replace('Daftar Hadir</strong><small class="block text-slate-400">Per Instansi â€¢ Excel', 'Daftar Hadir Pembekalan PPL â€” Word</strong><small class="block text-slate-400">Unduh .docx')
+        .replace('Daftar Hadir</strong><small class="block text-slate-400">Per Instansi â€¢ Cetak/PDF', 'Daftar Hadir Pembekalan PPL â€” PDF</strong><small class="block text-slate-400">Cetak / Simpan PDF')
+        .replace('<i data-lucide="clipboard-list" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir Pembekalan PPL â€” Word', '<i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir Pembekalan PPL â€” Word')
+        .replace('<i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>SK PPL â€” Word', '<i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>SK PPL â€” Word');
     }
 
     const renderPplTableViewLegacy = renderPplTableView;
@@ -7020,7 +7038,7 @@
           <p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5"><i data-lucide="map-pin" class="w-3 h-3"></i> ${item.lokasi}</p>
         `;
         col3 = `
-          <span class="text-xs font-medium text-slate-700 block">IPK ${item.ipk} • ${item.sksLulus} SKS</span>
+          <span class="text-xs font-medium text-slate-700 block">IPK ${item.ipk} â€¢ ${item.sksLulus} SKS</span>
           <span class="text-[11px] text-slate-500">${formatPplPeriode(item)}</span>
         `;
       } else if (dataKey === 'kkn') {
@@ -7030,7 +7048,7 @@
         `;
         col3 = `
           <span class="text-xs font-medium text-slate-700 block">${item.kelompok}</span>
-          <span class="text-[11px] text-emerald-700 font-semibold">Bayar: ${item.statusBayar} • ${item.sksLulus} SKS</span>
+          <span class="text-[11px] text-emerald-700 font-semibold">Bayar: ${item.statusBayar} â€¢ ${item.sksLulus} SKS</span>
         `;
       } else if (dataKey === 'ujikom') {
         col2 = `
@@ -7066,7 +7084,7 @@
       } else if (dataKey === 'sidangAkhir') {
         col2 = `
           <p class="font-semibold text-slate-800 line-clamp-2 max-w-md">${item.judul}</p>
-          <p class="text-xs text-slate-500 mt-0.5">P1: ${item.pembimbing1} • IPK ${item.ipk}</p>
+          <p class="text-xs text-slate-500 mt-0.5">P1: ${item.pembimbing1} â€¢ IPK ${item.ipk}</p>
         `;
         col3 = item.jadwalSidang
           ? `<div class="text-xs space-y-0.5">
@@ -7220,7 +7238,7 @@
       const angkatan = String(student?.angkatan || '').trim();
       const kelas = String(student?.kelas || student?.sistemKuliah || '').trim();
       if (!angkatan && !kelas) return { value: 'UNKNOWN', label: 'Belum diketahui' };
-      return { value: `${angkatan || '—'}::${kelas || '—'}`, label: [angkatan ? `Angkatan ${angkatan}` : '', kelas].filter(Boolean).join(' • ') };
+      return { value: `${angkatan || 'â€”'}::${kelas || 'â€”'}`, label: [angkatan ? `Angkatan ${angkatan}` : '', kelas].filter(Boolean).join(' â€¢ ') };
     }
 
     function getLaporanCohortOptions() {
@@ -7290,15 +7308,15 @@
         const wave = getUjikomGelombang(item);
         waveCounts.set(wave, (waveCounts.get(wave) || 0) + 1);
       });
-      const waveSummary = [...waveCounts.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([wave, count]) => `G${wave}: ${count}`).join(' • ') || 'Belum ada peserta';
+      const waveSummary = [...waveCounts.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([wave, count]) => `G${wave}: ${count}`).join(' â€¢ ') || 'Belum ada peserta';
       const titleCount = titles.reduce((count, item) => count + getSkripsiJudulProposals(item).length, 0);
       const assignedPpl = ppl.filter(item => item.instansi || item.pembimbingLapangan).length;
       const approvedUjikom = ujikom.filter(item => item.status === 'DISETUJUI').length;
       return [
-        { label: 'Total Mahasiswa Aktif', value: students.length || 0, detail: `${cohorts.size || 0} angkatan • ${classes.size || 0} kelas`, icon: 'graduation-cap', tone: 'emerald' },
+        { label: 'Total Mahasiswa Aktif', value: students.length || 0, detail: `${cohorts.size || 0} angkatan â€¢ ${classes.size || 0} kelas`, icon: 'graduation-cap', tone: 'emerald' },
         { label: 'Peserta PPL', value: ppl.length || 0, detail: `${assignedPpl} sudah memiliki penempatan/pembimbing`, icon: 'briefcase-business', tone: 'teal' },
-        { label: 'Uji Komprehensif', value: ujikom.length || 0, detail: `${waveSummary} • ${approvedUjikom} disetujui`, icon: 'clipboard-check', tone: 'cyan' },
-        { label: 'Judul & Sidang Akhir', value: (titles.length + sidang.length) || 0, detail: `${titleCount} usulan judul • ${sidang.length} peserta sidang`, icon: 'file-check-2', tone: 'mint' }
+        { label: 'Uji Komprehensif', value: ujikom.length || 0, detail: `${waveSummary} â€¢ ${approvedUjikom} disetujui`, icon: 'clipboard-check', tone: 'cyan' },
+        { label: 'Judul & Sidang Akhir', value: (titles.length + sidang.length) || 0, detail: `${titleCount} usulan judul â€¢ ${sidang.length} peserta sidang`, icon: 'file-check-2', tone: 'mint' }
       ];
     }
 
@@ -7317,7 +7335,7 @@
         const legacyDates = parseLegacyPplPeriode(item.periode || '');
         const mulai = item.tanggalMulai || legacyDates.tanggalMulai;
         const akhir = item.tanggalAkhir || legacyDates.tanggalAkhir;
-        const tanggal = mulai || akhir ? `${mulai ? formatPplDateForDisplay(mulai) : '—'} s.d. ${akhir ? formatPplDateForDisplay(akhir) : '—'}` : item.periode || 'Belum ditentukan';
+        const tanggal = mulai || akhir ? `${mulai ? formatPplDateForDisplay(mulai) : 'â€”'} s.d. ${akhir ? formatPplDateForDisplay(akhir) : 'â€”'}` : item.periode || 'Belum ditentukan';
         return [index + 1, item.nama || '-', item.nim || '-', item.instansi || 'Belum ditentukan', item.pembimbingLapangan || 'Belum Ditentukan', tanggal, getLaporanStatusLabel(item.status)];
       });
     }
@@ -7325,7 +7343,7 @@
     function getLaporanUjikomRows() {
       return getLaporanFilteredRecords('ujikom').map((source, index) => {
         const item = normalizeUjikomRecord(source);
-        return [index + 1, item.nim || '-', item.nama || '-', `Gelombang ${getUjikomGelombang(item)} • ${getUjikomGelombangSchedule(item.gelombang)}`, item.penguji1 || 'Belum Ditentukan', item.penguji2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)];
+        return [index + 1, item.nim || '-', item.nama || '-', `Gelombang ${getUjikomGelombang(item)} â€¢ ${getUjikomGelombangSchedule(item.gelombang)}`, item.penguji1 || 'Belum Ditentukan', item.penguji2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)];
       });
     }
 
@@ -7389,7 +7407,7 @@
       if (laporanActiveTab === 'judulSidang') {
         const rows = [];
         let sequence = 0;
-        if (laporanFilters.modul === 'ALL' || laporanFilters.modul === 'skripsiJudul') getLaporanFilteredRecords('skripsiJudul').forEach(item => rows.push(['Pengajuan Judul', ++sequence, item.nim || '-', item.nama || '-', getSkripsiJudulProposals(item).map((title, titleIndex) => `${titleIndex + 1}. ${title}`).join('\n') || 'Belum ada usulan judul', '—', getLaporanStatusLabel(item.status)]));
+        if (laporanFilters.modul === 'ALL' || laporanFilters.modul === 'skripsiJudul') getLaporanFilteredRecords('skripsiJudul').forEach(item => rows.push(['Pengajuan Judul', ++sequence, item.nim || '-', item.nama || '-', getSkripsiJudulProposals(item).map((title, titleIndex) => `${titleIndex + 1}. ${title}`).join('\n') || 'Belum ada usulan judul', 'â€”', getLaporanStatusLabel(item.status)]));
         if (laporanFilters.modul === 'ALL' || laporanFilters.modul === 'sidangAkhir') getLaporanFilteredRecords('sidangAkhir').forEach(item => rows.push(['Sidang Akhir', ++sequence, item.nim || '-', item.nama || '-', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]));
         return { title: 'REKAP PENGAJUAN JUDUL & SIDANG AKHIR', headers: ['Modul', 'No', 'NIM', 'Nama', 'Usulan Judul / Pembimbing 1', 'Pembimbing 2', 'Status'], rows };
       }
@@ -7444,7 +7462,7 @@
     }
 
     function getLaporanExportRows(report) {
-      return report.rows.length ? report.rows : [report.headers.map((_, index) => index === 0 ? '—' : index === 1 ? 'Belum ada data laporan.' : '—')];
+      return report.rows.length ? report.rows : [report.headers.map((_, index) => index === 0 ? 'â€”' : index === 1 ? 'Belum ada data laporan.' : 'â€”')];
     }
 
     async function exportLaporanExcel() {
@@ -7634,7 +7652,9 @@
             tanggalLahir: m.tanggalLahir || '',
             jenisKelamin: normalizeJenisKelamin(m.jenisKelamin),
             namaIbuKandung: m.namaIbuKandung || '',
-            kelas: normalizeKelasMahasiswa(m.kelas || m.sistemKuliah)
+            sistemKuliah: normalizeSistemKuliah(m.sistemKuliah),
+            kelasPerkuliahan: normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas),
+            kelas: normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas)
           }));
           const currentIds = new Set(appData.mahasiswaAktif.map(m => m.nim));
           selectedMahasiswaIds = new Set([...selectedMahasiswaIds].filter(nim => currentIds.has(nim)));
@@ -7670,7 +7690,7 @@
 
     function openMahasiswaFormModal(editNim = null) {
       const existing = editNim ? appData.mahasiswaAktif.find(m => m.nim === editNim) : null;
-      const d = existing || { nim: '', nama: '', status: 'Aktif', angkatan: '2024', kelas: 'Reguler A', jenisPendaftaran: 'Peserta Didik Baru', jalurPendaftaran: 'SNBP', gelombang: 'Gelombang 1', kurikulum: 'Kurikulum OBE 2024', kelasPerkuliahan: 'TI-A Pagi', ipk: 0, periodeMasuk: '2024/2025 Ganjil', periodeKeluar: 'Belum Lulus', tempatLahir: '', tanggalLahir: '', jenisKelamin: 'Laki-laki', namaIbuKandung: '' };
+      const d = existing || { nim: '', nama: '', status: 'Aktif', angkatan: '2024', kelas: 'Kelas A', sistemKuliah: 'Reguler', jenisPendaftaran: 'Peserta Didik Baru', jalurPendaftaran: 'SNBP', gelombang: 'Gelombang 1', kurikulum: 'Kurikulum OBE 2024', kelasPerkuliahan: 'Kelas A', ipk: 0, periodeMasuk: '2024/2025 Ganjil', periodeKeluar: 'Belum Lulus', tempatLahir: '', tanggalLahir: '', jenisKelamin: 'Laki-laki', namaIbuKandung: '' };
 
       document.getElementById('modal-title').textContent = existing ? 'Edit Mahasiswa' : 'Tambah Mahasiswa';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="graduation-cap" class="w-5 h-5"></i>';
@@ -7680,8 +7700,8 @@
           <div><label for="form-mhs-nim" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="form-mhs-nim" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="30" oninput="this.value=this.value.replace(/\\D/g,'')" onpaste="handleNumericPaste(event, 'form-mhs-nim')" value="${String(d.nim || '').replace(/\D/g, '')}" ${existing ? 'readonly' : ''} placeholder="Nomor induk mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500 ${existing ? 'bg-slate-100' : ''}"></div>
           <div><label for="form-mhs-status" class="block text-xs font-semibold text-slate-600 mb-1.5">Status</label><select id="form-mhs-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(d.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></div>
           <div><label for="form-mhs-angkatan" class="block text-xs font-semibold text-slate-600 mb-1.5">Angkatan</label><select id="form-mhs-angkatan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500">${getDynamicAngkatanSelection(d.angkatan).map(year => `<option value="${year}" ${String(d.angkatan || new Date().getFullYear()) === year ? 'selected' : ''}>${year}</option>`).join('')}</select></div>
-          <div><label for="form-mhs-kelas" class="block text-xs font-semibold text-slate-600 mb-1.5">Kelas</label><select id="form-mhs-kelas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none">${kelasMahasiswaOptions.map(kelas => `<option value="${kelas}" ${normalizeKelasMahasiswa(d.kelas || d.sistemKuliah) === kelas ? 'selected' : ''}>${kelas}</option>`).join('')}</select></div>
           <div><label for="form-mhs-sistem-kuliah" class="block text-xs font-semibold text-slate-600 mb-1.5">Sistem Kuliah</label><select id="form-mhs-sistem-kuliah" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500">${sistemKuliahOptions.map(value => `<option value="${htmlEscape(value)}" ${String(d.sistemKuliah || 'Reguler') === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div>
+          <div><label for="form-mhs-kelas-perkuliahan" class="block text-xs font-semibold text-slate-600 mb-1.5">Kelas Perkuliahan</label><select id="form-mhs-kelas-perkuliahan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500">${kelasPerkuliahanOptions.map(value => `<option value="${value}" ${normalizeKelasPerkuliahan(d.kelasPerkuliahan || d.kelas) === value ? 'selected' : ''}>${value}</option>`).join('')}</select></div>
           <div><label for="form-mhs-tempat-lahir" class="block text-xs font-semibold text-slate-600 mb-1.5">Tempat Lahir</label><input id="form-mhs-tempat-lahir" value="${d.tempatLahir || ''}" placeholder="Contoh: Ciamis" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
           <div><label for="form-mhs-tanggal-lahir" class="block text-xs font-semibold text-slate-600 mb-1.5">Tanggal Lahir</label><input id="form-mhs-tanggal-lahir" type="date" value="${d.tanggalLahir || ''}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
           <div><label for="form-mhs-jenis-kelamin" class="block text-xs font-semibold text-slate-600 mb-1.5">Jenis Kelamin</label><select id="form-mhs-jenis-kelamin" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500"><option value="Laki-laki" ${normalizeJenisKelamin(d.jenisKelamin) === 'Laki-laki' ? 'selected' : ''}>Laki-laki</option><option value="Perempuan" ${normalizeJenisKelamin(d.jenisKelamin) === 'Perempuan' ? 'selected' : ''}>Perempuan</option></select></div>
@@ -7702,13 +7722,13 @@
         nama,
         status,
         angkatan: document.getElementById('form-mhs-angkatan')?.value.trim() || '',
-        kelas: normalizeKelasMahasiswa(document.getElementById('form-mhs-kelas')?.value),
-        sistemKuliah: document.getElementById('form-mhs-sistem-kuliah')?.value || 'Reguler',
+        kelas: normalizeKelasPerkuliahan(document.getElementById('form-mhs-kelas-perkuliahan')?.value),
+        sistemKuliah: normalizeSistemKuliah(document.getElementById('form-mhs-sistem-kuliah')?.value),
         jenisPendaftaran: 'Peserta Didik Baru',
         jalurPendaftaran: 'Mandiri',
         gelombang: 'Gelombang 1',
         kurikulum: 'Kurikulum OBE 2024',
-        kelasPerkuliahan: appData.mahasiswaAktif.find(m => m.nim === nim)?.kelasPerkuliahan || 'TI-A Pagi',
+        kelasPerkuliahan: normalizeKelasPerkuliahan(document.getElementById('form-mhs-kelas-perkuliahan')?.value),
         ipk: appData.mahasiswaAktif.find(m => m.nim === nim)?.ipk ?? 0,
         tempatLahir: document.getElementById('form-mhs-tempat-lahir')?.value.trim() || '',
         tanggalLahir: document.getElementById('form-mhs-tanggal-lahir')?.value || '',
@@ -7800,7 +7820,7 @@
         return String(m.sistemKuliah || '').trim();
       }).filter(Boolean))];
       if (field === 'angkatan') return [...new Set([...getDynamicAngkatanOptions(), ...values])].sort((a, b) => Number(a) - Number(b));
-      if (field === 'kelas') return [...new Set([...kelasMahasiswaOptions, ...values])];
+      if (field === 'kelas') return [...new Set([...kelasPerkuliahanOptions, ...values])];
       return [...new Set([...sistemKuliahOptions, ...values])];
     }
 
@@ -7847,7 +7867,7 @@
         const q = searchQuery.toLowerCase();
         const matchSearch = m.nama.toLowerCase().includes(q) || m.nim.toLowerCase().includes(q);
         const matchAngkatan = mhsFilters.angkatan === 'ALL' || m.angkatan === mhsFilters.angkatan;
-        const matchSistem = mhsFilters.kelas === 'ALL' || normalizeKelasMahasiswa(m.kelas || m.sistemKuliah) === mhsFilters.kelas;
+        const matchSistem = mhsFilters.kelas === 'ALL' || normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas) === mhsFilters.kelas;
         const matchJenis = mhsFilters.jenisPendaftaran === 'ALL' || m.jenisPendaftaran === mhsFilters.jenisPendaftaran;
         const matchJalur = mhsFilters.jalurPendaftaran === 'ALL' || m.jalurPendaftaran === mhsFilters.jalurPendaftaran;
         const matchGelombang = mhsFilters.gelombang === 'ALL' || m.gelombang === mhsFilters.gelombang;
@@ -7935,7 +7955,7 @@
                 <label class="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
                 <select onchange="updateMhsFilter('kelas', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.kelas === 'ALL' ? 'selected' : ''}>Semua Kelas</option>
-                  ${kelasMahasiswaOptions.map(kelas => `<option value="${kelas}" ${mhsFilters.kelas === kelas ? 'selected' : ''}>${kelas}</option>`).join('')}
+                  ${kelasPerkuliahanOptions.map(kelas => `<option value="${kelas}" ${mhsFilters.kelas === kelas ? 'selected' : ''}>${kelas}</option>`).join('')}
                 </select>
               </div>
 
@@ -7988,9 +8008,7 @@
                 <label class="block text-xs font-semibold text-slate-500 mb-1">Kelas Perkuliahan</label>
                 <select onchange="updateMhsFilter('kelasPerkuliahan', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.kelasPerkuliahan === 'ALL' ? 'selected' : ''}>Semua Kelas</option>
-                  <option value="TI-A Pagi" ${mhsFilters.kelasPerkuliahan === 'TI-A Pagi' ? 'selected' : ''}>TI-A Pagi</option>
-                  <option value="TI-B Pagi" ${mhsFilters.kelasPerkuliahan === 'TI-B Pagi' ? 'selected' : ''}>TI-B Pagi</option>
-                  <option value="TI-C Malam" ${mhsFilters.kelasPerkuliahan === 'TI-C Malam' ? 'selected' : ''}>TI-C Malam</option>
+                  ${kelasPerkuliahanOptions.map(value => `<option value="${value}" ${mhsFilters.kelasPerkuliahan === value ? 'selected' : ''}>${value}</option>`).join('')}
                 </select>
               </div>
 
@@ -7999,8 +8017,8 @@
                 <label class="block text-xs font-semibold text-slate-500 mb-1">Range IPK</label>
                 <select onchange="updateMhsFilter('rangeIpk', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.rangeIpk === 'ALL' ? 'selected' : ''}>Semua Range IPK</option>
-                  <option value="CUM_LAUDE" ${mhsFilters.rangeIpk === 'CUM_LAUDE' ? 'selected' : ''}>≥ 3.51 (Cum Laude)</option>
-                  <option value="SANGAT_MEMUASKAN" ${mhsFilters.rangeIpk === 'SANGAT_MEMUASKAN' ? 'selected' : ''}>3.00 – 3.50</option>
+                  <option value="CUM_LAUDE" ${mhsFilters.rangeIpk === 'CUM_LAUDE' ? 'selected' : ''}>â‰¥ 3.51 (Cum Laude)</option>
+                  <option value="SANGAT_MEMUASKAN" ${mhsFilters.rangeIpk === 'SANGAT_MEMUASKAN' ? 'selected' : ''}>3.00 â€“ 3.50</option>
                   <option value="CUKUP" ${mhsFilters.rangeIpk === 'CUKUP' ? 'selected' : ''}>&lt; 3.00 (Perlu Pembinaan)</option>
                 </select>
               </div>
@@ -8069,7 +8087,7 @@
                           </div>
                           <div>
                             <p class="font-bold text-slate-900 text-sm">${m.nama}</p>
-                            <p class="text-slate-500 font-mono">${m.nim} • <span class="text-emerald-700 font-sans font-semibold">Angkatan ${m.angkatan}</span></p>
+                            <p class="text-slate-500 font-mono">${m.nim} â€¢ <span class="text-emerald-700 font-sans font-semibold">Angkatan ${m.angkatan}</span></p>
                           </div>
                         </div>
                       </td>
@@ -8079,7 +8097,7 @@
                       </td>
                       <td class="py-3.5 px-4">
                         <p class="font-semibold text-slate-800">${m.jenisPendaftaran}</p>
-                        <p class="text-slate-500 mt-0.5">${m.jalurPendaftaran} • ${m.gelombang}</p>
+                        <p class="text-slate-500 mt-0.5">${m.jalurPendaftaran} â€¢ ${m.gelombang}</p>
                       </td>
                       <td class="py-3.5 px-4">
                         <span class="text-slate-700 font-medium">${m.kurikulum}</span>
@@ -8144,20 +8162,20 @@
         'Jenis_Kelamin',
         'Nama_Ibu_Kandung',
         'Angkatan',
-        'Kelas',
+        'Sistem_Kuliah',
+        'Kelas_Perkuliahan',
         'Jenis_Pendaftaran',
         'Jalur_Pendaftaran',
         'Gelombang',
         'Kurikulum',
-        'Kelas_Perkuliahan',
         'IPK',
         'Periode_Masuk',
         'Periode_Keluar'
       ];
 
       const sampleRows = [
-        ['240101051', 'Farhan Maulana', 'Ciamis', '2006-03-12', 'Laki-laki', 'Sri Wahyuni', '2024', 'Reguler A', 'Peserta Didik Baru', 'SNBT', 'Gelombang 1', 'Kurikulum OBE 2024', 'TI-A Pagi', '3.67', '2024/2025 Ganjil', 'Belum Lulus'],
-        ['240101052', 'Maya Sari Dewi', 'Tasikmalaya', '2006-07-21', 'Perempuan', 'Rina Marlina', '2024', 'Non Reguler (Kelas Karyawan)', 'Alih Jenjang', 'Mandiri', 'Gelombang 2', 'Kurikulum OBE 2024', 'TI-C Malam', '3.54', '2024/2025 Ganjil', 'Belum Lulus']
+        ['240101051', 'Farhan Maulana', 'Ciamis', '2006-03-12', 'Laki-laki', 'Sri Wahyuni', '2024', 'Reguler', 'Kelas A', 'Peserta Didik Baru', 'SNBT', 'Gelombang 1', 'Kurikulum OBE 2024', '3.67', '2024/2025 Ganjil', 'Belum Lulus'],
+        ['240101052', 'Maya Sari Dewi', 'Tasikmalaya', '2006-07-21', 'Perempuan', 'Rina Marlina', '2024', 'Non Reguler', 'Kelas C', 'Alih Jenjang', 'Mandiri', 'Gelombang 2', 'Kurikulum OBE 2024', '3.54', '2024/2025 Ganjil', 'Belum Lulus']
       ];
 
       if (window.XLSX) {
@@ -8213,7 +8231,6 @@
           <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs text-emerald-950 flex items-center justify-between gap-3">
             <div>
               <p class="font-bold">Gunakan format kolom standar PundakProdi</p>
-              <p class="text-emerald-800/80 mt-0.5">Mencakup: Angkatan, Kelas, Jenis & Jalur Pendaftaran, Gelombang, Kurikulum, Kelas Perkuliahan, IPK, Periode Masuk & Keluar.</p>
             </div>
             <button onclick="downloadTemplateExcel()" class="btn-press shrink-0 px-3 py-2 rounded-lg bg-white text-emerald-800 border border-emerald-300 font-semibold hover:bg-emerald-50">
               Unduh Template
@@ -8228,13 +8245,6 @@
             </div>
             <input id="excel-file-input" type="file" accept=".xlsx,.xls,.csv,.txt" class="hidden" onchange="document.getElementById('selected-file-name').textContent = this.files[0] ? this.files[0].name : 'Belum ada file dipilih'">
           </label>
-
-          <div class="border-t border-slate-100 pt-3 flex items-center justify-between text-xs text-slate-600">
-            <span>Ingin langsung menguji tanpa menyiapkan file?</span>
-            <button onclick="simulateBatchImport()" class="font-semibold text-emerald-700 hover:underline">
-              + Simulasikan Import 2 Mahasiswa Baru
-            </button>
-          </div>
         </div>
       `;
 
@@ -8252,7 +8262,7 @@
     async function processExcelUpload() {
       const fileInput = document.getElementById('excel-file-input');
       if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
-        showToast('Silakan pilih file .csv terlebih dahulu atau klik simulasi import.', 'warning');
+        showToast('Silakan pilih file Excel atau CSV terlebih dahulu.', 'warning');
         return;
       }
 
@@ -8288,12 +8298,13 @@
             jenisKelamin: normalizeJenisKelamin(row.Jenis_Kelamin || row.jenisKelamin),
             namaIbuKandung: String(row.Nama_Ibu_Kandung || row.namaIbuKandung || '').trim(),
             angkatan: String(row.Angkatan || row.angkatan || '2024'),
-            kelas: normalizeKelasMahasiswa(row.Kelas || row.kelas || row.Sistem_Kuliah || row.sistemKuliah),
+            kelas: normalizeKelasPerkuliahan(row.Kelas_Perkuliahan || row.kelasPerkuliahan || row.Kelas || row.kelas),
+            sistemKuliah: normalizeSistemKuliah(row.Sistem_Kuliah || row.sistemKuliah),
             jenisPendaftaran: String(row.Jenis_Pendaftaran || row.jenisPendaftaran || 'Peserta Didik Baru'),
             jalurPendaftaran: String(row.Jalur_Pendaftaran || row.jalurPendaftaran || 'Mandiri'),
             gelombang: String(row.Gelombang || row.gelombang || 'Gelombang 1'),
             kurikulum: String(row.Kurikulum || row.kurikulum || 'Kurikulum OBE 2024'),
-            kelasPerkuliahan: String(row.Kelas_Perkuliahan || row.kelasPerkuliahan || 'TI-A Pagi'),
+            kelasPerkuliahan: normalizeKelasPerkuliahan(row.Kelas_Perkuliahan || row.kelasPerkuliahan || row.Kelas || row.kelas),
             ipk: parseFloat(row.IPK || row.ipk) || 3.50,
             periodeMasuk: String(row.Periode_Masuk || row.periodeMasuk || '2024/2025 Ganjil'),
             periodeKeluar: String(row.Periode_Keluar || row.periodeKeluar || 'Belum Lulus'),
@@ -8331,7 +8342,7 @@
           jalurPendaftaran: 'SNBT',
           gelombang: 'Gelombang 1',
           kurikulum: 'Kurikulum OBE 2024',
-          kelasPerkuliahan: 'TI-A Pagi',
+          kelasPerkuliahan: 'Kelas A',
           ipk: 3.67,
           periodeMasuk: '2024/2025 Ganjil',
           periodeKeluar: 'Belum Lulus'
@@ -8349,7 +8360,7 @@
           jalurPendaftaran: 'Mandiri',
           gelombang: 'Gelombang 2',
           kurikulum: 'Kurikulum OBE 2024',
-          kelasPerkuliahan: 'TI-C Malam',
+          kelasPerkuliahan: 'Kelas C',
           ipk: 3.54,
           periodeMasuk: '2024/2025 Ganjil',
           periodeKeluar: 'Belum Lulus'
@@ -8374,7 +8385,7 @@
       const modalBody = document.getElementById('modal-body');
       const modalFooter = document.getElementById('modal-footer');
 
-      modalTitle.textContent = existing ? `Detail & Edit Mahasiswa — ${existing.nama}` : 'Tambah Data Mahasiswa Aktif';
+      modalTitle.textContent = existing ? `Detail & Edit Mahasiswa â€” ${existing.nama}` : 'Tambah Data Mahasiswa Aktif';
 
       const d = existing || {
         nim: '',
@@ -8385,7 +8396,7 @@
         jalurPendaftaran: 'SNBP',
         gelombang: 'Gelombang 1',
         kurikulum: 'Kurikulum OBE 2024',
-        kelasPerkuliahan: 'TI-A Pagi',
+        kelasPerkuliahan: 'Kelas A',
         ipk: '3.50',
         periodeMasuk: '2024/2025 Ganjil',
         periodeKeluar: 'Belum Lulus'
@@ -8406,13 +8417,6 @@
             <label class="block font-semibold text-slate-700 mb-1">1. Angkatan</label>
             <select id="form-mhs-angkatan" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
               ${getDynamicAngkatanSelection(d.angkatan).map(v => `<option value="${v}" ${String(d.angkatan) === v ? 'selected' : ''}>${v}</option>`).join('')}
-            </select>
-          </div>
-
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">2. Kelas</label>
-            <select id="form-mhs-kelas" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
-              ${kelasMahasiswaOptions.map(v => `<option value="${v}" ${normalizeKelasMahasiswa(d.kelas || d.sistemKuliah) === v ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
           </div>
 
@@ -8454,7 +8458,7 @@
           <div>
             <label class="block font-semibold text-slate-700 mb-1">7. Kelas Perkuliahan</label>
             <select id="form-mhs-kelas-perkuliahan" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
-              ${['TI-A Pagi', 'TI-B Pagi', 'TI-C Malam'].map(v => `<option value="${v}" ${d.kelasPerkuliahan === v ? 'selected' : ''}>${v}</option>`).join('')}
+              ${kelasPerkuliahanOptions.map(v => `<option value="${v}" ${normalizeKelasPerkuliahan(d.kelasPerkuliahan || d.kelas) === v ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
           </div>
 
@@ -8498,13 +8502,13 @@
         nim,
         nama,
         angkatan: document.getElementById('form-mhs-angkatan').value,
-        kelas: normalizeKelasMahasiswa(document.getElementById('form-mhs-kelas').value),
-        sistemKuliah: document.getElementById('form-mhs-sistem-kuliah')?.value || 'Reguler',
+        kelas: normalizeKelasPerkuliahan(document.getElementById('form-mhs-kelas-perkuliahan')?.value),
+        sistemKuliah: normalizeSistemKuliah(document.getElementById('form-mhs-sistem-kuliah')?.value),
         jenisPendaftaran: document.getElementById('form-mhs-jenis').value,
         jalurPendaftaran: document.getElementById('form-mhs-jalur').value,
         gelombang: document.getElementById('form-mhs-gelombang').value,
         kurikulum: document.getElementById('form-mhs-kurikulum').value,
-        kelasPerkuliahan: document.getElementById('form-mhs-kelas-perkuliahan')?.value || appData.mahasiswaAktif.find(m => m.nim === nim)?.kelasPerkuliahan || 'TI-A Pagi',
+        kelasPerkuliahan: normalizeKelasPerkuliahan(document.getElementById('form-mhs-kelas-perkuliahan')?.value),
         ipk: appData.mahasiswaAktif.find(m => m.nim === nim)?.ipk ?? 0,
         periodeMasuk: document.getElementById('form-mhs-masuk').value,
         periodeKeluar: document.getElementById('form-mhs-keluar').value
@@ -8574,7 +8578,7 @@
     function selectPplMahasiswa(nim, nama) {
       document.getElementById('layanan-mahasiswa-nim').value = nim;
       document.getElementById('layanan-mahasiswa-nama').value = nama;
-      document.getElementById('layanan-mahasiswa-input').value = `${nama} — ${nim}`;
+      document.getElementById('layanan-mahasiswa-input').value = `${nama} â€” ${nim}`;
       const mahasiswaNimDisplay = document.getElementById('layanan-mahasiswa-nim-display');
       if (mahasiswaNimDisplay) mahasiswaNimDisplay.value = nim;
       updateSemproApprovedTitle('layanan', nim);
@@ -8682,7 +8686,7 @@
         if (target === 'public') publicUjikomIjazah = uploaded;
         else layananUjikomIjazah = uploaded;
         const name = document.getElementById(`${target === 'public' ? 'public' : 'layanan'}-ujikom-ijazah-name`);
-        if (name) name.textContent = `${file.name} • ${formatUjikomFileSize(file.size)}`;
+        if (name) name.textContent = `${file.name} â€¢ ${formatUjikomFileSize(file.size)}`;
       };
       reader.onerror = () => showToast('File ijazah tidak dapat dibaca.', 'error');
       reader.readAsDataURL(file);
@@ -8799,7 +8803,7 @@
           <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Ketua Penguji</label><select id="layanan-penguji" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Belum Ditentukan</option>${lecturerOptions}</select></div>`;
       }
 
-      document.getElementById('modal-title').textContent = source === 'mandiri' ? `Ajukan Mandiri — ${categoryNames[dataKey]}` : `Tambah Pengajuan — ${categoryNames[dataKey]}`;
+      document.getElementById('modal-title').textContent = source === 'mandiri' ? `Ajukan Mandiri â€” ${categoryNames[dataKey]}` : `Tambah Pengajuan â€” ${categoryNames[dataKey]}`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-plus" class="w-5 h-5"></i>';
       document.getElementById('modal-body').innerHTML = `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -8898,7 +8902,7 @@
       if (!guardWorkflowRecordMutation('skripsiJudul', itemId, 'mengedit')) return;
       document.getElementById('modal-title').textContent = 'Edit Pengajuan Judul';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="layanan-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>${renderSkripsiJudulProposalFields('layanan', getSkripsiJudulProposals(item))}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} â€” ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="layanan-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>${renderSkripsiJudulProposalFields('layanan', getSkripsiJudulProposals(item))}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveSkripsiJudulEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan</button>`;
       showModalElement();
     }
@@ -8957,7 +8961,7 @@
       const mahasiswaInput = document.getElementById('edit-ppl-mahasiswa-input');
       const mahasiswaNim = document.getElementById('edit-ppl-mahasiswa-nim');
       const mahasiswaNama = document.getElementById('edit-ppl-mahasiswa-nama');
-      if (mahasiswaInput) mahasiswaInput.value = `${item.nama} — ${item.nim}`;
+      if (mahasiswaInput) mahasiswaInput.value = `${item.nama} â€” ${item.nim}`;
       if (mahasiswaNim) mahasiswaNim.value = item.nim;
       if (mahasiswaNama) mahasiswaNama.value = item.nama;
 
@@ -8990,7 +8994,7 @@
     function selectEditPplMahasiswa(nim, nama) {
       document.getElementById('edit-ppl-mahasiswa-nim').value = nim;
       document.getElementById('edit-ppl-mahasiswa-nama').value = nama;
-      document.getElementById('edit-ppl-mahasiswa-input').value = `${nama} — ${nim}`;
+      document.getElementById('edit-ppl-mahasiswa-input').value = `${nama} â€” ${nim}`;
       hideAutocompleteDropdown('edit-ppl-mahasiswa-list');
     }
 
@@ -9138,7 +9142,7 @@
 
     function renderWorkflowStatusHistory(item, dataKey) {
       const history = getPortalStatusHistory(item, dataKey);
-      const entries = history.map(entry => `<li class="relative border-l border-emerald-200 pb-3 pl-4 last:border-l-transparent last:pb-0"><span class="absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-600"></span><div class="flex flex-wrap items-baseline justify-between gap-2"><strong class="text-xs font-semibold text-slate-800">${htmlEscape(entry.label || getPortalStatusLabel(entry.status))}</strong><time class="text-[11px] text-slate-500">${htmlEscape(formatPortalStatusTime(entry.timestamp))}</time></div><p class="mt-1 text-[11px] text-slate-500">${htmlEscape([entry.actor, entry.source].filter(Boolean).join(' • ') || 'Pembaruan status')}</p>${entry.proposal ? `<p class="mt-1 text-xs font-medium text-slate-700">Usulan: ${htmlEscape(entry.proposal)}</p>` : ''}${entry.note ? `<p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(entry.note)}</p>` : ''}</li>`).join('');
+      const entries = history.map(entry => `<li class="relative border-l border-emerald-200 pb-3 pl-4 last:border-l-transparent last:pb-0"><span class="absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-600"></span><div class="flex flex-wrap items-baseline justify-between gap-2"><strong class="text-xs font-semibold text-slate-800">${htmlEscape(entry.label || getPortalStatusLabel(entry.status))}</strong><time class="text-[11px] text-slate-500">${htmlEscape(formatPortalStatusTime(entry.timestamp))}</time></div><p class="mt-1 text-[11px] text-slate-500">${htmlEscape([entry.actor, entry.source].filter(Boolean).join(' â€¢ ') || 'Pembaruan status')}</p>${entry.proposal ? `<p class="mt-1 text-xs font-medium text-slate-700">Usulan: ${htmlEscape(entry.proposal)}</p>` : ''}${entry.note ? `<p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(entry.note)}</p>` : ''}</li>`).join('');
       return `<section class="rounded-xl border border-slate-200 bg-white p-4"><h4 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Riwayat Status</h4><ol class="space-y-0">${entries}</ol></section>`;
     }
 
@@ -9154,7 +9158,7 @@
       const modalFooter = document.getElementById('modal-footer');
 
       if (dataKey === 'skripsiJudul') {
-        modalTitle.textContent = `${item.nama || 'Mahasiswa'} — ${item.nim || '-'}`;
+        modalTitle.textContent = `${item.nama || 'Mahasiswa'} â€” ${item.nim || '-'}`;
         modalBody.innerHTML = `<div class="space-y-4"><div class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7faf8] p-4 text-sm sm:grid-cols-2"><div><span class="block text-xs font-semibold text-slate-500">Nama Mahasiswa</span><strong class="mt-1 block text-slate-900">${htmlEscape(item.nama || '-')}</strong></div><div><span class="block text-xs font-semibold text-slate-500">NIM</span><strong class="mt-1 block font-mono text-slate-900">${htmlEscape(item.nim || '-')}</strong></div></div><section><h4 class="mb-2 font-display text-sm font-bold text-slate-900">Daftar Usulan Judul Skripsi</h4>${renderSkripsiJudulStatusList(item)}</section>${item.catatan ? `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-sm text-amber-950">${htmlEscape(item.catatan)}</p></div>` : ''}${renderWorkflowStatusHistory(item, dataKey)}</div>`;
         modalFooter.innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70">Tutup</button>`;
         showModalElement();
@@ -9163,8 +9167,8 @@
 
       if (dataKey === 'skripsiSempro') {
         const gelombang = getSemproGelombang(item);
-        modalTitle.textContent = `${item.nama || 'Mahasiswa'} — ${item.nim || '-'}`;
-        modalBody.innerHTML = `<div class="space-y-4"><div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-[#f7faf8] p-4"><div><p class="text-xs font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(item.status)}</div></div><p class="text-xs text-slate-500">Detail Sempro • Tampilan saja</p></div><section class="rounded-xl border border-slate-200 bg-white p-4"><h4 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Informasi Pengajuan</h4><dl class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div><dt class="text-xs font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 text-sm font-semibold text-slate-900">${htmlEscape(item.nama || '-')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm text-slate-900">${htmlEscape(item.nim || '-')}</dd></div><div class="sm:col-span-2"><dt class="text-xs font-semibold text-slate-500">Judul Proposal Skripsi</dt><dd class="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900">${htmlEscape(item.judul || 'Belum Diisi')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Gelombang</dt><dd class="mt-1 text-sm text-slate-900">${gelombang ? htmlEscape(getSemproGelombangLabel(gelombang)) : 'Belum Ditentukan'}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Jadwal Sempro</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.jadwalSempro || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Ruangan</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.ruangan || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Pembimbing 1</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Pembimbing 2</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Penguji 1</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.penguji1 || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Penguji 2</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.penguji2 || 'Belum Ditentukan')}</dd></div></dl></section>${item.catatan ? `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-sm text-amber-950">${htmlEscape(item.catatan)}</p></div>` : ''}${renderWorkflowStatusHistory(item, dataKey)}</div>`;
+        modalTitle.textContent = `${item.nama || 'Mahasiswa'} â€” ${item.nim || '-'}`;
+        modalBody.innerHTML = `<div class="space-y-4"><div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-[#f7faf8] p-4"><div><p class="text-xs font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(item.status)}</div></div><p class="text-xs text-slate-500">Detail Sempro â€¢ Tampilan saja</p></div><section class="rounded-xl border border-slate-200 bg-white p-4"><h4 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Informasi Pengajuan</h4><dl class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div><dt class="text-xs font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 text-sm font-semibold text-slate-900">${htmlEscape(item.nama || '-')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm text-slate-900">${htmlEscape(item.nim || '-')}</dd></div><div class="sm:col-span-2"><dt class="text-xs font-semibold text-slate-500">Judul Proposal Skripsi</dt><dd class="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900">${htmlEscape(item.judul || 'Belum Diisi')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Gelombang</dt><dd class="mt-1 text-sm text-slate-900">${gelombang ? htmlEscape(getSemproGelombangLabel(gelombang)) : 'Belum Ditentukan'}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Jadwal Sempro</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.jadwalSempro || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Ruangan</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.ruangan || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Pembimbing 1</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Pembimbing 2</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Penguji 1</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.penguji1 || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Penguji 2</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.penguji2 || 'Belum Ditentukan')}</dd></div></dl></section>${item.catatan ? `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-sm text-amber-950">${htmlEscape(item.catatan)}</p></div>` : ''}${renderWorkflowStatusHistory(item, dataKey)}</div>`;
         modalFooter.innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>`;
         showModalElement();
         refreshIcons();
@@ -9180,7 +9184,7 @@
         sidangAkhir: 'Sidang Akhir / Munaqosyah'
       };
 
-      modalTitle.textContent = `${item.nama} — ${item.nim}`;
+      modalTitle.textContent = `${item.nama} â€” ${item.nim}`;
 
       let specificHtml = '';
 
@@ -9216,7 +9220,7 @@
             <div><span class="text-slate-500 block">Skema Program KKN</span><strong class="text-slate-900 text-sm">${item.jenisKKN}</strong></div>
             <div><span class="text-slate-500 block">Lokasi Desa Binaan</span><strong class="text-slate-900">${item.lokasiDesa}</strong></div>
             <div><span class="text-slate-500 block">Penempatan Kelompok</span><strong class="text-slate-900">${item.kelompok}</strong></div>
-            <div><span class="text-slate-500 block">Status Pembayaran & SKS</span><strong class="text-emerald-700">${item.statusBayar} • ${item.sksLulus} SKS Lulus</strong></div>
+            <div><span class="text-slate-500 block">Status Pembayaran & SKS</span><strong class="text-emerald-700">${item.statusBayar} â€¢ ${item.sksLulus} SKS Lulus</strong></div>
           </div>
           ${renderChecklistBerkas([
             { label: 'KRS Semester Berjalan (Terprogram KKN)', valid: item.berkas.krs },
@@ -9279,7 +9283,7 @@
           </div>
         `;
       } else if (dataKey === 'skripsiSempro') {
-        specificHtml = `<div class="rounded-xl border border-slate-200 bg-[#f7faf8] p-4 text-sm"><h4 class="text-xs font-bold uppercase tracking-wide text-slate-700">Informasi Sempro</h4><p class="mt-2 break-words font-semibold text-slate-900">${htmlEscape(item.judul || 'Belum Diisi')}</p><p class="mt-2 text-xs text-slate-600">Gelombang ${htmlEscape(getSemproGelombang(item) || 'Belum Ditentukan')} • ${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')} • ${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</p></div>`;
+        specificHtml = `<div class="rounded-xl border border-slate-200 bg-[#f7faf8] p-4 text-sm"><h4 class="text-xs font-bold uppercase tracking-wide text-slate-700">Informasi Sempro</h4><p class="mt-2 break-words font-semibold text-slate-900">${htmlEscape(item.judul || 'Belum Diisi')}</p><p class="mt-2 text-xs text-slate-600">Gelombang ${htmlEscape(getSemproGelombang(item) || 'Belum Ditentukan')} â€¢ ${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')} â€¢ ${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</p></div>`;
       } else if (dataKey === 'sidangAkhir') {
         specificHtml = `
           <div class="bg-[#f7faf8] p-4 rounded-xl border border-slate-200/80 space-y-2 text-xs">
@@ -9307,7 +9311,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal & Waktu Sidang Akhir</label>
-                <input type="text" id="input-jadwal-sidang" value="${item.jadwalSidang || '19 Des 2026 • 10:00 WIB'}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
+                <input type="text" id="input-jadwal-sidang" value="${item.jadwalSidang || '19 Des 2026 â€¢ 10:00 WIB'}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Ruangan Sidang</label>
@@ -9371,7 +9375,7 @@
           `;
         } else if (item.status === 'DISETUJUI') {
           footerButtons += `
-            <button onclick="openSuratGeneratorModal('DOK-RESMI', '${categoryNames[dataKey]} — ${item.nama}', '045/UN.TI/AK/XII/2026', '${item.nama}', '${item.nim}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5">
+            <button onclick="openSuratGeneratorModal('DOK-RESMI', '${categoryNames[dataKey]} â€” ${item.nama}', '045/UN.TI/AK/XII/2026', '${item.nama}', '${item.nim}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5">
               <i data-lucide="printer" class="w-4 h-4"></i>
               <span>Cetak Surat / Berita Acara</span>
             </button>
@@ -9415,7 +9419,7 @@
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Pilih Mahasiswa</label>
               <select id="surat-monitoring-mahasiswa" onchange="updateSuratPreview(this.value)" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white outline-none focus:border-emerald-500">
-                ${appData.mahasiswaAktif.map(m => `<option value="${m.nim}|${m.nama}|${m.angkatan}" ${m.nim === defaultNim ? 'selected' : ''}>${m.nim} — ${m.nama}</option>`).join('')}
+                ${appData.mahasiswaAktif.map(m => `<option value="${m.nim}|${m.nama}|${m.angkatan}" ${m.nim === defaultNim ? 'selected' : ''}>${m.nim} â€” ${m.nama}</option>`).join('')}
               </select>
             </div>
             <div>
@@ -9640,7 +9644,7 @@
           showToast('Silakan pilih minimal Dosen Penguji 1 untuk Seminar Proposal.', 'error');
           return;
         }
-        item.jadwalSempro = document.getElementById('input-jadwal-sempro')?.value || '14 Des 2026 • 09:30 WIB';
+        item.jadwalSempro = document.getElementById('input-jadwal-sempro')?.value || '14 Des 2026 â€¢ 09:30 WIB';
         item.ruangan = document.getElementById('input-ruang-sempro')?.value || 'Ruang Sidang Lt. 2';
         item.penguji1 = pg1;
         item.penguji2 = pg2 || '-';
@@ -9653,7 +9657,7 @@
           showToast('Silakan pilih Ketua Dewan Penguji Sidang Akhir.', 'error');
           return;
         }
-        item.jadwalSidang = document.getElementById('input-jadwal-sidang')?.value || '19 Des 2026 • 10:00 WIB';
+        item.jadwalSidang = document.getElementById('input-jadwal-sidang')?.value || '19 Des 2026 â€¢ 10:00 WIB';
         item.ruangan = document.getElementById('input-ruang-sidang')?.value || 'Ruang Sidang Munaqosyah 1';
         item.ketuaPenguji = kp;
         item.anggotaPenguji = ap || '-';
@@ -9841,7 +9845,7 @@
       if (dataKey === 'ppl') return [['Instansi', item.instansi || item.lokasi], ['Periode', item.periode], ['Pembimbing', item.pembimbingLapangan]];
       if (dataKey === 'kkn') return [['Program', item.jenisKKN], ['Lokasi', item.lokasiDesa], ['Periode', item.periode]];
       if (dataKey === 'ujikom') return [['Gelombang', item.gelombang], ['Penguji 1', item.penguji1 || item.asesor]];
-      if (dataKey === 'skripsiJudul') return [['Usulan Judul', getSkripsiJudulProposals(item).join(' • ') || item.judul], ['Pembimbing 1', item.pembimbing1]];
+      if (dataKey === 'skripsiJudul') return [['Usulan Judul', getSkripsiJudulProposals(item).join(' â€¢ ') || item.judul], ['Pembimbing 1', item.pembimbing1]];
       return [['Judul', item.judul], ['Pembimbing 1', item.pembimbing1], ['Pembimbing 2', item.pembimbing2]];
     }
 
@@ -9851,14 +9855,14 @@
       const history = getPortalStatusHistory(item, dataKey);
       const summary = getPortalSummaryFields(dataKey, item).filter(([, value]) => String(value || '').trim());
       const note = String(item.catatan || item.keterangan || '').trim();
-      const historyMarkup = history.map(entry => `<li class="relative border-l border-emerald-200 pb-4 pl-4 last:border-l-transparent last:pb-0"><span class="absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-600"></span><div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><strong class="text-xs font-semibold text-slate-800">${htmlEscape(entry.label || getPortalStatusLabel(entry.status))}</strong><time class="text-[11px] text-slate-500">${htmlEscape(formatPortalStatusTime(entry.timestamp))}</time></div><p class="mt-1 text-[11px] text-slate-500">${htmlEscape([entry.actor, entry.source].filter(Boolean).join(' • ') || 'Pembaruan status')}</p>${entry.note ? `<p class="mt-1.5 break-words text-xs leading-relaxed text-slate-700">${htmlEscape(entry.note)}</p>` : ''}${entry.proposal ? `<p class="mt-1 text-xs text-slate-600">Usulan: ${htmlEscape(entry.proposal)}</p>` : ''}</li>`).join('');
+      const historyMarkup = history.map(entry => `<li class="relative border-l border-emerald-200 pb-4 pl-4 last:border-l-transparent last:pb-0"><span class="absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-600"></span><div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><strong class="text-xs font-semibold text-slate-800">${htmlEscape(entry.label || getPortalStatusLabel(entry.status))}</strong><time class="text-[11px] text-slate-500">${htmlEscape(formatPortalStatusTime(entry.timestamp))}</time></div><p class="mt-1 text-[11px] text-slate-500">${htmlEscape([entry.actor, entry.source].filter(Boolean).join(' â€¢ ') || 'Pembaruan status')}</p>${entry.note ? `<p class="mt-1.5 break-words text-xs leading-relaxed text-slate-700">${htmlEscape(entry.note)}</p>` : ''}${entry.proposal ? `<p class="mt-1 text-xs text-slate-600">Usulan: ${htmlEscape(entry.proposal)}</p>` : ''}</li>`).join('');
       const summaryMarkup = summary.map(([label, value]) => `<div class="min-w-0"><dt class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">${htmlEscape(label)}</dt><dd class="mt-1 break-words text-sm text-slate-800">${htmlEscape(value)}</dd></div>`).join('');
       const normalizedStatus = normalizePortalStatus(status);
       const statusMessage = ['MENUNGGUSTAF', 'MENUNGGUKAPRODI', 'PROSESPENINJAUAN'].includes(normalizedStatus)
         ? 'Pengajuan sedang diperiksa. Silakan menunggu hasil peninjauan.'
         : status === 'DISETUJUI' ? 'Pengajuan telah disetujui.' : '';
       const canRetry = retryable && publicPortalLinks[dataKey]?.enabled !== false;
-      return `<article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 p-4 sm:p-5"><div class="flex flex-wrap items-start justify-between gap-3"><div><p class="text-xs font-semibold text-slate-500">${htmlEscape(item.nama || 'Mahasiswa')} • ${htmlEscape(item.nim || '-')}</p><h2 class="mt-1 break-words text-base font-bold text-slate-900">${htmlEscape(publicServiceNames[dataKey])}</h2><p class="mt-1 text-xs text-slate-500">Pengajuan ${htmlEscape(item.tanggalAjuan || 'tanggal tidak tercatat')}</p></div><span class="inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold ${getPortalStatusTone(status)}">${htmlEscape(getPortalStatusLabel(status))}</span></div>${statusMessage ? `<p class="mt-3 rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-900">${statusMessage}</p>` : ''}</div><div class="grid gap-5 p-4 sm:grid-cols-2 sm:p-5"><dl class="grid content-start gap-4 sm:grid-cols-2">${summaryMarkup || '<p class="text-sm text-slate-500">Ringkasan pengajuan tidak tersedia.</p>'}${note && retryable ? `<div class="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-3"><dt class="text-xs font-bold text-amber-900">Catatan perbaikan</dt><dd class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-amber-950">${htmlEscape(note)}</dd></div>` : ''}${canRetry ? `<div class="sm:col-span-2"><a href="${htmlEscape(getPublicPortalUrl(dataKey))}" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>Ajukan Ulang di Portal Publik</a></div>` : ''}</dl><section aria-label="Riwayat Status"><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Riwayat Status</h3><ol class="space-y-0">${historyMarkup}</ol></section></div></article>`;
+      return `<article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 p-4 sm:p-5"><div class="flex flex-wrap items-start justify-between gap-3"><div><p class="text-xs font-semibold text-slate-500">${htmlEscape(item.nama || 'Mahasiswa')} â€¢ ${htmlEscape(item.nim || '-')}</p><h2 class="mt-1 break-words text-base font-bold text-slate-900">${htmlEscape(publicServiceNames[dataKey])}</h2><p class="mt-1 text-xs text-slate-500">Pengajuan ${htmlEscape(item.tanggalAjuan || 'tanggal tidak tercatat')}</p></div><span class="inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold ${getPortalStatusTone(status)}">${htmlEscape(getPortalStatusLabel(status))}</span></div>${statusMessage ? `<p class="mt-3 rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-900">${statusMessage}</p>` : ''}</div><div class="grid gap-5 p-4 sm:grid-cols-2 sm:p-5"><dl class="grid content-start gap-4 sm:grid-cols-2">${summaryMarkup || '<p class="text-sm text-slate-500">Ringkasan pengajuan tidak tersedia.</p>'}${note && retryable ? `<div class="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-3"><dt class="text-xs font-bold text-amber-900">Catatan perbaikan</dt><dd class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-amber-950">${htmlEscape(note)}</dd></div>` : ''}${canRetry ? `<div class="sm:col-span-2"><a href="${htmlEscape(getPublicPortalUrl(dataKey))}" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>Ajukan Ulang di Portal Publik</a></div>` : ''}</dl><section aria-label="Riwayat Status"><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Riwayat Status</h3><ol class="space-y-0">${historyMarkup}</ol></section></div></article>`;
     }
 
     function resetPublicStatusVerification(dataKey) {
@@ -9879,7 +9883,7 @@
       }
 
       const selectedState = publicStatusSelections[dataKey];
-      if (selectedState?.nim && String(query).trim() !== `${selectedState.nim} — ${selectedState.nama}`) resetPublicStatusVerification(dataKey);
+      if (selectedState?.nim && String(query).trim() !== `${selectedState.nim} â€” ${selectedState.nama}`) resetPublicStatusVerification(dataKey);
 
       const seenNims = new Set();
       const matches = (appData.mahasiswaAktif || []).filter(student => {
@@ -9903,7 +9907,7 @@
       if (!student) return;
       publicStatusSelections[dataKey] = { nim: String(student.nim), nama: String(student.nama || ''), verified: false };
       const input = document.getElementById('public-status-search');
-      if (input) input.value = `${student.nim} — ${student.nama || ''}`;
+      if (input) input.value = `${student.nim} â€” ${student.nama || ''}`;
       document.getElementById('public-status-dropdown')?.classList.add('hidden');
       const results = document.getElementById('public-status-results');
       if (results) results.innerHTML = '<div class="rounded-2xl border border-dashed border-emerald-200 bg-white/80 p-6 text-center"><p class="text-sm font-semibold text-slate-700">Mahasiswa sudah dipilih</p><p class="mt-1 text-xs text-slate-500">Isi tanggal lahir lalu klik Lihat Status untuk menampilkan data.</p></div>';
@@ -9967,7 +9971,7 @@
       const rawProdiName = String(prodiIdentity.name || prodiIdentity.faculty || '').trim();
       const prodiName = rawProdiName ? (/^prodi\b/i.test(rawProdiName) ? rawProdiName : `Prodi ${rawProdiName}`) : 'Prodi Program Studi';
       const logoUrl = getPublicProdiLogoUrl();
-      if (mainContent) mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-4xl"><header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 sm:h-20 sm:w-20">${logoUrl ? `<img src="${htmlEscape(logoUrl)}" alt="Logo ${htmlEscape(prodiName)}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 text-lg font-bold sm:text-xl">Portal Status — ${htmlEscape(publicServiceNames[dataKey])}</h1></div></div></header><section class="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto] sm:items-end"><div><label for="public-status-search" class="block text-xs font-semibold text-slate-700">NIM atau Nama Mahasiswa</label><div class="relative mt-2"><i data-lucide="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i><input id="public-status-search" type="search" autocomplete="off" oninput="renderPublicStatusStudentDropdown('${dataKey}',this.value)" onfocus="renderPublicStatusStudentDropdown('${dataKey}',this.value)" class="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-emerald-500" placeholder="Contoh: 220101003 atau nama mahasiswa"><div id="public-status-dropdown" class="absolute left-0 right-0 top-[calc(100%+6px)] z-30 hidden max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated"></div></div></div><div><label for="public-status-birthdate" class="block text-xs font-semibold text-slate-700">Tanggal Lahir</label><input id="public-status-birthdate" type="date" class="mt-2 w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm outline-none focus:border-emerald-500"></div><button type="button" onclick="verifyPublicStatusStudent('${dataKey}')" class="btn-press inline-flex h-[46px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 text-sm font-semibold text-white shadow-sm"><i data-lucide="search-check" class="h-4 w-4"></i>Lihat Status</button></div></section><div id="public-status-results" class="space-y-4"></div><div class="mt-5 flex justify-end"><a href="${htmlEscape(getPublicPortalUrl(dataKey))}" class="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan Publik</a></div></div></div>`;
+      if (mainContent) mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-4xl"><header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 sm:h-20 sm:w-20">${logoUrl ? `<img src="${htmlEscape(logoUrl)}" alt="Logo ${htmlEscape(prodiName)}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 text-lg font-bold sm:text-xl">Portal Status â€” ${htmlEscape(publicServiceNames[dataKey])}</h1></div></div></header><section class="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto] sm:items-end"><div><label for="public-status-search" class="block text-xs font-semibold text-slate-700">NIM atau Nama Mahasiswa</label><div class="relative mt-2"><i data-lucide="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i><input id="public-status-search" type="search" autocomplete="off" oninput="renderPublicStatusStudentDropdown('${dataKey}',this.value)" onfocus="renderPublicStatusStudentDropdown('${dataKey}',this.value)" class="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-emerald-500" placeholder="Contoh: 220101003 atau nama mahasiswa"><div id="public-status-dropdown" class="absolute left-0 right-0 top-[calc(100%+6px)] z-30 hidden max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated"></div></div></div><div><label for="public-status-birthdate" class="block text-xs font-semibold text-slate-700">Tanggal Lahir</label><input id="public-status-birthdate" type="date" class="mt-2 w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm outline-none focus:border-emerald-500"></div><button type="button" onclick="verifyPublicStatusStudent('${dataKey}')" class="btn-press inline-flex h-[46px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 text-sm font-semibold text-white shadow-sm"><i data-lucide="search-check" class="h-4 w-4"></i>Lihat Status</button></div></section><div id="public-status-results" class="space-y-4"></div><div class="mt-5 flex justify-end"><a href="${htmlEscape(getPublicPortalUrl(dataKey))}" class="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan Publik</a></div></div></div>`;
       resetPublicStatusVerification(dataKey);
       refreshIcons();
     }
@@ -9995,7 +9999,7 @@
       const url = getPublicPortalUrl(dataKey);
       const statusUrl = getPublicStatusUrl(dataKey);
 
-      document.getElementById('modal-title').textContent = `Portal Publik — ${title}`;
+      document.getElementById('modal-title').textContent = `Portal Publik â€” ${title}`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="globe-2" class="w-5 h-5"></i>';
       document.getElementById('modal-body').innerHTML = `
         <div class="space-y-4">
@@ -10120,7 +10124,7 @@
         const closeOnBlur = isKkn ? 'onblur="closePublicMahasiswaList()"' : '';
         return `<div class="sm:col-span-2 relative" id="public-mahasiswa-combobox"><label for="public-mahasiswa-input" class="text-xs font-semibold text-slate-700">${label}</label><input id="public-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-mahasiswa-list" data-show-empty="${isKkn}" placeholder="${placeholder}" oninput="filterPublicMahasiswa(this.value)" onkeydown="handlePublicMahasiswaKeydown(event)" ${closeOnBlur} class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="public-nim" type="hidden"><input id="public-nama" type="hidden"><div id="public-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>`;
       }
-      return `<div><label class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><select id="public-nim" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white">${appData.mahasiswaAktif.map(student => `<option value="${student.nim}|${student.nama}">${student.nim} — ${student.nama}</option>`).join('')}</select></div>`;
+      return `<div><label class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><select id="public-nim" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white">${appData.mahasiswaAktif.map(student => `<option value="${student.nim}|${student.nama}">${student.nim} â€” ${student.nama}</option>`).join('')}</select></div>`;
     }
 
     function renderPublicPortalPage(serviceKey, slug) {
@@ -10266,7 +10270,7 @@
       document.getElementById('public-nim').value = nim;
       document.getElementById('public-nama').value = nama;
       const input = document.getElementById('public-mahasiswa-input');
-      if (input) input.value = input.dataset.showEmpty === 'true' ? nama : `${nama} — ${nim}`;
+      if (input) input.value = input.dataset.showEmpty === 'true' ? nama : `${nama} â€” ${nim}`;
       const nimDisplay = document.getElementById('public-nim-display');
       if (nimDisplay) nimDisplay.value = nim;
       updateSemproApprovedTitle('public', nim);
