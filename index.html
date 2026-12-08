@@ -1017,6 +1017,7 @@
     let pplMahasiswaIndex = -1;
     let pplInstansiIndex = -1;
     let currentPersuratanSlug = null;
+    let persuratanActiveCategory = 'all';
     let suratMonitoring = [];
 
     const publicServiceNames = {
@@ -1436,6 +1437,23 @@
       'daftar-hadir-ppl': { title: 'Daftar Hadir Pembekalan PPL', description: 'Cetak dan unduh daftar hadir pembekalan PPL.', nomor: '001/UN.TI/DA/XII/2026', icon: 'clipboard-check' }
     };
 
+    const persuratanCategoryOrder = [
+      { id: 'ppl', title: 'PPL' },
+      { id: 'kkn', title: 'KKN' },
+      { id: 'ujikom', title: 'Uji Komprehensif' },
+      { id: 'skripsiJudul', title: 'Pengajuan Judul / Tugas Akhir' },
+      { id: 'skripsiSempro', title: 'Sempro' },
+      { id: 'sidangAkhir', title: 'Sidang Akhir' },
+      { id: 'umum', title: 'Umum' }
+    ];
+
+    const persuratanDocumentCategories = {
+      'sk-pembimbing-ppl': 'ppl', 'daftar-hadir-ppl': 'ppl', 'surat-ppl': 'ppl',
+      'sk-pergantian': 'skripsiJudul', 'sk-perpanjangan': 'skripsiJudul',
+      'sk-sempro': 'skripsiSempro', 'sk-semhas': 'skripsiSempro', 'jadwal-sempro': 'skripsiSempro', 'jadwal-semhas': 'skripsiSempro',
+      'sk-sidang': 'sidangAkhir', 'jadwal-sidang': 'sidangAkhir'
+    };
+
     let activeProfile = {
       name: 'Dr. Hendra Wijaya, M.Kom.',
       username: 'kaprodi',
@@ -1506,8 +1524,31 @@
       });
     }
 
-    function renderPersuratanView() {
-      return `<div class="space-y-5"><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="border-b border-slate-200 bg-[#f9fbfa] px-5 py-5 sm:px-6"><h2 class="font-display text-base font-bold text-slate-900">Penerbitan Surat &amp; SK Otomatis</h2><p class="mt-1 text-sm text-slate-600">Pilih dokumen untuk membuat, mencetak, atau memantau penerbitannya.</p></div><div class="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-3">${Object.entries(persuratanSlugs).map(([slug, item]) => `<article class="flex min-w-0 flex-col gap-4 p-5"><div class="flex items-start gap-3"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-800"><i data-lucide="${htmlEscape(item.icon || 'file-text')}" class="h-5 w-5"></i></span><div class="min-w-0"><h3 class="break-words text-sm font-bold text-slate-900">${htmlEscape(item.title)}</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">${htmlEscape(item.description)}</p><p class="mt-2 font-mono text-[11px] text-slate-500">Agenda berikutnya: ${htmlEscape(item.nomor)}</p></div></div><button type="button" onclick="openPersuratanSlug('${htmlEscape(slug)}')" class="btn-press mt-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Buat &amp; Monitoring</button></article>`).join('')}</div></section></div>`;
+    function setPersuratanCategory(category) {
+      persuratanActiveCategory = category === 'all' || persuratanCategoryOrder.some(item => item.id === category) ? category : 'all';
+      renderCurrentView(false);
+    }
+
+    function renderPersuratanCategoryView() {
+      const preferredOrder = ['sk-pembimbing-ppl', 'daftar-hadir-ppl', 'surat-ppl', 'sk-pergantian', 'sk-perpanjangan', 'sk-sempro', 'jadwal-sempro', 'sk-semhas', 'jadwal-semhas', 'sk-sidang', 'jadwal-sidang', 'surat-aktif'];
+      const documents = Object.entries(persuratanSlugs).sort(([slugA], [slugB]) => preferredOrder.indexOf(slugA) - preferredOrder.indexOf(slugB));
+      const documentsByCategory = new Map(persuratanCategoryOrder.map(category => [category.id, documents.filter(([slug]) => (persuratanDocumentCategories[slug] || 'umum') === category.id)]));
+      const totalCount = documents.length;
+      const tabMarkup = [{ id: 'all', title: 'Semua' }, ...persuratanCategoryOrder].map(tab => {
+        const count = tab.id === 'all' ? totalCount : documentsByCategory.get(tab.id)?.length || 0;
+        const selected = persuratanActiveCategory === tab.id;
+        return `<button type="button" role="tab" aria-selected="${selected}" onclick="setPersuratanCategory('${htmlEscape(tab.id)}')" class="btn-press inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors ${selected ? 'bg-emerald-800 text-white shadow-sm' : 'border border-emerald-100 bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-900'}"><span>${htmlEscape(tab.title)}</span><span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${selected ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-800'}">${count}</span></button>`;
+      }).join('');
+      const renderCards = entries => `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">${entries.map(([slug, item]) => `<article class="flex min-w-0 flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><div class="flex items-start gap-3"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-800"><i data-lucide="${htmlEscape(item.icon || 'file-text')}" class="h-5 w-5"></i></span><div class="min-w-0"><h3 class="break-words text-sm font-bold text-slate-900">${htmlEscape(item.title)}</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">${htmlEscape(item.description)}</p><p class="mt-2 font-mono text-[11px] text-slate-500">Agenda berikutnya: ${htmlEscape(item.nomor)}</p></div></div><button type="button" onclick="openPersuratanSlug('${htmlEscape(slug)}')" class="btn-press mt-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Buat &amp; Monitoring</button></article>`).join('')}</div>`;
+      const content = persuratanActiveCategory === 'all'
+        ? persuratanCategoryOrder.map(category => {
+          const entries = documentsByCategory.get(category.id) || [];
+          return entries.length ? `<section class="space-y-3"><div class="flex items-center gap-2"><h2 class="font-display text-sm font-bold text-slate-900">${htmlEscape(category.title)}</h2><span class="text-xs font-semibold text-emerald-800">${entries.length}</span></div>${renderCards(entries)}</section>` : '';
+        }).join('')
+        : (documentsByCategory.get(persuratanActiveCategory) || []).length
+          ? renderCards(documentsByCategory.get(persuratanActiveCategory))
+          : `<div class="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Belum ada dokumen untuk kategori ${htmlEscape(persuratanCategoryOrder.find(item => item.id === persuratanActiveCategory)?.title || '')}.</div>`;
+      return `<div class="space-y-3"><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="border-b border-slate-200 bg-[#f9fbfa] px-4 py-4 sm:px-5"><h1 class="font-display text-base font-bold text-slate-900">Penerbitan Surat &amp; SK Otomatis</h1><p class="mt-1 text-xs text-slate-600">Pilih kategori untuk menampilkan dokumen.</p></div><div class="border-b border-slate-100 px-3 py-3"><div role="tablist" aria-label="Kategori persuratan" class="flex gap-2 overflow-x-auto pb-1">${tabMarkup}</div></div></section><div class="space-y-5">${content}</div></div>`;
     }
 
     function openPersuratanSlug(slug) {
@@ -8328,7 +8369,7 @@
     // -------------------------------------------------------------------------
     // VIEW 8: PERSURATAN
     // -------------------------------------------------------------------------
-    function renderPersuratanView() {
+    function renderPersuratanViewLegacy() {
       const suratTemplates = Object.entries(persuratanSlugs).map(([slug, item]) => ({ ...item, slug }));
 
       return `
@@ -8369,6 +8410,10 @@
           </div>
         </div>
       `;
+    }
+
+    function renderPersuratanView() {
+      return renderPersuratanCategoryView();
     }
 
     function navigatePersuratanSlug(slug) {
