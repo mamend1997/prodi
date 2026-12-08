@@ -859,6 +859,8 @@
     let semproGelombangSettings = { ...structuredClone(defaultSemproGelombangSettings), ...(JSON.parse(localStorage.getItem('pundakprodi-sempro-gelombang') || 'null') || {}) };
     let layananUjikomIjazah = null;
     let publicUjikomIjazah = null;
+    let publicBuktiPembayaran = null;
+    let publicBuktiPembayaranPreviewUrl = '';
     let selectedPplIds = new Set();
     let pplFiltersOpen = false;
     let pplFilterInstansi = 'ALL';
@@ -9230,6 +9232,19 @@
       return `<section class="rounded-xl border border-slate-200 bg-white p-4"><h4 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Riwayat Status</h4><ol class="space-y-0">${entries}</ol></section>`;
     }
 
+    function renderBuktiPembayaranPreview(item) {
+      if (!item?.berkas?.buktiPembayaran) {
+        return `<section class="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4"><h4 class="text-xs font-bold uppercase tracking-wide text-slate-700">Bukti Pembayaran</h4><p class="mt-2 text-xs text-slate-500">Belum ada bukti pembayaran pada data lama/pengajuan ini.</p></section>`;
+      }
+      const proof = item.berkas.buktiPembayaran;
+      const name = proof.name || 'bukti-pembayaran.jpg';
+      const size = Number(proof.size) || 0;
+      if (proof.data) {
+        return `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h4 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Bukti Pembayaran</h4><div class="flex flex-col gap-3 sm:flex-row sm:items-start"><img src="${htmlEscape(proof.data)}" alt="Bukti pembayaran ${htmlEscape(item.nama || '')}" class="h-44 w-full max-w-[220px] rounded-xl border border-slate-200 bg-white object-contain"><div class="min-w-0 flex-1"><p class="break-words text-xs font-semibold text-slate-700">${htmlEscape(name)}</p>${size ? `<p class="mt-1 text-xs text-slate-500">${formatUjikomFileSize(size)}</p>` : ''}<a href="${htmlEscape(proof.data)}" download="${htmlEscape(name)}" class="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="download" class="h-3.5 w-3.5"></i>Unduh Bukti</a></div></div></section>`;
+      }
+      return `<section class="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4"><h4 class="text-xs font-bold uppercase tracking-wide text-slate-700">Bukti Pembayaran</h4><p class="mt-2 text-xs text-slate-500">Nama file: ${htmlEscape(name)}. Pratinjau tidak tersedia pada data lama.</p></section>`;
+    }
+
     async function openDetailModal(dataKey, itemId) {
       const sourceItem = appData[dataKey].find(i => i.id === itemId);
       if (!sourceItem) return;
@@ -9253,6 +9268,7 @@
         const gelombang = getSemproGelombang(item);
         modalTitle.textContent = `${item.nama || 'Mahasiswa'} â€” ${item.nim || '-'}`;
         modalBody.innerHTML = `<div class="space-y-4"><div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-[#f7faf8] p-4"><div><p class="text-xs font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(item.status)}</div></div><p class="text-xs text-slate-500">Detail Sempro â€¢ Tampilan saja</p></div><section class="rounded-xl border border-slate-200 bg-white p-4"><h4 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Informasi Pengajuan</h4><dl class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div><dt class="text-xs font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 text-sm font-semibold text-slate-900">${htmlEscape(item.nama || '-')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm text-slate-900">${htmlEscape(item.nim || '-')}</dd></div><div class="sm:col-span-2"><dt class="text-xs font-semibold text-slate-500">Judul Proposal Skripsi</dt><dd class="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900">${htmlEscape(item.judul || 'Belum Diisi')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Gelombang</dt><dd class="mt-1 text-sm text-slate-900">${gelombang ? htmlEscape(getSemproGelombangLabel(gelombang)) : 'Belum Ditentukan'}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Jadwal Sempro</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.jadwalSempro || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Ruangan</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.ruangan || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Pembimbing 1</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Pembimbing 2</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Penguji 1</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.penguji1 || 'Belum Ditentukan')}</dd></div><div><dt class="text-xs font-semibold text-slate-500">Dosen Penguji 2</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.penguji2 || 'Belum Ditentukan')}</dd></div></dl></section>${item.catatan ? `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-sm text-amber-950">${htmlEscape(item.catatan)}</p></div>` : ''}${renderWorkflowStatusHistory(item, dataKey)}</div>`;
+        modalBody.innerHTML += renderBuktiPembayaranPreview(item);
         modalFooter.innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>`;
         showModalElement();
         refreshIcons();
@@ -9427,6 +9443,8 @@
         </div>
 
         ${specificHtml}
+
+        ${dataKey !== 'skripsiJudul' ? renderBuktiPembayaranPreview(item) : ''}
 
         ${renderWorkflowStatusHistory(item, dataKey)}
 
@@ -10192,6 +10210,94 @@
       refreshIcons();
     }
 
+    function revokePublicBuktiPembayaranPreview() {
+      if (publicBuktiPembayaranPreviewUrl) {
+        URL.revokeObjectURL(publicBuktiPembayaranPreviewUrl);
+        publicBuktiPembayaranPreviewUrl = '';
+      }
+    }
+
+    function renderPublicBuktiPembayaranField() {
+      const selected = publicBuktiPembayaran;
+      return `<div class="sm:col-span-2"><label for="public-bukti-pembayaran" class="block text-xs font-semibold text-slate-700">Upload Bukti Pembayaran (Wajib — JPG, maks. 500 KB)</label><input id="public-bukti-pembayaran" type="file" accept=".jpg,.jpeg,image/jpeg" required onchange="handlePublicBuktiPembayaranUpload(this)" class="mt-1.5 block w-full text-xs"><p id="public-bukti-pembayaran-name" class="mt-1.5 text-xs text-slate-500">${selected ? `${htmlEscape(selected.name)} • ${formatUjikomFileSize(selected.size)}` : 'Belum ada file dipilih'}</p><p id="public-bukti-pembayaran-error" role="alert" class="mt-1.5 hidden text-xs font-semibold text-rose-700">File harus berformat JPG/JPEG dan berukuran maksimal 500 KB.</p><div id="public-bukti-pembayaran-preview" class="mt-3 ${selected ? '' : 'hidden'}">${selected ? `<div class="flex items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(selected.previewUrl || selected.data)}" alt="Pratinjau bukti pembayaran" class="h-24 w-24 rounded-lg border border-slate-200 object-contain bg-white"><div class="min-w-0 flex-1"><p class="break-words text-xs font-semibold text-slate-700">${htmlEscape(selected.name)}</p><p class="mt-1 text-xs text-slate-500">${formatUjikomFileSize(selected.size)}</p><button type="button" onclick="clearPublicBuktiPembayaran()" class="mt-2 inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Hapus File</button></div></div>` : ''}</div></div>`;
+    }
+
+    function handlePublicBuktiPembayaranUpload(input) {
+      const file = input.files?.[0];
+      revokePublicBuktiPembayaranPreview();
+      publicBuktiPembayaran = null;
+      const preview = document.getElementById('public-bukti-pembayaran-preview');
+      const name = document.getElementById('public-bukti-pembayaran-name');
+      const error = document.getElementById('public-bukti-pembayaran-error');
+      if (preview) preview.classList.add('hidden');
+      if (preview) preview.innerHTML = '';
+      if (name) name.textContent = 'Belum ada file dipilih';
+
+      if (!file) {
+        if (error) error.classList.remove('hidden');
+        input.value = '';
+        return;
+      }
+      const extensionValid = /\.jpe?g$/i.test(file.name);
+      const mimeValid = file.type === 'image/jpeg';
+      if (!extensionValid || !mimeValid) {
+        input.value = '';
+        if (error) {
+          error.textContent = 'Format file harus JPG atau JPEG.';
+          error.classList.remove('hidden');
+        }
+        showToast('Bukti pembayaran harus berformat JPG/JPEG.', 'error');
+        return;
+      }
+      if (file.size > 500 * 1024) {
+        input.value = '';
+        if (error) {
+          error.textContent = 'Ukuran file melebihi batas maksimal 500 KB.';
+          error.classList.remove('hidden');
+        }
+        showToast('Ukuran bukti pembayaran maksimal 500 KB.', 'error');
+        return;
+      }
+
+      publicBuktiPembayaranPreviewUrl = URL.createObjectURL(file);
+      const reader = new FileReader();
+      reader.onload = () => {
+        publicBuktiPembayaran = { name: file.name, type: file.type, size: file.size, data: reader.result, previewUrl: publicBuktiPembayaranPreviewUrl };
+        if (name) name.textContent = `${file.name} • ${formatUjikomFileSize(file.size)}`;
+        if (error) error.classList.add('hidden');
+        if (preview) {
+          preview.classList.remove('hidden');
+          preview.innerHTML = `<div class="flex items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(publicBuktiPembayaranPreviewUrl)}" alt="Pratinjau bukti pembayaran" class="h-24 w-24 rounded-lg border border-slate-200 object-contain bg-white"><div class="min-w-0 flex-1"><p class="break-words text-xs font-semibold text-slate-700">${htmlEscape(file.name)}</p><p class="mt-1 text-xs text-slate-500">${formatUjikomFileSize(file.size)}</p><button type="button" onclick="clearPublicBuktiPembayaran()" class="mt-2 inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Hapus File</button></div></div>`;
+          refreshIcons();
+        }
+      };
+      reader.onerror = () => {
+        revokePublicBuktiPembayaranPreview();
+        input.value = '';
+        if (error) {
+          error.textContent = 'File bukti pembayaran tidak dapat dibaca.';
+          error.classList.remove('hidden');
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearPublicBuktiPembayaran() {
+      revokePublicBuktiPembayaranPreview();
+      publicBuktiPembayaran = null;
+      const input = document.getElementById('public-bukti-pembayaran');
+      if (input) input.value = '';
+      const name = document.getElementById('public-bukti-pembayaran-name');
+      if (name) name.textContent = 'Belum ada file dipilih';
+      const preview = document.getElementById('public-bukti-pembayaran-preview');
+      if (preview) {
+        preview.classList.add('hidden');
+        preview.innerHTML = '';
+      }
+      const error = document.getElementById('public-bukti-pembayaran-error');
+      if (error) error.classList.add('hidden');
+    }
+
     function renderPublicUjikomFields() {
       return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required onchange="updateUjikomGelombangDisplay('public')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">${renderUjikomGelombangOptions('1', false)}</select></div><div><label class="block text-xs font-semibold text-slate-700">Upload Ijazah (PDF, maks. 1 MB)</label><input id="public-ujikom-ijazah" type="file" accept=".pdf,application/pdf" required onchange="handleUjikomIjazahUpload(this,'public')" class="mt-1.5 block w-full text-xs"><p id="public-ujikom-ijazah-name" class="mt-1.5 text-xs text-slate-500">Belum ada file dipilih</p><p id="public-ujikom-ijazah-error" role="alert" class="mt-1.5 hidden text-xs font-semibold text-rose-700">File ijazah harus berformat PDF dan berukuran maksimal 1 MB.</p></div>`;
     }
@@ -10212,6 +10318,8 @@
     }
 
     function renderPublicPortalPage(serviceKey, slug) {
+      revokePublicBuktiPembayaranPreview();
+      publicBuktiPembayaran = null;
       document.documentElement.classList.add('public-portal-route');
       const sidebar = document.getElementById('sidebar');
       const shell = sidebar?.parentElement;
@@ -10265,6 +10373,7 @@
       const publicStudentField = renderPublicPortalStudentField(serviceKey);
       const publicContactField = ['ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir'].includes(serviceKey) ? '' : `<div><label class="text-xs font-semibold text-slate-700">${serviceKey === 'ppl' ? 'No. WA' : 'Email / Kontak'}</label><input id="public-email" ${serviceKey === 'ppl' ? 'type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="20" onkeydown="if(event.key.length===1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) event.preventDefault()" oninput="this.value=this.value.replace(/\\D/g, \'\')" onpaste="event.preventDefault(); this.value=(event.clipboardData?.getData(\'text\') || \'\').replace(/\\D/g, \'\').slice(0,20)"' : 'type="email"'} required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="${serviceKey === 'ppl' ? 'Contoh: 081234567890' : 'nama@example.com'}"></div>`;
       const publicFormTitle = serviceKey === 'ppl' ? 'FORM PENDATAAN PPL MAHASISWA' : serviceKey === 'skripsiJudul' ? 'Pengajuan Judul Skripsi' : `Pengajuan ${title}`;
+      const publicPaymentField = ['ppl', 'kkn', 'ujikom', 'skripsiSempro', 'sidangAkhir'].includes(serviceKey) ? renderPublicBuktiPembayaranField() : '';
 
       if (mainContent) mainContent.innerHTML = `
         <div class="min-h-[80vh] py-4 sm:py-8"><div class="max-w-3xl mx-auto">
@@ -10275,6 +10384,7 @@
               <div id="public-submission-feedback" role="status" class="hidden sm:col-span-2 rounded-xl border px-3.5 py-3 text-xs leading-relaxed"></div>
               ${serviceKey === 'kkn' ? '' : publicContactField}
               ${fields}
+              ${publicPaymentField}
               ${!['ppl', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir'].includes(serviceKey) ? `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Catatan Tambahan</label><textarea id="public-catatan" rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Informasi atau berkas pendukung"></textarea></div>` : ''}
               <div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-press inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="send" class="w-4 h-4"></i>Kirim Pengajuan</button></div>
             </div>
@@ -10407,6 +10517,21 @@
         [nim, nama] = (document.getElementById('public-nim')?.value || '').split('|');
       }
       if (!nim || !nama) { showToast(serviceKey === 'sidangAkhir' ? 'Pilih mahasiswa dengan status Sempro Disetujui.' : 'Pilih mahasiswa terlebih dahulu.', serviceKey === 'sidangAkhir' ? 'warning' : 'error'); return; }
+      const publicBuktiPembayaranPayload = publicBuktiPembayaran ? {
+        name: publicBuktiPembayaran.name,
+        type: publicBuktiPembayaran.type,
+        size: publicBuktiPembayaran.size,
+        data: publicBuktiPembayaran.data
+      } : null;
+      if (['ppl', 'kkn', 'ujikom', 'skripsiSempro', 'sidangAkhir'].includes(serviceKey) && (!publicBuktiPembayaranPayload || !publicBuktiPembayaranPayload.data)) {
+        const error = document.getElementById('public-bukti-pembayaran-error');
+        if (error) {
+          error.textContent = 'Upload bukti pembayaran wajib dalam format JPG/JPEG maksimal 500 KB.';
+          error.classList.remove('hidden');
+        }
+        showToast('Upload bukti pembayaran wajib sebelum mengirim pengajuan.', 'error');
+        return;
+      }
       const submissionState = getPublicSubmissionState(serviceKey, nim);
       if (submissionState.state === 'processing') {
         showToast(`Pengajuan ${publicServiceNames[serviceKey]} sedang ditinjau/diproses. Tunggu hasil peninjauan terlebih dahulu.`, 'warning');
@@ -10460,14 +10585,17 @@
           kecamatan: document.getElementById('public-kecamatan')?.value.trim() || '',
           kotaKabupaten: document.getElementById('public-kota-kabupaten')?.value.trim() || ''
         };
-        Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: '', lokasi: '', periode: 'Belum Ditentukan', keteranganKerja: statusKerja, statusKerja, tempatBekerja, tempatTinggalSaatIni, noWa, pembimbingLapangan: 'Belum Ditentukan', berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
+        Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: '', lokasi: '', periode: 'Belum Ditentukan', keteranganKerja: statusKerja, statusKerja, tempatBekerja, tempatTinggalSaatIni, noWa, pembimbingLapangan: 'Belum Ditentukan', berkas: { transkrip: false, suratPengantar: false, proposalPPL: false, buktiPembayaran: publicBuktiPembayaranPayload } });
       }
-      else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
-      else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: publicUjikomWave, penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: publicUjikomIjazah } });
+      else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false, buktiPembayaran: publicBuktiPembayaranPayload } });
+      else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: publicUjikomWave, penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: publicUjikomIjazah, buktiPembayaran: publicBuktiPembayaranPayload } });
       else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
-      else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: publicSemproGelombang, pembimbing1: 'Belum Ditentukan', pembimbing2: 'Belum Ditentukan', jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
-      else if (serviceKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: sidangAkhirBerkas });
+      else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: publicSemproGelombang, pembimbing1: 'Belum Ditentukan', pembimbing2: 'Belum Ditentukan', jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false, buktiPembayaran: publicBuktiPembayaranPayload } });
+      else if (serviceKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { ...(sidangAkhirBerkas || {}), buktiPembayaran: publicBuktiPembayaranPayload } });
       else Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('public-periode', ''), ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
+      revokePublicBuktiPembayaranPreview();
+      publicBuktiPembayaran = null;
+
       if (retryRecord) {
         const history = [...getPortalStatusHistory(retryRecord, serviceKey)];
         const retryId = retryRecord.id;
