@@ -964,6 +964,7 @@
     let satisfactionSurveyLoaded = false;
     let satisfactionSurveyLoading = null;
     let satisfactionSurveyFilters = { semester: 'ALL', academicYear: 'ALL', search: '' };
+    let satisfactionSurveySelectedIds = new Set();
 
     function createSatisfactionSurveySeedResponses() {
       const profiles = [
@@ -1090,31 +1091,128 @@
 
     function setStudentSurveyPeriodFilter(key, value) {
       satisfactionSurveyFilters[key] = value;
+      satisfactionSurveySelectedIds.clear();
       renderCurrentView(false);
     }
 
     function resetStudentSurveyFilters() {
       satisfactionSurveyFilters = { semester: 'ALL', academicYear: 'ALL', search: '' };
+      satisfactionSurveySelectedIds.clear();
       renderCurrentView(false);
     }
 
     function updateStudentSurveySearch(value) {
       satisfactionSurveyFilters.search = value;
+      satisfactionSurveySelectedIds.clear();
       renderStudentSatisfactionSurveyTable();
+    }
+
+    function toggleAllStudentSurveySelection(checked) {
+      getStudentSurveyVisibleResponses().forEach(response => checked ? satisfactionSurveySelectedIds.add(response.id) : satisfactionSurveySelectedIds.delete(response.id));
+      renderStudentSatisfactionSurveyTable();
+    }
+
+    function toggleStudentSurveySelection(id, checked) {
+      checked ? satisfactionSurveySelectedIds.add(id) : satisfactionSurveySelectedIds.delete(id);
+      renderStudentSatisfactionSurveyTable();
+    }
+
+    function clearStudentSurveySelection() {
+      satisfactionSurveySelectedIds.clear();
+      renderStudentSatisfactionSurveyTable();
+    }
+
+    function openDeleteSelectedStudentSurveys() {
+      const count = satisfactionSurveySelectedIds.size;
+      if (!count) return;
+      openConfirmModal('Hapus Respon Survei Terpilih', `${count} hasil survei akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`, 'Hapus Terpilih', async () => {
+        satisfactionSurveyResponses = satisfactionSurveyResponses.filter(response => !satisfactionSurveySelectedIds.has(response.id));
+        satisfactionSurveySelectedIds.clear();
+        try { await saveStudentSatisfactionSurveyData(); } catch (error) { showToast(`Penghapusan tersimpan sementara, sinkronisasi server gagal: ${error.message}`, 'warning'); }
+        renderCurrentView(false);
+        showToast(`${count} hasil survei berhasil dihapus.`, 'success');
+      });
+    }
+
+    function openStudentSurveyDetailModal(responseId) {
+      const response = satisfactionSurveyResponses.find(item => item.id === responseId);
+      if (!response) return;
+      const sectionsMarkup = satisfactionSurveySections.map(section => {
+        const scores = (response.scores?.[section.key] || []).map(Number);
+        const average = getStudentSurveyResponseAverage(response, section.key);
+        const questionMarkup = section.questions.map((question, index) => `<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-slate-100 py-2.5 last:border-b-0"><p class="text-xs leading-relaxed text-slate-700">${index + 1}. ${htmlEscape(question)}</p><strong class="inline-flex h-7 min-w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-xs text-emerald-900" title="${htmlEscape(satisfactionScaleLabels[scores[index]] || '-')}">${htmlEscape(scores[index] || '-')}</strong></div>`).join('');
+        return `<section class="overflow-hidden rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-3 border-b border-emerald-100 bg-[#f7fcf9] px-4 py-3"><h3 class="text-sm font-bold text-slate-900">${htmlEscape(section.title)}</h3><span class="shrink-0 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-xs font-bold text-emerald-800">Rata-rata ${formatStudentSurveyScore(average)}</span></div><div class="px-4">${questionMarkup}</div></section>`;
+      }).join('');
+      const suggestionsMarkup = satisfactionSurveySuggestionFields.map(([key, label]) => `<div class="rounded-xl border border-slate-200 bg-white p-3"><dt class="text-xs font-bold text-slate-700">${htmlEscape(label)}</dt><dd class="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-600">${htmlEscape(response.suggestions?.[key] || 'Tidak ada saran.')}</dd></div>`).join('');
+      document.getElementById('modal-title').textContent = `Detail Survei — ${htmlEscape(response.semester || '-')} • ${htmlEscape(response.academicYear || '-')}`;
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-list" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4">${sectionsMarkup}<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="mb-3 text-sm font-bold text-slate-900">Bagian E — Saran dan Masukan</h3><dl class="space-y-2">${suggestionsMarkup}</dl></section></div>`;
+      document.getElementById('modal-footer').innerHTML = '<button onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>';
+      showModalElement();
+    }
+
+    function getStudentSurveyExportRows() {
+      return getStudentSurveyVisibleResponses().map((response, index) => {
+        const averages = satisfactionSurveySections.map(section => formatStudentSurveyScore(getStudentSurveyResponseAverage(response, section.key)));
+        const validAverages = satisfactionSurveySections.map(section => getStudentSurveyResponseAverage(response, section.key)).filter(value => value !== null);
+        const overall = validAverages.length ? validAverages.reduce((sum, value) => sum + value, 0) / validAverages.length : null;
+        return [index + 1, response.semester || '-', response.academicYear || '-', ...averages, formatStudentSurveyScore(overall), ...satisfactionSurveySuggestionFields.map(([key]) => response.suggestions?.[key] || '-')];
+      });
+    }
+
+    function exportStudentSatisfactionExcel() {
+      const headers = ['No', 'Semester', 'Tahun Akademik', 'Bagian A', 'Bagian B', 'Bagian C', 'Bagian D', 'Rata-rata', ...satisfactionSurveySuggestionFields.map(([, label]) => label)];
+      const rows = getStudentSurveyExportRows();
+      const csv = [headers, ...rows].map(row => row.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
+      const blob = new Blob(['\ufeff' + csv], { type: 'application/vnd.ms-excel;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'rekap-survei-kepuasan-mahasiswa.xls';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportStudentSatisfactionWord() {
+      const headers = ['No', 'Semester', 'Tahun Akademik', 'Bagian A', 'Bagian B', 'Bagian C', 'Bagian D', 'Rata-rata', ...satisfactionSurveySuggestionFields.map(([, label]) => label)];
+      const rows = getStudentSurveyExportRows();
+      const table = `<table border="1" cellpadding="6" cellspacing="0"><thead><tr>${headers.map(value => `<th>${htmlEscape(value)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(value => `<td>${htmlEscape(value)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      const blob = new Blob([`<html><head><meta charset="utf-8"></head><body><h2>Rekap Survei Kepuasan Mahasiswa</h2>${table}</body></html>`], { type: 'application/msword;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'rekap-survei-kepuasan-mahasiswa.doc';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportStudentSatisfactionPdf() {
+      const printWindow = window.open('', '_blank', 'width=1100,height=800');
+      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
+      const headers = ['No', 'Semester', 'Tahun Akademik', 'Bagian A', 'Bagian B', 'Bagian C', 'Bagian D', 'Rata-rata'];
+      const rows = getStudentSurveyExportRows();
+      printWindow.document.write(`<html><head><title>Rekap Survei Kepuasan Mahasiswa</title><style>body{font-family:Arial,sans-serif;color:#1e293b}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left}th{background:#ecfdf5}h1{color:#065f46}</style></head><body><h1>Rekap Survei Kepuasan Mahasiswa</h1><table><thead><tr>${headers.map(value => `<th>${htmlEscape(value)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.slice(0, 8).map(value => `<td>${htmlEscape(value)}</td>`).join('')}</tr>`).join('')}</tbody></table><script>window.onload=()=>{window.print()}<\/script></body></html>`);
+      printWindow.document.close();
     }
 
     function renderStudentSatisfactionSurveyTable() {
       const container = document.getElementById('survey-results-table-container');
       if (!container) return;
+      satisfactionSurveySelectedIds = new Set([...satisfactionSurveySelectedIds].filter(id => satisfactionSurveyResponses.some(response => response.id === id)));
       const responses = getStudentSurveyVisibleResponses();
-      const headers = ['Semester', 'Tahun Akademik', 'Bagian A', 'Bagian B', 'Bagian C', 'Bagian D', 'Rata-rata', ...satisfactionSurveySuggestionFields.map(([, label]) => label)];
+      const visibleIds = new Set(responses.map(response => response.id));
+      const selectedVisibleCount = [...satisfactionSurveySelectedIds].filter(id => visibleIds.has(id)).length;
+      const allVisibleSelected = responses.length > 0 && responses.every(response => satisfactionSurveySelectedIds.has(response.id));
+      const headers = ['Checkbox', 'Semester', 'Tahun Akademik', 'Bagian A', 'Bagian B', 'Bagian C', 'Bagian D', 'Rata-rata', ...satisfactionSurveySuggestionFields.map(([, label]) => label), 'Aksi'];
       const rows = responses.map(response => {
         const sectionAverages = satisfactionSurveySections.map(section => getStudentSurveyResponseAverage(response, section.key));
         const validAverages = sectionAverages.filter(value => value !== null);
         const overall = validAverages.length ? validAverages.reduce((sum, value) => sum + value, 0) / validAverages.length : null;
-        return `<tr class="align-top hover:bg-emerald-50/40"><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.semester || '-')}</td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.academicYear || '-')}</td>${sectionAverages.map(value => `<td class="px-3 py-3 text-sm font-semibold text-slate-800">${formatStudentSurveyScore(value)}</td>`).join('')}<td class="px-3 py-3 text-sm font-bold text-emerald-800">${formatStudentSurveyScore(overall)}</td>${satisfactionSurveySuggestionFields.map(([key]) => `<td class="min-w-52 whitespace-pre-wrap px-3 py-3 text-xs leading-relaxed text-slate-700">${htmlEscape(response.suggestions?.[key] || '—')}</td>`).join('')}</tr>`;
+        return `<tr class="align-top hover:bg-emerald-50/40"><td class="w-12 px-3 py-3 text-center"><input type="checkbox" aria-label="Pilih respon ${htmlEscape(response.semester)} ${htmlEscape(response.academicYear)}" onchange="toggleStudentSurveySelection('${htmlEscape(response.id)}', this.checked)" ${satisfactionSurveySelectedIds.has(response.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.semester || '-')}</td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.academicYear || '-')}</td>${sectionAverages.map(value => `<td class="px-3 py-3 text-sm font-semibold text-slate-800">${formatStudentSurveyScore(value)}</td>`).join('')}<td class="px-3 py-3 text-sm font-bold text-emerald-800">${formatStudentSurveyScore(overall)}</td>${satisfactionSurveySuggestionFields.map(([key]) => `<td class="min-w-52 whitespace-pre-wrap px-3 py-3 text-xs leading-relaxed text-slate-700">${htmlEscape(response.suggestions?.[key] || '—')}</td>`).join('')}<td class="w-20 px-3 py-3 text-right"><button type="button" onclick="openStudentSurveyDetailModal('${htmlEscape(response.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Detail" aria-label="Detail survei"><i data-lucide="eye" class="h-4 w-4"></i></button></td></tr>`;
       }).join('');
-      container.innerHTML = `<div class="overflow-x-auto"><table class="w-full min-w-[1250px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">${headers.map((header, index) => `<th class="px-3 py-3 ${index >= 2 && index <= 6 ? 'text-center' : ''}">${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-100">${rows || `<tr><td colspan="${headers.length}" class="px-4 py-10 text-center text-sm text-slate-500">Tidak ada hasil untuk filter saat ini.</td></tr>`}</tbody></table></div>`;
+      const floatingBar = satisfactionSurveySelectedIds.size ? `<div class="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-emerald-200 bg-white px-3 py-2 shadow-elevated"><span class="whitespace-nowrap text-xs font-semibold text-slate-700">${satisfactionSurveySelectedIds.size} dipilih</span><button type="button" onclick="openDeleteSelectedStudentSurveys()" class="btn-press inline-flex items-center gap-2 rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white"><i data-lucide="trash-2" class="h-4 w-4"></i>Hapus Terpilih</button><button type="button" onclick="clearStudentSurveySelection()" class="btn-press h-8 w-8 rounded-lg border border-slate-200 text-slate-500" title="Batalkan pilihan" aria-label="Batalkan pilihan"><i data-lucide="x" class="mx-auto h-4 w-4"></i></button></div>` : '';
+      container.innerHTML = `${floatingBar}<div class="overflow-x-auto"><table class="w-full min-w-[1400px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-12 px-3 py-3 text-center"><input type="checkbox" aria-label="Pilih semua hasil di halaman" onchange="toggleAllStudentSurveySelection(this.checked)" ${allVisibleSelected ? 'checked' : ''} class="accent-emerald-700"></th>${headers.slice(1).map((header, index) => `<th class="px-3 py-3 ${index >= 2 && index <= 6 ? 'text-center' : ''}">${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-100">${rows || `<tr><td colspan="${headers.length}" class="px-4 py-10 text-center text-sm text-slate-500">Tidak ada hasil untuk filter saat ini.</td></tr>`}</tbody></table></div>`;
+      refreshIcons();
     }
 
     function renderStudentSatisfactionSurveyView() {
@@ -1129,7 +1227,7 @@
       const maxDistribution = Math.max(1, ...analytics.distribution.map(item => item.count));
       const distributionBars = analytics.distribution.map(item => `<div class="grid grid-cols-[2rem_minmax(0,1fr)_3rem] items-center gap-3"><span class="text-xs font-bold text-slate-700">${item.score}</span><div class="h-3 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full ${item.score >= 4 ? 'bg-emerald-600' : item.score === 3 ? 'bg-teal-500' : 'bg-amber-500'}" style="width:${item.count / maxDistribution * 100}%"></div></div><span class="text-right text-xs text-slate-600">${item.count}</span></div>`).join('');
       const highlight = (title, item, tone) => `<article class="rounded-xl border ${tone} p-4"><p class="text-xs font-bold uppercase tracking-wide">${title}</p><p class="mt-2 text-sm font-semibold leading-relaxed">${item ? htmlEscape(item.question) : 'Belum ada data penilaian.'}</p><p class="mt-2 text-xs">${item ? `Bagian ${item.section} • Rata-rata ${formatStudentSurveyScore(item.average)}` : '—'}</p></article>`;
-      return `<div class="space-y-5"><section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:flex-row sm:items-center sm:justify-between"><div><p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Evaluasi Layanan Program Studi</p><h2 class="mt-1 font-display text-xl font-bold text-slate-900">Survei Kepuasan Mahasiswa</h2><p class="mt-1 text-sm text-slate-500">${analytics.respondentCount} responden • Rata-rata ${average} / 5 • ${analytics.category}</p></div><div class="flex flex-wrap gap-2"><button onclick="openPublicPortalModal('surveiKepuasan')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="globe-2" class="h-4 w-4"></i>Portal Publik</button><details class="relative"><summary class="btn-press inline-flex cursor-pointer list-none items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></summary><div class="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportStudentSatisfactionExcel()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Excel (.xlsx)</button><button onclick="exportStudentSatisfactionWord()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Word (.docx)</button><button onclick="exportStudentSatisfactionPdf()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">PDF</button></div></details></div></section><section class="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto] lg:items-end"><label class="text-xs font-semibold text-slate-600">Semester<select onchange="setStudentSurveyPeriodFilter('semester',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${satisfactionSurveyFilters.semester === 'ALL' ? 'selected' : ''}>Semua Semester</option><option value="Ganjil" ${satisfactionSurveyFilters.semester === 'Ganjil' ? 'selected' : ''}>Ganjil</option><option value="Genap" ${satisfactionSurveyFilters.semester === 'Genap' ? 'selected' : ''}>Genap</option></select></label><label class="text-xs font-semibold text-slate-600">Tahun Akademik<select onchange="setStudentSurveyPeriodFilter('academicYear',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Tahun Akademik</option>${yearOptions.map(([value, label]) => `<option value="${htmlEscape(value)}" ${satisfactionSurveyFilters.academicYear === value ? 'selected' : ''}>${htmlEscape(label)}</option>`).join('')}</select></label><label class="text-xs font-semibold text-slate-600">Cari saran/masukan<input type="search" value="${htmlEscape(satisfactionSurveyFilters.search)}" oninput="updateStudentSurveySearch(this.value)" placeholder="Cari kata kunci saran..." class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"></label><button onclick="resetStudentSurveyFilters()" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Reset Filter</button></section><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Jumlah Responden</p><p class="mt-2 text-2xl font-bold text-slate-900">${analytics.respondentCount}</p><p class="mt-1 text-xs text-slate-500">Sesuai filter periode</p></article><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Rata-rata Keseluruhan</p><p class="mt-2 text-2xl font-bold text-emerald-800">${average}<span class="ml-1 text-sm font-semibold text-slate-500">/ 5</span></p><p class="mt-1 text-xs text-slate-500">${analytics.category}</p></article>${highlight('Poin Kepuasan Tertinggi', analytics.highest, 'border-emerald-200 bg-emerald-50/70 text-emerald-900')}${highlight('Poin Kepuasan Terendah', analytics.lowest, 'border-amber-200 bg-amber-50/70 text-amber-950')}</section><section class="grid grid-cols-1 gap-4 xl:grid-cols-2"><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Rata-rata Skor per Bagian</h3><div class="mt-4 space-y-4">${sectionBars}</div><p class="mt-3 text-[11px] text-slate-500">Skala rata-rata dari 1 (Sangat Tidak Puas) hingga 5 (Sangat Puas).</p></article><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Distribusi Jawaban Skala 1–5</h3><div class="mt-4 space-y-4">${distributionBars}</div><p class="mt-3 text-[11px] text-slate-500">Jumlah seluruh penilaian pada periode terpilih: ${analytics.totalRatings}.</p></article></section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-5 py-4"><h3 class="font-display text-sm font-bold text-slate-900">Tabel Rekap Hasil</h3><p class="mt-1 text-xs text-slate-500">Rekap anonim berdasarkan periode akademik, skor bagian A–D, dan saran Bagian E.</p></div><div id="survey-results-table-container"></div></section></div>`;
+      return `<div class="space-y-5"><section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:flex-row sm:items-center sm:justify-between"><div><p class="text-sm text-slate-500">${analytics.respondentCount} responden • Rata-rata ${average} / 5 • ${analytics.category}</p></div><div class="flex flex-wrap gap-2"><button onclick="openPublicPortalModal('surveiKepuasan')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="globe-2" class="h-4 w-4"></i>Portal Publik</button><details class="relative"><summary class="btn-press inline-flex cursor-pointer list-none items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></summary><div class="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportStudentSatisfactionExcel()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Excel (.xlsx)</button><button onclick="exportStudentSatisfactionWord()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Word (.docx)</button><button onclick="exportStudentSatisfactionPdf()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">PDF</button></div></details></div></section><section class="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto] lg:items-end"><label class="text-xs font-semibold text-slate-600">Semester<select onchange="setStudentSurveyPeriodFilter('semester',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${satisfactionSurveyFilters.semester === 'ALL' ? 'selected' : ''}>Semua Semester</option><option value="Ganjil" ${satisfactionSurveyFilters.semester === 'Ganjil' ? 'selected' : ''}>Ganjil</option><option value="Genap" ${satisfactionSurveyFilters.semester === 'Genap' ? 'selected' : ''}>Genap</option></select></label><label class="text-xs font-semibold text-slate-600">Tahun Akademik<select onchange="setStudentSurveyPeriodFilter('academicYear',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Tahun Akademik</option>${yearOptions.map(([value, label]) => `<option value="${htmlEscape(value)}" ${satisfactionSurveyFilters.academicYear === value ? 'selected' : ''}>${htmlEscape(label)}</option>`).join('')}</select></label><label class="text-xs font-semibold text-slate-600">Cari saran/masukan<input type="search" value="${htmlEscape(satisfactionSurveyFilters.search)}" oninput="updateStudentSurveySearch(this.value)" placeholder="Cari kata kunci saran..." class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"></label><button onclick="resetStudentSurveyFilters()" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Reset Filter</button></section><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Jumlah Responden</p><p class="mt-2 text-2xl font-bold text-slate-900">${analytics.respondentCount}</p><p class="mt-1 text-xs text-slate-500">Sesuai filter periode</p></article><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Rata-rata Keseluruhan</p><p class="mt-2 text-2xl font-bold text-emerald-800">${average}<span class="ml-1 text-sm font-semibold text-slate-500">/ 5</span></p><p class="mt-1 text-xs text-slate-500">${analytics.category}</p></article>${highlight('Poin Kepuasan Tertinggi', analytics.highest, 'border-emerald-200 bg-emerald-50/70 text-emerald-900')}${highlight('Poin Kepuasan Terendah', analytics.lowest, 'border-amber-200 bg-amber-50/70 text-amber-950')}</section><section class="grid grid-cols-1 gap-4 xl:grid-cols-2"><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Rata-rata Skor per Bagian</h3><div class="mt-4 space-y-4">${sectionBars}</div><p class="mt-3 text-[11px] text-slate-500">Skala rata-rata dari 1 (Sangat Tidak Puas) hingga 5 (Sangat Puas).</p></article><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Distribusi Jawaban Skala 1–5</h3><div class="mt-4 space-y-4">${distributionBars}</div><p class="mt-3 text-[11px] text-slate-500">Jumlah seluruh penilaian pada periode terpilih: ${analytics.totalRatings}.</p></article></section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-5 py-4"><h3 class="font-display text-sm font-bold text-slate-900">Tabel Rekap Hasil</h3><p class="mt-1 text-xs text-slate-500">Rekap anonim berdasarkan periode akademik, skor bagian A–D, dan saran Bagian E.</p></div><div id="survey-results-table-container"></div></section></div>`;
     }
 
     function renderStudentSurveyQuestion(sectionKey, index, question) {
@@ -9853,7 +9951,6 @@
               </div>
               <div>
                 <div class="flex flex-wrap gap-2"><input id="portal-slug-input" value="${config.slug}" oninput="this.value=normalizePortalSlug(this.value)" class="min-w-0 flex-1 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"><button onclick="generateRandomPortalSlug('${dataKey}')" class="btn-press shrink-0 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700"><i data-lucide="shuffle" class="mr-1 inline h-3.5 w-3.5"></i>Acak</button><button onclick="resetPublicPortalSlug('${dataKey}')" class="btn-press shrink-0 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">Reset Default</button></div>
-                <div class="flex gap-2"><input id="portal-slug-input" value="${config.slug}" oninput="this.value=normalizePortalSlug(this.value)" class="min-w-0 flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"><button onclick="generateRandomPortalSlug('${dataKey}')" class="btn-press shrink-0 px-3 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold"><i data-lucide="shuffle" class="w-4 h-4 inline mr-1"></i>Acak</button></div>
               </div>
               <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700"><input id="portal-enabled" type="checkbox" ${config.enabled ? 'checked' : ''} class="accent-emerald-700"> Portal aktif dan dapat diakses mahasiswa</label>
             </div>
@@ -9862,7 +9959,7 @@
               <button onclick="downloadPortalQr()" class="btn-press mt-2 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold"><i data-lucide="download" class="w-3.5 h-3.5"></i>Unduh QR</button>
             </div>
           </div>
-          <section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="text-sm font-bold text-slate-800">Portal Status Mahasiswa</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Status terkini, catatan revisi/penolakan, dan riwayat pengajuan mahasiswa.</p></div><i data-lucide="list-checks" class="h-5 w-5 text-emerald-700"></i></div><div class="mt-3 flex flex-wrap gap-2"><input id="portal-status-link" readonly value="${statusUrl}" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"><button onclick="copyTextToClipboard(document.getElementById('portal-status-link').value)" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="copy" class="h-3.5 w-3.5"></i>Salin Link</button><button onclick="window.open(document.getElementById('portal-status-link').value,'_blank')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="external-link" class="h-3.5 w-3.5"></i>Buka Portal Status</button></div></section>
+          ${dataKey === 'surveiKepuasan' ? '' : `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="text-sm font-bold text-slate-800">Portal Status Mahasiswa</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Status terkini, catatan revisi/penolakan, dan riwayat pengajuan mahasiswa.</p></div><i data-lucide="list-checks" class="h-5 w-5 text-emerald-700"></i></div><div class="mt-3 flex flex-wrap gap-2"><input id="portal-status-link" readonly value="${statusUrl}" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"><button onclick="copyTextToClipboard(document.getElementById('portal-status-link').value)" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="copy" class="h-3.5 w-3.5"></i>Salin Link</button><button onclick="window.open(document.getElementById('portal-status-link').value,'_blank')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="external-link" class="h-3.5 w-3.5"></i>Buka Portal Status</button></div></section>`}
         </div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button><button onclick="window.open(document.getElementById('portal-public-link').value, '_blank')" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700">Buka Link</button><button onclick="applyPublicPortalSlug('${dataKey}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Custom Link</button>`;
       showModalElement();
