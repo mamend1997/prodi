@@ -3681,7 +3681,7 @@
     }
 
     function documentPrintStyles() {
-      return `<style>@page{size:A4 portrait;margin:17mm 18mm}*{box-sizing:border-box}body{font-family:"Times New Roman",serif;color:#111;margin:0;font-size:12pt}.document-page{position:relative;min-height:260mm;page-break-after:always;padding-bottom:24mm}.document-page:last-child{page-break-after:auto}.document-kop{display:grid;grid-template-columns:24mm 1fr;align-items:center;min-height:28mm;text-align:center}.document-kop-logo{width:22mm;height:22mm}.document-kop-logo img{width:100%;height:100%;object-fit:contain}.document-kop-lines{line-height:1.15}.document-kop-image{text-align:center}.document-kop-image img{display:block;margin:auto;max-width:100%}.document-kop-rule{border-top:2px solid #111;border-bottom:1px solid #111;height:4px;margin:2mm 0 7mm}.doc-title{text-align:center;font-weight:bold;line-height:1.35}.doc-title p{margin:0}.decision-row{display:grid;grid-template-columns:31mm 5mm 1fr;gap:0 2mm;margin:3mm 0;line-height:1.3}.decision-label{font-weight:bold}.decision-items{margin:0;padding-left:7mm}.decision-items li{padding-left:1mm;margin-bottom:2mm}.diktum-title{text-align:center;font-weight:bold;margin:5mm 0}.sign-block{width:48%;margin-left:auto;text-align:left;line-height:1.4;margin-top:8mm}.sign-space{height:22mm}.copies{margin-top:7mm;font-size:10pt}.attachment-title{text-align:center;font-weight:bold;margin:8mm 0 5mm}.attachment-info{line-height:1.4}.doc-table{width:100%;border-collapse:collapse;font-size:9pt}.doc-table th,.doc-table td{border:1px solid #111;padding:5px;vertical-align:top}.doc-table th{text-align:center}.attachment-sign{width:45%;margin:12mm 0 0 auto;text-align:center;line-height:1.4}@media screen{body{padding:15mm;background:#f1f5f9}.document-page{background:white;padding:15mm;max-width:210mm;margin:0 auto 10mm;box-shadow:0 3px 14px #0002}}</style>`;
+      return `<style>@page{size:A4 portrait;margin:17mm 18mm}*{box-sizing:border-box}body{font-family:"Times New Roman",serif;color:#111;margin:0;font-size:12pt}.document-page{position:relative;min-height:260mm;page-break-after:always;padding-bottom:10mm}.document-page:last-child{page-break-after:auto}.document-kop{display:grid;grid-template-columns:24mm 1fr;align-items:center;min-height:28mm;text-align:center}.document-kop-logo{width:22mm;height:22mm}.document-kop-logo img{width:100%;height:100%;object-fit:contain}.document-kop-lines{line-height:1.15}.document-kop-image{text-align:center}.document-kop-image img{display:block;margin:auto;max-width:100%}.document-kop-rule{border-top:2px solid #111;border-bottom:1px solid #111;height:4px;margin:2mm 0 7mm}.doc-title{text-align:center;font-weight:bold;line-height:1.35}.doc-title p{margin:0}.decision-row{display:grid;grid-template-columns:31mm 5mm 1fr;gap:0 2mm;margin:3mm 0;line-height:1.3}.decision-label{font-weight:bold}.decision-items{margin:0;padding-left:7mm}.decision-items li{padding-left:1mm;margin-bottom:2mm}.diktum-title{text-align:center;font-weight:bold;margin:5mm 0}.sign-block{width:48%;margin-left:auto;text-align:left;line-height:1.4;margin-top:8mm}.sign-space{height:22mm}.copies{margin-top:7mm;font-size:10pt}.attachment-title{text-align:center;font-weight:bold;margin:8mm 0 5mm}.attachment-info{line-height:1.4}.doc-table{width:100%;border-collapse:collapse;font-size:9pt}.doc-table th,.doc-table td{border:1px solid #111;padding:5px;vertical-align:top}.doc-table th{text-align:center}.attendance-table{table-layout:fixed;font-size:10pt}.attendance-table th,.attendance-table td{padding:7px 8px}.attendance-table .signature-cell{height:18mm}@media screen{body{padding:15mm;background:#f1f5f9}.document-page{background:white;padding:12mm;max-width:210mm;margin:0 auto 10mm;box-shadow:0 3px 14px #0002}.document-page.landscape{max-width:297mm;min-height:180mm}}@media print{.attendance-table thead{display:table-header-group}.attendance-table tr{break-inside:avoid;page-break-inside:avoid}}</style>`;
     }
 
     function groupPplByDpl() {
@@ -3709,7 +3709,7 @@
     function openPplPrintDocument(title, content, landscape = false, printWindow = null) {
       printWindow = printWindow || window.open('', '_blank', 'width=1000,height=800');
       if (!printWindow) { showToast('Izinkan popup untuk mencetak PDF.', 'warning'); return; }
-      printWindow.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${htmlEscape(title)}</title>${documentPrintStyles()}${landscape ? '<style>@page{size:A4 landscape;margin:12mm}</style>' : ''}</head><body>${content}</body></html>`);
+      printWindow.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${htmlEscape(title)}</title>${documentPrintStyles()}${landscape ? '<style>@page{size:A4 landscape;margin:12mm}.document-page{min-height:180mm;max-width:297mm}</style>' : ''}</head><body>${content}</body></html>`);
       printWindow.document.close();
       printWindow.onload = () => printWindow.print();
     }
@@ -3779,24 +3779,50 @@
       }
     }
 
-    function exportPplPresenceExcel() {
-      const grouped = {};
-      appData.ppl.forEach(item => { const key = item.instansi || 'Belum Ditentukan'; (grouped[key] ||= []).push(item); });
-      if (window.XLSX) {
-        const workbook = XLSX.utils.book_new();
-        Object.entries(grouped).forEach(([instansi, items]) => {
-          const rows = items.map((item, index) => [index + 1, item.nama, item.nim, item.pembimbingLapangan || 'Belum Ditentukan', '', '']);
-          const sheet = XLSX.utils.aoa_to_sheet([['Daftar Hadir PPL'], ['Instansi', instansi], [], ['No', 'Nama', 'NIM', 'Dosen Pembimbing', 'Tanggal', 'Tanda Tangan'], ...rows]);
-          XLSX.utils.book_append_sheet(workbook, sheet, instansi.slice(0, 31));
-        });
-        XLSX.writeFile(workbook, 'daftar_hadir_ppl_per_instansi.xlsx');
-      } else {
-        const rows = appData.ppl.map((item, index) => [index + 1, item.nama, item.nim, item.instansi, item.pembimbingLapangan || 'Belum Ditentukan', '', '']);
-        const csv = ['No,Nama,NIM,Instansi,Dosen Pembimbing,Tanggal,Tanda Tangan', ...rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(','))].join('\n');
-        const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })); link.download = 'daftar_hadir_ppl_per_instansi.csv'; link.click(); URL.revokeObjectURL(link.href);
-      }
+    async function exportPplPresenceDocx() {
       document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
-      showToast('Daftar hadir PPL berhasil diekspor.', 'success');
+      await ensureDocumentSettingsLoaded();
+      if (!window.docx) { showToast('Generator Word belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
+      try {
+        const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header, PageOrientation } = window.docx;
+        const textRun = (value, options = {}) => new TextRun({ text: String(value ?? ''), font: 'Arial', size: 20, ...options });
+        const paragraph = (value, options = {}) => new Paragraph({ children: [textRun(value)], spacing: { before: 0, after: 0 }, ...options });
+        const imageRun = (dataUrl, width, height) => new ImageRun({ data: Uint8Array.from(atob(dataUrl.split(',')[1]), character => character.charCodeAt(0)), transformation: { width, height } });
+        const noBorders = { top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' } };
+        const headerChildren = [];
+        if (kopSettings.mode === 'image' && kopSettings.fullImage) {
+          headerChildren.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [imageRun(kopSettings.fullImage, 700 * Math.min(100, Number(kopSettings.width) || 100) / 100, Math.max(38, (Number(kopSettings.height) || 2.4) * 37.8))] }));
+        } else {
+          const kopRows = (kopSettings.rows || defaultKopSettings.rows).map(row => new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: row.text || '', font: row.font || 'Arial', size: (Number(row.size) || 10) * 2, bold: row.style === 'bold', italics: row.style === 'italic', color: /^#[0-9a-f]{6}$/i.test(row.color) ? row.color.slice(1) : '000000' })], spacing: { before: 0, after: 0 } }));
+          const logo = new Paragraph({ alignment: AlignmentType.LEFT, children: kopSettings.logo ? [imageRun(kopSettings.logo, 70, 70)] : [textRun('')] });
+          headerChildren.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [1500, 12500], borders: noBorders, rows: [new TableRow({ children: [new TableCell({ width: { size: 12, type: WidthType.PERCENTAGE }, borders: noBorders, children: [logo] }), new TableCell({ width: { size: 88, type: WidthType.PERCENTAGE }, borders: noBorders, children: kopRows })] })] }));
+        }
+        const line = { style: BorderStyle.SINGLE, size: 8, color: '000000' };
+        headerChildren.push(new Paragraph({ border: { bottom: { ...line, space: 3 } }, spacing: { before: 40, after: 120 } }));
+
+        const widths = [800, 2500, 1300, 3000, 2400, 4000];
+        const borders = { top: { style: BorderStyle.SINGLE, size: 1, color: '374151' }, bottom: { style: BorderStyle.SINGLE, size: 1, color: '374151' }, left: { style: BorderStyle.SINGLE, size: 1, color: '374151' }, right: { style: BorderStyle.SINGLE, size: 1, color: '374151' }, insideHorizontal: { style: BorderStyle.SINGLE, size: 1, color: '374151' }, insideVertical: { style: BorderStyle.SINGLE, size: 1, color: '374151' } };
+        const makeCell = (value, index, isHeader = false, extra = {}) => new TableCell({ width: { size: widths[index], type: WidthType.DXA }, borders, margins: { top: 100, bottom: 100, left: 100, right: 100 }, ...extra, children: [paragraph(value, { alignment: isHeader || index === 0 ? AlignmentType.CENTER : AlignmentType.LEFT, ...(isHeader ? { children: [textRun(value, { bold: true })] } : {}) })] });
+        const headers = ['No', 'Nama', 'NIM', 'Instansi', 'Dosen Pembimbing', 'Tanda Tangan'];
+        const rows = [new TableRow({ tableHeader: true, cantSplit: true, children: headers.map((header, index) => makeCell(header, index, true)) })];
+        const attendees = appData.ppl || [];
+        if (attendees.length) attendees.forEach((item, index) => rows.push(new TableRow({ cantSplit: true, children: [
+          makeCell(String(index + 1), 0), makeCell(item.nama || '-', 1), makeCell(item.nim || '-', 2), makeCell(item.instansi || 'Belum ditentukan', 3), makeCell(item.pembimbingLapangan || 'Belum ditentukan', 4),
+          new TableCell({ width: { size: widths[5], type: WidthType.DXA }, borders, margins: { top: 100, bottom: 100, left: 100, right: 100 }, children: [new Paragraph({ children: [textRun(' ')], spacing: { before: 220, after: 220 } })] })
+        ] })));
+        else rows.push(new TableRow({ cantSplit: true, children: [makeCell('-', 0), new TableCell({ columnSpan: 5, borders, margins: { top: 120, bottom: 120, left: 120, right: 120 }, children: [paragraph('Belum ada data pengajuan PPL.')] })] }));
+        const roster = new Table({ width: { size: widths.reduce((sum, width) => sum + width, 0), type: WidthType.DXA }, columnWidths: widths, rows });
+        const title = 'DAFTAR HADIR PEMBEKALAN PPL';
+        const doc = new Document({ sections: [{ properties: { page: { size: { width: 16838, height: 11906, orientation: PageOrientation.LANDSCAPE }, orientation: PageOrientation.LANDSCAPE, margin: { top: 1700, bottom: 900, left: 900, right: 900 } } }, headers: { default: new Header({ children: headerChildren }) }, children: [paragraph(title, { alignment: AlignmentType.CENTER, spacing: { before: 100, after: 220 }, children: [textRun(title, { bold: true, size: 28 })] }), roster] }] });
+        const blob = await Packer.toBlob(doc);
+        const downloadUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a'); link.href = downloadUrl; link.download = 'Daftar_Hadir_Pembekalan_PPL.docx'; document.body.appendChild(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+        showToast('Daftar hadir pembekalan PPL berhasil diekspor ke Word.', 'success');
+      } catch (error) {
+        console.error('Gagal membuat daftar hadir pembekalan PPL DOCX', error);
+        showToast('Daftar hadir pembekalan PPL gagal dibuat. Periksa data kop dan coba kembali.', 'error');
+      }
     }
 
     async function printPplPresencePdf() {
@@ -3804,10 +3830,11 @@
       const printWindow = window.open('', '_blank', 'width=1000,height=800');
       if (!printWindow) { showToast('Izinkan popup untuk mencetak PDF.', 'warning'); return; }
       await ensureDocumentSettingsLoaded();
-      const grouped = new Map();
-      (appData.ppl || []).forEach(item => { const name = item.instansi || 'Belum ditentukan'; if (!grouped.has(name)) grouped.set(name, []); grouped.get(name).push(item); });
-      const pages = [...grouped.entries()].map(([instansi, items]) => `<article class="document-page">${renderKopHtml()}<h2 class="attachment-title">DAFTAR HADIR PPL</h2><p>Instansi : ${htmlEscape(instansi)}</p><table class="doc-table"><thead><tr>${['No', 'Nama', 'NIM', 'Dosen Pembimbing', 'Tanggal', 'Tanda Tangan'].map(header => `<th>${header}</th>`).join('')}</tr></thead><tbody>${items.map((item, index) => `<tr><td>${index + 1}</td><td>${htmlEscape(item.nama)}</td><td>${htmlEscape(item.nim)}</td><td>${htmlEscape(item.pembimbingLapangan || 'Belum ditentukan')}</td><td></td><td></td></tr>`).join('')}</tbody></table>${renderDocumentFooterHtml()}</article>`).join('');
-      openPplPrintDocument('Daftar Hadir PPL per Instansi', pages || `<article class="document-page">${renderKopHtml()}<p>Belum ada data PPL.</p>${renderDocumentFooterHtml()}</article>`, true, printWindow);
+      const attendees = appData.ppl || [];
+      const headers = ['No', 'Nama', 'NIM', 'Instansi', 'Dosen Pembimbing', 'Tanda Tangan'];
+      const rows = attendees.length ? attendees.map((item, index) => `<tr><td>${index + 1}</td><td>${htmlEscape(item.nama || '-')}</td><td>${htmlEscape(item.nim || '-')}</td><td>${htmlEscape(item.instansi || 'Belum ditentukan')}</td><td>${htmlEscape(item.pembimbingLapangan || 'Belum ditentukan')}</td><td class="signature-cell"></td></tr>`).join('') : '<tr><td colspan="6" class="text-center">Belum ada data pengajuan PPL.</td></tr>';
+      const page = `<article class="document-page landscape">${renderKopHtml()}<h1 class="attachment-title">DAFTAR HADIR PEMBEKALAN PPL</h1><table class="doc-table attendance-table"><colgroup><col style="width:6%"><col style="width:20%"><col style="width:12%"><col style="width:21%"><col style="width:19%"><col style="width:22%"></colgroup><thead><tr>${headers.map(header => `<th>${header}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></article>`;
+      openPplPrintDocument('Daftar Hadir Pembekalan PPL', page, true, printWindow);
     }
 
     function exportPplPrintView(title, rowHtml, headers = ['No', 'Nama', 'NIM', 'Instansi', 'Lokasi', 'Dosen Pembimbing', 'Status']) {
@@ -3842,6 +3869,13 @@
       return 'Belum ditentukan';
     }
 
+    function formatPplDateForDisplay(value) {
+      const match = String(value || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!match) return '-';
+      const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+      return Number.isNaN(date.getTime()) ? '-' : new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }).format(date);
+    }
+
     function normalizeStatusKerja(value) {
       const normalized = String(value || '').trim().toLowerCase();
       return normalized === 'sudah bekerja' || normalized === 'sudah kerja' ? 'Sudah Bekerja' : 'Belum Bekerja';
@@ -3855,8 +3889,12 @@
       return markup
         .replaceAll('onclick="exportPplSuratExcel()"', 'onclick="exportSkPplDocx()"')
         .replaceAll('onclick="printPplSuratPdf()"', 'onclick="printSkPplPdf()"')
+        .replaceAll('onclick="exportPplPresenceExcel()"', 'onclick="exportPplPresenceDocx()"')
         .replace('Surat PPL</strong><small class="block text-slate-400">Export Excel', 'SK PPL — Word</strong><small class="block text-slate-400">Unduh .docx')
         .replace('Surat PPL</strong><small class="block text-slate-400">Cetak / PDF', 'SK PPL — PDF</strong><small class="block text-slate-400">Cetak / Simpan PDF')
+        .replace('Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Excel', 'Daftar Hadir Pembekalan PPL — Word</strong><small class="block text-slate-400">Unduh .docx')
+        .replace('Daftar Hadir</strong><small class="block text-slate-400">Per Instansi • Cetak/PDF', 'Daftar Hadir Pembekalan PPL — PDF</strong><small class="block text-slate-400">Cetak / Simpan PDF')
+        .replace('<i data-lucide="clipboard-list" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir Pembekalan PPL — Word', '<i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>Daftar Hadir Pembekalan PPL — Word')
         .replace('<i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>SK PPL — Word', '<i data-lucide="file-text" class="w-4 h-4"></i><span class="flex-1 text-left"><strong>SK PPL — Word');
     }
 
@@ -5533,11 +5571,16 @@
 
       if (dataKey === 'ppl') {
         const tempatTinggal = formatPplTempatTinggal(item);
+        const periodeLegacy = parseLegacyPplPeriode(item.periode || '');
+        const tanggalMulai = formatPplDateForDisplay(item.tanggalMulai || periodeLegacy.tanggalMulai);
+        const tanggalAkhir = formatPplDateForDisplay(item.tanggalAkhir || periodeLegacy.tanggalAkhir);
         specificHtml = `
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-[#f7faf8] p-4 rounded-xl border border-slate-200/80">
             <div><span class="text-slate-500 block">Instansi Tujuan</span><strong class="text-slate-900 text-sm">${item.instansi}</strong></div>
             <div><span class="text-slate-500 block">Lokasi Instansi</span><strong class="text-slate-900">${item.lokasi}</strong></div>
             <div><span class="text-slate-500 block">Periode Pelaksanaan</span><strong class="text-slate-900">${formatPplPeriode(item)}</strong></div>
+            <div><span class="text-slate-500 block">Tanggal Mulai</span><strong class="text-slate-900">${tanggalMulai}</strong></div>
+            <div><span class="text-slate-500 block">Tanggal Akhir</span><strong class="text-slate-900">${tanggalAkhir}</strong></div>
             <div><span class="text-slate-500 block">Dosen Pembimbing</span><strong class="text-slate-900">${item.pembimbingLapangan || 'Belum Ditentukan'}</strong></div>
             <div><span class="text-slate-500 block">Status Kerja</span><strong class="text-slate-900">${normalizeStatusKerja(item.statusKerja || item.keteranganKerja)}</strong></div>
             ${normalizeStatusKerja(item.statusKerja || item.keteranganKerja) === 'Sudah Bekerja' ? `<div class="sm:col-span-2"><span class="text-slate-500 block">Tempat Bekerja</span><strong class="text-slate-900">${item.tempatBekerja || '-'}</strong></div>` : ''}
