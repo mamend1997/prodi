@@ -175,6 +175,21 @@ async function initializeDatabase() {
   }
 }
 
+const QRCode = require('qrcode');
+
+app.get('/api/portal-qr', async (req, res) => {
+  try {
+    const text = String(req.query.text || '').trim();
+    if (!text) return res.status(400).json({ message: 'Teks QR wajib diisi.' });
+    const png = await QRCode.toBuffer(text, { width: 264, margin: 2, color: { dark: '#043927', light: '#ffffff' } });
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(png);
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal membuat QR Code.', error: error.message });
+  }
+});
+
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, database: 'sqlite', path: dbPath });
 });
