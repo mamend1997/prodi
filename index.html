@@ -88,10 +88,57 @@
 
     html.public-portal-route #sidebar,
     html.public-portal-route #sidebar-backdrop,
-    html.public-portal-route header,
+    html.public-portal-route header:not(.public-portal-header),
     html.public-portal-route #login-screen,
     html.public-portal-route #action-modal {
       display: none !important;
+    }
+
+    html.public-portal-route form button:not([type="button"]):not([type="reset"]),
+    html.public-portal-route .public-primary-action {
+      border-color: #047857 !important;
+      background-color: #047857 !important;
+      background-image: linear-gradient(to right, #047857, #059669) !important;
+      color: #fff !important;
+      box-shadow: 0 4px 10px rgba(4, 120, 87, 0.16) !important;
+    }
+
+    html.public-portal-route form button:not([type="button"]):not([type="reset"]):hover:not(:disabled),
+    html.public-portal-route .public-primary-action:hover:not(:disabled) {
+      border-color: #065f46 !important;
+      background-color: #065f46 !important;
+      background-image: linear-gradient(to right, #065f46, #047857) !important;
+    }
+
+    html.public-portal-route button[type="button"],
+    html.public-portal-route button[type="reset"],
+    html.public-portal-route .public-secondary-action,
+    html.public-portal-route a[href^="/portal"] {
+      border: 1px solid #a7f3d0 !important;
+      background: #ecfdf5 !important;
+      color: #065f46 !important;
+      box-shadow: none !important;
+    }
+
+    html.public-portal-route button[type="button"]:hover:not(:disabled),
+    html.public-portal-route button[type="reset"]:hover:not(:disabled),
+    html.public-portal-route .public-secondary-action:hover:not(:disabled),
+    html.public-portal-route a[href^="/portal"]:hover {
+      border-color: #6ee7b7 !important;
+      background: #d1fae5 !important;
+      color: #064e3b !important;
+    }
+
+    html.public-portal-route :is(.public-primary-action, .public-secondary-action):disabled {
+      cursor: not-allowed !important;
+      opacity: 0.52 !important;
+      filter: saturate(0.65);
+    }
+
+    html.public-portal-route button:disabled {
+      cursor: not-allowed !important;
+      opacity: 0.52 !important;
+      filter: saturate(0.65);
     }
 
     html.app-initializing #app-shell {
@@ -1336,6 +1383,7 @@
       const sections = satisfactionSurveySections.map(section => `<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-emerald-100 bg-[#f7fcf9] px-4 py-3.5 sm:px-5"><h2 class="font-display text-sm font-bold text-emerald-950">${htmlEscape(section.title)}</h2></div><div class="px-4 sm:px-5">${section.questions.map((question, index) => renderStudentSurveyQuestion(section.key, index, question)).join('')}</div></section>`).join('');
       const suggestionFields = satisfactionSurveySuggestionFields.map(([key, label], index) => `<label class="block text-sm font-medium text-slate-700">${index + 1}. ${htmlEscape(label)}<textarea name="suggestion-${key}" rows="3" class="mt-2 w-full resize-y rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Tuliskan saran atau masukan (opsional)"></textarea></label>`).join('');
       mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-4xl"><header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 sm:h-20 sm:w-20">${logoUrl ? `<img src="${htmlEscape(logoUrl)}" alt="Logo ${htmlEscape(prodiName)}" class="h-full w-full object-contain">` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 font-display text-lg font-bold sm:text-xl">Survei Kepuasan Mahasiswa Terhadap Layanan Prodi</h1></div></div></header><form id="student-satisfaction-survey-form" onsubmit="submitStudentSatisfactionSurvey(event)" class="space-y-4"><section class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-soft sm:p-5"><h2 class="font-display text-sm font-bold text-slate-900">Periode Survei</h2><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><label class="text-xs font-semibold text-slate-600">Semester<select name="semester" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih Semester</option><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></label><label class="text-xs font-semibold text-slate-600">Tahun Akademik<select name="academicYear" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih Tahun Akademik</option>${years.map(year => `<option value="${htmlEscape(year)}" ${year === currentAcademicYear ? 'selected' : ''}>${htmlEscape(year)}</option>`).join('')}</select></label></div><p class="mt-3 text-xs text-slate-500">Skala: 1 Sangat Tidak Puas • 2 Tidak Puas • 3 Cukup Puas • 4 Puas • 5 Sangat Puas</p></section>${sections}<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-emerald-100 bg-[#f7fcf9] px-4 py-3.5 sm:px-5"><h2 class="font-display text-sm font-bold text-emerald-950">Bagian E — Saran dan Masukan</h2></div><div class="space-y-4 p-4 sm:p-5">${suggestionFields}</div></section><div class="flex justify-end pb-2"><button type="submit" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-semibold text-white"><i data-lucide="send" class="h-4 w-4"></i>Kirim Survei</button></div></form></div></div>`;
+      standardizePublicPortalHeader('surveiKepuasan');
       refreshIcons();
     }
 
@@ -1365,6 +1413,7 @@
         await saveStudentSatisfactionSurveyData();
         const mainContent = document.getElementById('main-content');
         if (mainContent) mainContent.innerHTML = `<div class="flex min-h-[75vh] items-center justify-center px-4 py-8"><section class="w-full max-w-lg rounded-2xl border border-emerald-200 bg-white p-8 text-center shadow-soft"><div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-800"><i data-lucide="circle-check-big" class="h-7 w-7"></i></div><h1 class="mt-4 font-display text-xl font-bold text-slate-900">Survei Berhasil Dikirim</h1><p class="mt-2 text-sm leading-relaxed text-slate-600">Terima kasih atas masukan Anda untuk periode ${htmlEscape(response.semester)} ${htmlEscape(response.academicYear)}.</p></section></div>`;
+        if (mainContent) standardizePublicPortalHeader('surveiKepuasan');
         refreshIcons();
       } catch (error) {
         satisfactionSurveyResponses = satisfactionSurveyResponses.filter(item => item.id !== response.id);
@@ -1382,7 +1431,9 @@
       'jadwal-semhas': { title: 'Jadwal Seminar Hasil', description: 'Submit dan monitoring jadwal Seminar Hasil.', nomor: '052/UN.TI/JD/XII/2026', icon: 'calendar-days' },
       'jadwal-sidang': { title: 'Jadwal Sidang Akhir', description: 'Submit dan monitoring jadwal Sidang Akhir.', nomor: '053/UN.TI/JD/XII/2026', icon: 'calendar-days' },
       'surat-aktif': { title: 'Surat Keterangan Aktif Kuliah', description: 'Submit dan monitoring Surat Keterangan Aktif Kuliah.', nomor: '041/UN.TI/KM/XII/2026', icon: 'file-check-2' },
-      'surat-ppl': { title: 'Surat Pengantar Permohonan PPL / Magang', description: 'Submit dan monitoring surat pengantar PPL atau magang.', nomor: '042/UN.TI/AK/XII/2026', icon: 'briefcase' }
+      'surat-ppl': { title: 'Surat Pengantar Permohonan PPL / Magang', description: 'Submit dan monitoring surat pengantar PPL atau magang.', nomor: '042/UN.TI/AK/XII/2026', icon: 'briefcase' },
+      'sk-pembimbing-ppl': { title: 'SK Penetapan Pembimbing PPL', description: 'Penerbitan dan monitoring SK penetapan dosen pembimbing PPL.', nomor: '054/UN.TI/SK/XII/2026', icon: 'stamp' },
+      'daftar-hadir-ppl': { title: 'Daftar Hadir Pembekalan PPL', description: 'Cetak dan unduh daftar hadir pembekalan PPL.', nomor: '001/UN.TI/DA/XII/2026', icon: 'clipboard-check' }
     };
 
     let activeProfile = {
@@ -1454,6 +1505,77 @@
         body: JSON.stringify(suratMonitoring)
       });
     }
+
+    function renderPersuratanView() {
+      return `<div class="space-y-5"><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="border-b border-slate-200 bg-[#f9fbfa] px-5 py-5 sm:px-6"><h2 class="font-display text-base font-bold text-slate-900">Penerbitan Surat &amp; SK Otomatis</h2><p class="mt-1 text-sm text-slate-600">Pilih dokumen untuk membuat, mencetak, atau memantau penerbitannya.</p></div><div class="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-3">${Object.entries(persuratanSlugs).map(([slug, item]) => `<article class="flex min-w-0 flex-col gap-4 p-5"><div class="flex items-start gap-3"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-800"><i data-lucide="${htmlEscape(item.icon || 'file-text')}" class="h-5 w-5"></i></span><div class="min-w-0"><h3 class="break-words text-sm font-bold text-slate-900">${htmlEscape(item.title)}</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">${htmlEscape(item.description)}</p><p class="mt-2 font-mono text-[11px] text-slate-500">Agenda berikutnya: ${htmlEscape(item.nomor)}</p></div></div><button type="button" onclick="openPersuratanSlug('${htmlEscape(slug)}')" class="btn-press mt-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Buat &amp; Monitoring</button></article>`).join('')}</div></section></div>`;
+    }
+
+    function openPersuratanSlug(slug) {
+      if (!persuratanSlugs[slug]) return;
+      currentPersuratanSlug = slug;
+      window.history.pushState(null, '', `/persuratan/${slug}`);
+      renderCurrentView(false);
+    }
+
+    function getNextPersuratanNumber(slug) {
+      const base = persuratanSlugs[slug]?.nomor || '001/UN.TI/SK/XII/2026';
+      const baseNumber = Number.parseInt(base.match(/^\d+/)?.[0] || '1', 10);
+      const existingNumbers = suratMonitoring.filter(item => item.slug === slug).map(item => Number.parseInt(String(item.nomor || '').match(/^\d+/)?.[0] || '0', 10));
+      const next = existingNumbers.length ? Math.max(baseNumber - 1, ...existingNumbers) + 1 : baseNumber;
+      return `${String(next).padStart(3, '0')}${base.replace(/^\d+/, '')}`;
+    }
+
+    function renderPersuratanDetailView(slug) {
+      const config = persuratanSlugs[slug];
+      if (!config) return '<p class="text-sm text-slate-500">Jenis persuratan tidak ditemukan.</p>';
+      const records = suratMonitoring.filter(item => item.slug === slug);
+      const isPplSk = slug === 'sk-pembimbing-ppl';
+      const isAttendance = slug === 'daftar-hadir-ppl';
+      const pplOptions = (appData.ppl || []).map(item => `<option value="${htmlEscape(item.id)}">${htmlEscape(item.nama || '-')} (${htmlEscape(item.nim || '-')})</option>`).join('');
+      const actionMarkup = isPplSk
+        ? `<form onsubmit="issuePplAppointmentSk(event)" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Mahasiswa PPL<select id="persuratan-ppl-record" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih mahasiswa PPL</option>${pplOptions}</select></label><button type="submit" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="stamp" class="h-4 w-4"></i>Buat &amp; Monitoring</button></form>`
+        : isAttendance
+          ? `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="text-sm font-bold text-slate-900">Daftar Hadir Pembekalan PPL</h3><p class="mt-1 text-xs leading-relaxed text-slate-600">Dokumen dibuat dari data mahasiswa PPL dan template kop/tanda tangan terpusat.</p><div class="mt-4 flex flex-wrap gap-2"><button type="button" onclick="downloadPplDocument('attendance','word')" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="file-text" class="h-4 w-4"></i>Unduh Word</button><button type="button" onclick="downloadPplDocument('attendance','pdf')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="printer" class="h-4 w-4"></i>Cetak / PDF</button></div></section>`
+          : `<form onsubmit="createPersuratanMonitoring(event,'${htmlEscape(slug)}')" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Nama / NIM mahasiswa<input id="persuratan-student-identity" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" placeholder="Nama atau NIM"></label><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button></form>`;
+      const monitoringMarkup = records.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[640px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="px-3 py-3">No. Agenda</th><th class="px-3 py-3">Mahasiswa</th><th class="px-3 py-3">Dibuat</th><th class="px-3 py-3">Status</th><th class="px-3 py-3 text-right">Dokumen</th></tr></thead><tbody class="divide-y divide-slate-100">${records.map(record => `<tr><td class="px-3 py-3 font-mono text-xs">${htmlEscape(record.nomor || '-')}</td><td class="px-3 py-3 text-sm font-semibold">${htmlEscape(record.nama || record.nim || '-')}</td><td class="px-3 py-3 text-xs text-slate-600">${htmlEscape(record.createdAt ? new Date(record.createdAt).toLocaleDateString('id-ID') : '-')}</td><td class="px-3 py-3"><span class="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">${htmlEscape(record.status || 'Diterbitkan')}</span></td><td class="px-3 py-3"><div class="flex justify-end gap-1.5"><button type="button" onclick="downloadPplDocument('sk','word','${htmlEscape(record.pplId || '')}','${htmlEscape(record.nomor || '')}')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadPplDocument('sk','pdf','${htmlEscape(record.pplId || '')}','${htmlEscape(record.nomor || '')}')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div></td></tr>`).join('')}</tbody></table></div>` : '<p class="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Belum ada dokumen dalam monitoring.</p>';
+      return `<div class="space-y-4"><section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><div class="mb-4"><p class="text-xs font-semibold text-emerald-800">Persuratan / ${htmlEscape(config.title)}</p><h2 class="mt-1 font-display text-base font-bold text-slate-900">${htmlEscape(config.title)}</h2><p class="mt-1 text-xs leading-relaxed text-slate-600">${htmlEscape(config.description)}</p></div>${actionMarkup}</section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Monitoring Penerbitan</h3></div><div class="p-4 sm:p-5">${monitoringMarkup}</div></section><div class="flex justify-start"><button type="button" onclick="navigate('persuratan')" class="btn-press rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="arrow-left" class="mr-1 inline h-4 w-4"></i>Kembali ke Persuratan</button></div></div>`;
+    }
+
+    async function createPersuratanMonitoring(event, slug) {
+      event.preventDefault();
+      const identity = document.getElementById('persuratan-student-identity')?.value.trim() || '';
+      if (!identity) return;
+      const record = { id: `SURAT-${Date.now()}`, slug, nama: identity, nomor: getNextPersuratanNumber(slug), status: 'Diterbitkan', createdAt: new Date().toISOString() };
+      suratMonitoring.unshift(record);
+      try { await saveSuratMonitoring(); renderCurrentView(false); showToast('Dokumen ditambahkan ke monitoring.', 'success'); }
+      catch (error) { suratMonitoring = suratMonitoring.filter(item => item !== record); showToast(error.message, 'error'); }
+    }
+
+    async function issuePplAppointmentSk(event) {
+      event.preventDefault();
+      const students = getFilteredWorkflowRecords('ppl');
+      if (!students.length) { showToast('Tidak ada data PPL yang dapat dimuat ke dalam SK.', 'warning'); return; }
+      const record = { id: `SURAT-${Date.now()}`, slug: 'sk-pembimbing-ppl', nama: `SK PPL (${students.length} mahasiswa)`, nomor: getNextPersuratanNumber('sk-pembimbing-ppl'), status: 'Diterbitkan', createdAt: new Date().toISOString() };
+      suratMonitoring.unshift(record);
+      try { await saveSuratMonitoring(); renderCurrentView(false); showToast('SK Penetapan Pembimbing PPL masuk ke monitoring.', 'success'); }
+      catch (error) { suratMonitoring = suratMonitoring.filter(item => item !== record); showToast(error.message, 'error'); }
+    }
+
+    renderPersuratanDetailView = function renderPersuratanDetailViewUnified(slug) {
+      const config = persuratanSlugs[slug];
+      if (!config) return '<p class="text-sm text-slate-500">Jenis persuratan tidak ditemukan.</p>';
+      const isPplSk = slug === 'sk-pembimbing-ppl';
+      const isAttendance = slug === 'daftar-hadir-ppl';
+      const records = suratMonitoring.filter(item => item.slug === slug);
+      const action = isPplSk
+        ? `<form onsubmit="issuePplAppointmentSk(event)" class="flex flex-col gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs leading-relaxed text-slate-600">Keputusan memakai data PPL aktif dan melampirkan daftar mahasiswa yang dikelompokkan menurut DPL.</p><button type="submit" class="btn-press inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="stamp" class="h-4 w-4"></i>Buat &amp; Monitoring</button></form>`
+        : isAttendance
+          ? `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="text-sm font-bold text-slate-900">Daftar Hadir Pembekalan PPL</h3><p class="mt-1 text-xs text-slate-600">Data peserta dan template kop/tanda tangan terpusat digunakan pada setiap hasil.</p><div class="mt-4 flex flex-wrap gap-2"><button type="button" onclick="downloadPplDocument('attendance','word')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white">Unduh Word</button><button type="button" onclick="downloadPplDocument('attendance','pdf')" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Cetak / PDF</button></div></section>`
+          : `<form onsubmit="createPersuratanMonitoring(event,'${htmlEscape(slug)}')" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Nama / NIM mahasiswa<input id="persuratan-student-identity" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" placeholder="Nama atau NIM"></label><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button></form>`;
+      const rows = records.map(record => `<tr><td class="px-3 py-3 font-mono text-xs">${htmlEscape(record.nomor || '-')}</td><td class="px-3 py-3 text-sm font-semibold">${htmlEscape(record.nama || record.nim || '-')}</td><td class="px-3 py-3 text-xs text-slate-600">${htmlEscape(record.createdAt ? new Date(record.createdAt).toLocaleDateString('id-ID') : '-')}</td><td class="px-3 py-3"><span class="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">${htmlEscape(record.status || 'Diterbitkan')}</span></td><td class="px-3 py-3 text-right">${isPplSk ? `<div class="flex justify-end gap-1.5"><button type="button" onclick="downloadPplDocument('sk','word','${htmlEscape(record.pplId || '')}','${htmlEscape(record.nomor || '')}')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadPplDocument('sk','pdf','${htmlEscape(record.pplId || '')}','${htmlEscape(record.nomor || '')}')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div>` : '—'}</td></tr>`).join('');
+      const monitoring = records.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[640px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="px-3 py-3">No. Agenda</th><th class="px-3 py-3">Mahasiswa</th><th class="px-3 py-3">Dibuat</th><th class="px-3 py-3">Status</th><th class="px-3 py-3 text-right">Dokumen</th></tr></thead><tbody class="divide-y divide-slate-100">${rows}</tbody></table></div>` : '<p class="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Belum ada dokumen dalam monitoring.</p>';
+      return `<div class="space-y-4"><section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><p class="text-xs font-semibold text-emerald-800">Persuratan / ${htmlEscape(config.title)}</p><h2 class="mt-1 font-display text-base font-bold text-slate-900">${htmlEscape(config.title)}</h2><p class="mt-1 text-xs leading-relaxed text-slate-600">${htmlEscape(config.description)}</p><div class="mt-4">${action}</div></section>${!isAttendance ? `<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Monitoring Penerbitan</h3></div><div class="p-4 sm:p-5">${monitoring}</div></section>` : ''}<div><button type="button" onclick="navigate('persuratan')" class="btn-press inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke Persuratan</button></div></div>`;
+    };
 
     async function loadInstansiPpl() {
       try {
@@ -3042,6 +3164,7 @@
           await loadMahasiswaFromDatabase();
           await loadKknListOptions();
           renderPublicStatusPage(dataKey);
+          standardizePublicPortalHeader(dataKey, 'status');
           return;
         }
       }
@@ -3059,6 +3182,7 @@
         if (publicMatch[1] === 'ujikom') await loadUjikomGelombangSettings();
         if (publicMatch[1] === 'sidangAkhir') await loadSidangAkhirGelombangSettings();
         renderPublicPortalPage(publicMatch[1], publicMatch[2]);
+        standardizePublicPortalHeader(publicMatch[1], 'submission');
         return;
       }
 
@@ -4703,6 +4827,13 @@
       return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
     }
 
+    function renderPplTableView(filteredList, rawList) {
+      const selectedIds = selectedServiceIds.ppl || new Set();
+      const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedIds.has(item.id));
+      const selectedCount = [...selectedIds].filter(id => rawList.some(item => item.id === id)).length;
+      return `<div class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="flex flex-col gap-3 border-b border-slate-200/80 bg-[#f9fbfa] p-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i><input id="module-search-input" type="search" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, instansi, atau lokasi PPL..." class="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-4 text-xs focus:border-emerald-500 focus:outline-none sm:text-sm"></div><div class="flex flex-wrap items-center gap-2">${renderServiceExportDropdownMarkup('ppl')}<button type="button" onclick="openPublicPortalModal('ppl')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="globe-2" class="h-4 w-4"></i>Portal Publik</button></div></div><div class="overflow-x-auto"><table class="w-full min-w-[1180px] border-collapse text-left"><thead><tr class="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold text-slate-600"><th class="w-12 px-4 py-3.5 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('ppl', this.checked)" ${allVisibleSelected ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih semua pengajuan PPL"></th><th class="w-16 px-3 py-3.5">No</th><th class="px-3 py-3.5">Nama</th><th class="px-3 py-3.5">Instansi &amp; Lokasi PPL</th><th class="px-3 py-3.5">Dosen Pembimbing</th><th class="px-3 py-3.5">Status</th><th class="w-20 px-4 py-3.5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">${filteredList.length ? filteredList.map((item, index) => `<tr class="hover:bg-emerald-50/35"><td class="px-4 py-4 text-center"><input type="checkbox" onchange="toggleServiceSelection('ppl','${htmlEscape(item.id)}',this.checked)" ${selectedIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih ${htmlEscape(item.nama || item.nim)}"></td><td class="px-3 py-4 text-slate-600">${index + 1}</td><td class="px-3 py-4"><p class="font-semibold text-slate-900">${htmlEscape(item.nama || '-')}</p><p class="mt-0.5 font-mono text-xs text-slate-500">${htmlEscape(item.nim || '-')}</p></td><td class="px-3 py-4"><p class="font-semibold text-slate-800">${htmlEscape(item.instansi || 'Belum Ditentukan')}</p><p class="mt-0.5 text-xs text-slate-500">${htmlEscape(item.lokasi || 'Belum Ditentukan')}</p></td><td class="px-3 py-4 text-slate-700">${htmlEscape(item.dpl || item.pembimbingLapangan || 'Belum Ditentukan')}</td><td class="px-3 py-4">${renderStatusBadge(item.status)}</td><td class="px-4 py-4 text-right"><button type="button" onclick="openDetailModal('ppl','${htmlEscape(item.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Detail" aria-label="Detail ${htmlEscape(item.nama || item.nim)}"><i data-lucide="eye" class="h-4 w-4"></i></button></td></tr>`).join('') : '<tr><td colspan="7" class="px-4 py-10 text-center text-sm text-slate-500">Tidak ada pengajuan PPL yang sesuai.</td></tr>'}</tbody></table></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan PPL', "clearServiceSelection('ppl')", "openBulkDeleteServiceConfirm('ppl')")}</div>`;
+    }
+
     function renderPplTableViewOrdered(filteredList, rawList) {
       const template = document.createElement('template');
       template.innerHTML = renderIconOnlyActionButtons(renderPplTableView(filteredList, rawList));
@@ -5133,25 +5264,88 @@
       catch (error) { appData.kkn = appData.kkn.filter(record => record !== item); showToast(error.message, 'error'); }
     }
 
-    function getKknPortalSlugs() {
-      const portal = publicPortalLinks.kkn || {};
-      return { form: normalizePortalSlug(portal.slug || defaultPublicSlugs.kkn), status: normalizePortalSlug(portal.statusSlug || getPublicStatusDefaultSlug('kkn')) };
+    function getPublicPortalSlugs(dataKey) {
+      const portal = publicPortalLinks[dataKey] || {};
+      return {
+        form: normalizePortalSlug(portal.slug || defaultPublicSlugs[dataKey] || dataKey),
+        status: normalizePortalSlug(portal.statusSlug || getPublicStatusDefaultSlug(dataKey))
+      };
     }
 
+    function getKknPortalSlugs() { return getPublicPortalSlugs('kkn'); }
+
     function openPublicPortalModal(dataKey) {
-      if (dataKey !== 'kkn') { showToast('Pengaturan portal untuk modul ini belum tersedia.', 'warning'); return; }
-      const slugs = getKknPortalSlugs();
+      if (!publicServiceNames[dataKey]) { showToast('Portal publik untuk modul ini tidak ditemukan.', 'warning'); return; }
+      const slugs = getPublicPortalSlugs(dataKey);
       const origin = window.location.origin;
-      document.getElementById('modal-title').textContent = 'Portal Publik KKN';
+      document.getElementById('modal-title').textContent = `Portal Publik ${publicServiceNames[dataKey]}`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="globe-2" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="space-y-3"><a class="block break-all rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-semibold text-emerald-900 underline" href="${origin}/portal/kkn/${htmlEscape(slugs.form)}" target="_blank" rel="noopener">${htmlEscape(origin)}/portal/kkn/${htmlEscape(slugs.form)}</a><a class="block break-all rounded-xl border border-slate-200 p-3 text-sm font-semibold text-slate-800 underline" href="${origin}/portal-status/${htmlEscape(slugs.status)}" target="_blank" rel="noopener">${htmlEscape(origin)}/portal-status/${htmlEscape(slugs.status)}</a></div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-3"><a class="block break-all rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-semibold text-emerald-900 underline" href="${origin}/portal/${htmlEscape(dataKey)}/${htmlEscape(slugs.form)}" target="_blank" rel="noopener">Portal Pengajuan: ${htmlEscape(origin)}/portal/${htmlEscape(dataKey)}/${htmlEscape(slugs.form)}</a><a class="block break-all rounded-xl border border-slate-200 p-3 text-sm font-semibold text-slate-800 underline" href="${origin}/portal-status/${htmlEscape(slugs.status)}" target="_blank" rel="noopener">Portal Cek Status: ${htmlEscape(origin)}/portal-status/${htmlEscape(slugs.status)}</a></div>`;
       document.getElementById('modal-footer').innerHTML = '<button onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>';
       showModalElement();
     }
 
     function getKknDraftKey() { return `pundakprodi-kkn-draft-${normalizePortalSlug(window.location.pathname.split('/').pop())}`; }
 
-    function renderKknPortalHeader(title) {
+    const publicPortalSubmissionTitles = {
+      ppl: 'Pengajuan PPL',
+      kkn: 'Pengajuan Kuliah Kerja Nyata (KKN)',
+      ujikom: 'Pengajuan Uji Komprehensif',
+      skripsiJudul: 'Pengajuan Judul',
+      skripsiSempro: 'Pengajuan Sempro',
+      sidangAkhir: 'Pengajuan Sidang Akhir',
+      surveiKepuasan: 'Survei Kepuasan Mahasiswa Terhadap Layanan Prodi'
+    };
+
+    const publicPortalStatusTitles = {
+      ppl: 'Cek Status PPL',
+      kkn: 'Cek Status Kuliah Kerja Nyata (KKN)',
+      ujikom: 'Cek Status Uji Komprehensif',
+      skripsiJudul: 'Cek Status Pengajuan Judul',
+      skripsiSempro: 'Cek Status Sempro',
+      sidangAkhir: 'Cek Status Sidang Akhir',
+      surveiKepuasan: 'Status Survei Kepuasan Mahasiswa'
+    };
+
+    function PublicPortalHeader(dataKey, mode = 'submission') {
+      const campusName = campusIdentity.name || campusIdentity.abbreviation || 'PUNDAKPRODI';
+      const rawProdiName = prodiIdentity.name || prodiIdentity.faculty || 'Program Studi';
+      const prodiName = /^prodi\b/i.test(rawProdiName) ? rawProdiName : `Prodi ${rawProdiName}`;
+      const logo = getPublicProdiLogoUrl();
+      const title = (mode === 'status' ? publicPortalStatusTitles : publicPortalSubmissionTitles)[dataKey] || (mode === 'status' ? `Cek Status ${publicServiceNames[dataKey] || dataKey}` : publicServiceNames[dataKey] || 'Portal Publik');
+      const logoMarkup = logo
+        ? `<img src="${htmlEscape(logo)}" alt="Logo ${htmlEscape(prodiName)}" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden')" class="h-full w-full object-contain"><span class="hidden text-emerald-800"><i data-lucide="graduation-cap" class="h-9 w-9"></i></span>`
+        : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>';
+      return `<header class="public-portal-header mb-5 overflow-hidden rounded-2xl bg-gradient-to-r from-[#064e3b] via-emerald-700 to-emerald-500 text-white shadow-soft"><div class="flex min-w-0 items-center gap-4 px-4 py-5 sm:gap-6 sm:px-7 sm:py-6"><div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/50 bg-white p-1 sm:h-20 sm:w-20 sm:rounded-2xl">${logoMarkup}</div><div class="min-w-0 flex-1"><p class="break-words text-base font-bold leading-tight sm:text-xl">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold leading-tight text-emerald-50 sm:text-lg">${htmlEscape(prodiName)}</p><h1 class="mt-2 break-words font-display text-lg font-bold leading-tight text-[#f5e625] sm:text-2xl">${htmlEscape(title)}</h1></div></div></header>`;
+    }
+
+    function stylePublicPortalActions(root = document.getElementById('main-content')) {
+      if (!root) return;
+      root.querySelectorAll('button').forEach(button => {
+        const label = String(button.textContent || '').replace(/\s+/g, ' ').trim();
+        const isPrimary = button.type === 'submit' || /^(Kirim|Ajukan|Submit|Lihat Status|Cari)(\s|$)/i.test(label);
+        button.classList.remove('public-primary-action', 'public-secondary-action');
+        button.classList.add(isPrimary ? 'public-primary-action' : 'public-secondary-action');
+      });
+      root.querySelectorAll('a').forEach(link => {
+        const label = String(link.textContent || '').replace(/\s+/g, ' ').trim();
+        if (link.matches('[href^="/portal"]') || /Portal Pengajuan|Cek Status|Cari Mahasiswa Lain|Formulir Permohonan|Kembali/i.test(label)) link.classList.add('public-secondary-action');
+      });
+    }
+
+    function standardizePublicPortalHeader(dataKey, mode = 'submission', root = document.getElementById('main-content')) {
+      if (!root) return;
+      const header = root.querySelector('header');
+      const template = document.createElement('template');
+      template.innerHTML = PublicPortalHeader(dataKey, mode);
+      const banner = template.content.firstElementChild;
+      if (header) header.replaceWith(banner);
+      else root.prepend(banner);
+      stylePublicPortalActions(root);
+      refreshIcons();
+    }
+
+    function renderKknPortalHeaderLegacy(title) {
       const campusName = campusIdentity.name || campusIdentity.abbreviation || 'PUNDAKPRODI';
       const rawProdiName = prodiIdentity.name || prodiIdentity.faculty || 'Program Studi';
       const prodiName = /^prodi\b/i.test(rawProdiName) ? rawProdiName : `Prodi ${rawProdiName}`;
@@ -5159,7 +5353,11 @@
       return `<header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-lg"><div class="flex items-center gap-4 px-5 py-6 sm:px-7"><div class="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/40 bg-white p-1 sm:h-20 sm:w-20">${logo ? `<img src="${htmlEscape(logo)}" alt="Logo ${htmlEscape(prodiName)}" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden')" class="h-full w-full object-contain"><div class="hidden text-emerald-800"><i data-lucide="graduation-cap" class="h-9 w-9"></i></div>` : '<i data-lucide="graduation-cap" class="h-9 w-9 text-emerald-800"></i>'}</div><div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 font-display text-lg font-bold sm:text-xl">${title}</h1></div></div></header>`;
     }
 
-    function prepareKknPublicLayout() {
+    function renderKknPortalHeader(title) {
+      return PublicPortalHeader('kkn', title === 'Cek Status KKN' ? 'status' : 'submission');
+    }
+
+    function preparePublicPortalLayout() {
       document.documentElement.classList.add('public-portal-route');
       const sidebar = document.getElementById('sidebar');
       const shell = sidebar?.parentElement;
@@ -5176,14 +5374,20 @@
     }
 
     function renderPublicPortalPage(dataKey, slug) {
+      if (dataKey === 'surveiKepuasan') {
+        preparePublicPortalLayout();
+        renderPublicSatisfactionSurveyPage();
+        return;
+      }
       if (dataKey !== 'kkn') { showToast('Portal untuk layanan ini belum tersedia.', 'warning'); return; }
-      prepareKknPublicLayout();
+      preparePublicPortalLayout();
       const mainContent = document.getElementById('main-content');
       const draftKey = getKknDraftKey();
       let draft = {};
       try { draft = JSON.parse(localStorage.getItem(draftKey) || '{}'); } catch {}
       kknPaymentProofDraft = draft.buktiPembayaran || null;
       mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${renderKknPortalHeader('Portal Pengajuan KKN')}<form id="kkn-public-form" oninput="saveKknPublicDraft()" onsubmit="submitPublicKkn(event)" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><section class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderKknIdentityFields('kkn-public', draft)}${renderKknSharedFields('kkn-public', draft)}</section><div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onclick="clearKknPublicDraft()" class="btn-press rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-slate-700">Bersihkan Draft</button><button type="button" onclick="goToKknStatusFromForm()" class="btn-press rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Cek Status KKN</button><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Kirim Pengajuan</button></div><p id="kkn-draft-saved" class="text-right text-[11px] text-slate-400" aria-live="polite"></p></form></div></div>`;
+      stylePublicPortalActions(mainContent);
       refreshIcons();
     }
 
@@ -5207,7 +5411,7 @@
       saveKknPublicDraft();
       const nim = document.getElementById('kkn-public-nim')?.value.trim() || '';
       try { localStorage.setItem('pundakprodi-kkn-status-query', nim); } catch {}
-      const slugs = getKknPortalSlugs();
+      const slugs = getPublicPortalSlugs('kkn');
       window.location.href = `/portal-status/${slugs.status}`;
     }
 
@@ -5254,9 +5458,9 @@
       await save();
     }
 
-    function renderPublicStatusPage(dataKey) {
+    function renderKknPublicStatusPageLegacy(dataKey) {
       if (dataKey !== 'kkn') { showToast('Portal status layanan ini belum tersedia.', 'warning'); return; }
-      prepareKknPublicLayout();
+      preparePublicPortalLayout();
       const mainContent = document.getElementById('main-content');
       let query = '';
       try { query = localStorage.getItem('pundakprodi-kkn-status-query') || ''; } catch {}
@@ -5269,14 +5473,61 @@
       refreshIcons();
     }
 
-    function searchKknPublicStatus(event) {
-      event.preventDefault();
-      const query = document.getElementById('kkn-status-query')?.value.trim() || '';
-      if (!query) return;
-      const matches = (appData.kkn || []).filter(item => [item.nim, item.nama].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(query.toLocaleLowerCase('id-ID'))));
-      try { localStorage.setItem('pundakprodi-kkn-status-query', query); localStorage.setItem('pundakprodi-kkn-status-result', JSON.stringify({ query, ids: matches.map(item => item.id) })); } catch {}
-      renderPublicStatusPage('kkn');
+    function getPublicStatusStorageKeys(dataKey) {
+      return dataKey === 'kkn'
+        ? ['pundakprodi-kkn-status-query', 'pundakprodi-kkn-status-result']
+        : [`pundakprodi-public-status-${dataKey}-query`, `pundakprodi-public-status-${dataKey}-result`];
     }
+
+    function getPublicStatusDetails(dataKey, item) {
+      const fields = {
+        ppl: [['Instansi', item.instansi], ['Lokasi', item.lokasi], ['Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan]],
+        kkn: [['Lokasi / Posko', item.lokasiDesa], ['Kelompok', item.kelompok], ['Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan]],
+        ujikom: [['Gelombang', item.gelombang], ['Penguji 1', item.penguji1], ['Penguji 2', item.penguji2]],
+        skripsiJudul: [['Usulan Judul', item.judul || item.judul1 || item.usulanJudul], ['Dosen Pembimbing', item.pembimbing || item.pembimbing1]],
+        skripsiSempro: [['Judul Penelitian', item.judul], ['Gelombang', item.gelombang], ['Dosen Pembimbing 1', item.pembimbing1], ['Dosen Pembimbing 2', item.pembimbing2]],
+        sidangAkhir: [['Judul Penelitian', item.judul], ['Jadwal Sidang', item.jadwalSidang], ['Dosen Pembimbing 1', item.pembimbing1], ['Dosen Pembimbing 2', item.pembimbing2]]
+      }[dataKey] || [];
+      return `<dl class="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">${fields.map(([label, value]) => `<div><dt class="font-semibold text-slate-500">${htmlEscape(label)}</dt><dd class="mt-0.5 break-words text-slate-800">${htmlEscape(value || 'Belum ditentukan')}</dd></div>`).join('')}</dl>`;
+    }
+
+    function renderPublicStatusPage(dataKey) {
+      if (!publicServiceNames[dataKey]) return;
+      preparePublicPortalLayout();
+      const mainContent = document.getElementById('main-content');
+      const [queryKey, resultKey] = getPublicStatusStorageKeys(dataKey);
+      let query = '';
+      let result = null;
+      try { query = localStorage.getItem(queryKey) || ''; result = JSON.parse(localStorage.getItem(resultKey) || 'null'); } catch {}
+      const records = Array.isArray(appData[dataKey]) ? appData[dataKey] : [];
+      const matches = query ? records.filter(item => [item.nim, item.nama].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(query.toLocaleLowerCase('id-ID')))) : [];
+      const resultMarkup = matches.map(item => `<article class="border-t border-slate-100 px-4 py-4 first:border-t-0 sm:px-5"><div class="flex flex-wrap items-start justify-between gap-3"><div><h2 class="text-sm font-bold text-slate-900">${htmlEscape(item.nama || 'Mahasiswa')}</h2><p class="mt-1 font-mono text-xs text-slate-500">${htmlEscape(item.nim || '-')}</p></div><span class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">${htmlEscape(getPortalStatusLabel(getPortalRecordStatus(dataKey, item)))}</span></div>${getPublicStatusDetails(dataKey, item)}${item.catatan ? `<p class="mt-3 whitespace-pre-wrap border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-600">${htmlEscape(item.catatan)}</p>` : ''}</article>`).join('');
+      const hasSearch = result?.query === query;
+      const portalName = { ppl: 'PPL', kkn: 'KKN', ujikom: 'Uji Komprehensif', skripsiJudul: 'Pengajuan Judul', skripsiSempro: 'Sempro', sidangAkhir: 'Sidang Akhir', surveiKepuasan: 'Survei Kepuasan' }[dataKey] || publicServiceNames[dataKey];
+      const slugs = getPublicPortalSlugs(dataKey);
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${PublicPortalHeader(dataKey, 'status')}<form onsubmit="searchPublicStatus(event, '${htmlEscape(dataKey)}')" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><label for="public-status-query" class="block text-xs font-semibold text-slate-600">NIM atau Nama Mahasiswa</label><div class="mt-2 flex flex-col gap-2 sm:flex-row"><input id="public-status-query" value="${htmlEscape(query)}" required class="min-w-0 flex-1 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Masukkan NIM atau nama"><button type="submit" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"><i data-lucide="search" class="h-4 w-4"></i>Lihat Status</button></div></form><section class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">${hasSearch ? resultMarkup || '<p class="px-5 py-8 text-center text-sm text-slate-500">Tidak ditemukan pengajuan untuk pencarian tersebut.</p>' : '<p class="px-5 py-8 text-center text-sm text-slate-500">Masukkan NIM atau nama untuk melihat status pengajuan.</p>'}</section>${hasSearch ? `<div class="mt-3 flex justify-end"><button type="button" onclick="resetPublicStatusSearch('${htmlEscape(dataKey)}')" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Cari Mahasiswa Lain</button></div>` : ''}</div><a href="/portal/${htmlEscape(dataKey)}/${htmlEscape(slugs.form)}" class="public-secondary-action fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-xl px-4 py-3 text-xs font-bold shadow-lg"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan ${htmlEscape(portalName)}</a></div>`;
+      stylePublicPortalActions(mainContent);
+      refreshIcons();
+    }
+
+    function searchPublicStatus(event, dataKey) {
+      event.preventDefault();
+      const query = document.getElementById('public-status-query')?.value.trim() || '';
+      if (!query) return;
+      const records = Array.isArray(appData[dataKey]) ? appData[dataKey] : [];
+      const matches = records.filter(item => [item.nim, item.nama].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(query.toLocaleLowerCase('id-ID'))));
+      const [queryKey, resultKey] = getPublicStatusStorageKeys(dataKey);
+      try { localStorage.setItem(queryKey, query); localStorage.setItem(resultKey, JSON.stringify({ query, ids: matches.map(item => item.id) })); } catch {}
+      renderPublicStatusPage(dataKey);
+    }
+
+    function resetPublicStatusSearch(dataKey) {
+      const [queryKey, resultKey] = getPublicStatusStorageKeys(dataKey);
+      try { localStorage.removeItem(queryKey); localStorage.removeItem(resultKey); } catch {}
+      renderPublicStatusPage(dataKey);
+    }
+
+    function searchKknPublicStatus(event) { searchPublicStatus(event, 'kkn'); }
 
     function openDeleteKknConfirm(itemId) {
       const item = (appData.kkn || []).find(record => record.id === itemId);
@@ -6322,6 +6573,11 @@
 
     function getServiceExportReport(dataKey) {
       const reportSettings = {
+        ppl: {
+          title: 'DATA PENGAJUAN PRAKTIK PENGALAMAN LAPANGAN',
+          headers: ['No', 'NIM', 'Nama Mahasiswa', 'Instansi', 'Lokasi', 'Dosen Pembimbing', 'Status'],
+          values: item => [item.nim || '-', item.nama || '-', item.instansi || 'Belum Ditentukan', item.lokasi || 'Belum Ditentukan', item.dpl || item.pembimbingLapangan || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
+        },
         kkn: {
           title: 'DATA PENGAJUAN KULIAH KERJA NYATA',
           headers: ['No', 'NIM', 'Nama Mahasiswa', 'Lokasi Desa / Posko', 'Kelompok', 'Dosen Pembimbing Lapangan', 'Status'],
@@ -6340,7 +6596,101 @@
       }[dataKey];
       if (!reportSettings) return { title: 'DATA PENGAJUAN', headers: [], rows: [] };
       const records = getFilteredWorkflowRecords(dataKey);
-      return { title: reportSettings.title, headers: reportSettings.headers, rows: records.map((item, index) => [index + 1, ...reportSettings.values(item)]) };
+      const selected = dataKey === 'ppl' ? (selectedPplIds || new Set()) : new Set();
+      const selectedRecords = records.filter(item => selected.has(item.id));
+      const exportRecords = selectedRecords.length ? selectedRecords : records;
+      return { title: reportSettings.title, headers: reportSettings.headers, rows: exportRecords.map((item, index) => [index + 1, ...reportSettings.values(item)]) };
+    }
+
+    async function ensureDocumentSettingsLoaded() {
+      try {
+        const stored = await apiRequest('/api/app-state/document-settings');
+        if (stored && typeof stored === 'object') {
+          skPplTemplate = { ...structuredClone(defaultSkPplTemplate), ...(stored.skPplTemplate || {}) };
+          attendanceTemplate = { ...structuredClone(defaultAttendanceTemplate), ...(stored.attendanceTemplate || {}) };
+          kopSettings = { ...structuredClone(defaultKopSettings), ...(stored.kopSettings || {}) };
+        }
+      } catch {}
+    }
+
+    function renderKopHtml() {
+      if (kopSettings.mode === 'image' && kopSettings.fullImage) return `<div class="document-kop"><img src="${htmlEscape(kopSettings.fullImage)}" alt="Kop surat" style="width:${Math.min(100, Number(kopSettings.width) || 100)}%;height:${Math.max(1, Number(kopSettings.height) || 2.4)}cm;object-fit:contain"></div>`;
+      const logoUrl = kopSettings.logo || prodiIdentity.logoUrl || '';
+      const logo = logoUrl ? `<img src="${htmlEscape(logoUrl)}" alt="Logo institusi" class="kop-logo">` : '';
+      const configuredRows = kopSettings.rows || defaultKopSettings.rows;
+      const rows = configuredRows.map((row, index) => {
+        const text = index === 0 && row.text === defaultKopSettings.rows[0].text ? campusIdentity.name || campusIdentity.abbreviation || row.text : index === 2 && row.text === defaultKopSettings.rows[2].text ? prodiIdentity.name || prodiIdentity.faculty || row.text : row.text;
+        return `<p style="font-family:${htmlEscape(row.font || 'Times New Roman')};font-size:${Number(row.size) || 10}pt;font-weight:${row.style === 'bold' ? 'bold' : 'normal'};font-style:${row.style === 'italic' ? 'italic' : 'normal'};color:${/^#[0-9a-f]{6}$/i.test(row.color) ? row.color : '#000000'}">${htmlEscape(text || '')}</p>`;
+      }).join('');
+      return `<div class="document-kop">${logo}<div class="kop-lines">${rows}</div></div><div class="kop-rule"></div>`;
+    }
+
+    function getPplDocumentApproval(type) {
+      const settings = type === 'attendance' ? attendanceTemplate : skPplTemplate;
+      const dateValue = settings.tanggal || new Date().toISOString().slice(0, 10);
+      let date = dateValue;
+      try { date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date(`${dateValue}T00:00:00`)); } catch {}
+      return {
+        place: settings.tempat || settings.kota || 'Tasikmalaya', date,
+        role: settings.jabatanPenandatangan || 'Ketua Program Studi',
+        name: settings.namaPenandatangan || activeProfile?.name || 'Ketua Program Studi',
+        identityLabel: type === 'attendance' ? 'NIP / NUPTK' : 'NUPTK',
+        identity: settings.nomorIdentitas || settings.nuptk || '',
+        signature: settings.tandaTangan || ''
+      };
+    }
+
+    function getPplDocumentStyles(landscape = false) {
+      return `<style>@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:18mm 18mm 20mm}*{box-sizing:border-box}body{font-family:"Times New Roman",serif;color:#111;font-size:11pt}.document-page{max-width:100%;margin:0 auto}.document-kop{display:flex;align-items:center;justify-content:center;gap:12px;text-align:center}.kop-logo{width:20mm;height:20mm;object-fit:contain}.kop-lines{flex:1}.kop-lines p{margin:0 0 2px;line-height:1.15}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.document-title{text-align:center;font-size:14pt;font-weight:bold;margin:0 0 12px}.document-subtitle{text-align:center;font-size:11pt;font-weight:bold;margin:0 0 16px}.document-body p{line-height:1.45;text-align:justify;margin:5px 0}.document-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:10pt}.document-table th,.document-table td{border:1px solid #222;padding:6px;vertical-align:top}.document-table th{text-align:center;font-weight:bold}.document-sign{width:45%;margin:26px 0 0 auto;text-align:center;line-height:1.4;break-inside:avoid}.document-sign .sign-space{height:22mm;display:flex;align-items:center;justify-content:center}.document-sign img{max-width:42mm;max-height:20mm;object-fit:contain}.document-legal{margin:8px 0}.document-legal h3{margin:12px 0 4px;font-size:11pt}.document-legal ol{padding-left:22px;margin:4px 0}.document-legal li{padding-left:3px;margin:3px 0;line-height:1.35}</style>`;
+    }
+
+    function buildPplAppointmentDocumentHtml(pplId, agendaNumber = '') {
+      const student = (appData.ppl || []).find(item => String(item.id) === String(pplId));
+      if (!student) { showToast('Data mahasiswa PPL tidak ditemukan.', 'error'); return ''; }
+      const template = skPplTemplate;
+      const approval = getPplDocumentApproval('sk');
+      const number = agendaNumber || template.nomor || '';
+      const lecturer = student.dpl || student.pembimbingLapangan || 'Belum Ditentukan';
+      const legalList = Array.isArray(template.mengingat) ? template.mengingat : [template.mengingat].filter(Boolean);
+      return `<article class="document-page">${renderKopHtml()}<h1 class="document-title">${htmlEscape(template.keputusan || 'KEPUTUSAN KETUA PROGRAM STUDI')}</h1><p style="text-align:center">Nomor: ${htmlEscape(number)}</p><p style="text-align:center;font-weight:bold">TENTANG</p><p class="document-subtitle">${htmlEscape(template.tentang || 'PENETAPAN DOSEN PEMBIMBING PRAKTIK PENGALAMAN LAPANGAN (PPL)')}</p><p style="text-align:center">${htmlEscape(template.jabatan || '')}<br>${htmlEscape(template.universitas || '')}</p><section class="document-legal"><h3>Menimbang:</h3><p>${htmlEscape(template.menimbang || '')}</p><h3>Mengingat:</h3><ol>${legalList.map(line => `<li>${htmlEscape(line)}</li>`).join('')}</ol><h3>Memperhatikan:</h3><p>${htmlEscape(template.memperhatikan || '')}</p><p style="text-align:center;font-weight:bold;margin-top:12px">MEMUTUSKAN</p><p><strong>Menetapkan:</strong> ${htmlEscape(template.tentang || '')}</p><p><strong>KESATU:</strong> ${htmlEscape(template.pertama || '')}</p><p><strong>KEDUA:</strong> ${htmlEscape(template.kedua || '')}</p><p><strong>KETIGA:</strong> ${htmlEscape(template.ketiga || '')}</p></section><h2 class="document-subtitle">${htmlEscape(template.judulLampiran || 'DAFTAR MAHASISWA PRAKTIK PENGALAMAN LAPANGAN')}</h2><table class="document-table"><thead><tr><th>No.</th><th>NIM</th><th>Nama Mahasiswa</th><th>${htmlEscape(template.kolomInstansi || 'Instansi')}</th><th>Lokasi</th><th>Dosen Pembimbing</th></tr></thead><tbody><tr><td>1</td><td>${htmlEscape(student.nim || '-')}</td><td>${htmlEscape(student.nama || '-')}</td><td>${htmlEscape(student.instansi || '-')}</td><td>${htmlEscape(student.lokasi || '-')}</td><td>${htmlEscape(lecturer)}</td></tr></tbody></table><div class="document-sign">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan">` : ''}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}${approval.identity ? `: ${htmlEscape(approval.identity)}` : ''}</div></article>`;
+    }
+
+    function buildPplAttendanceDocumentHtml() {
+      const approval = getPplDocumentApproval('attendance');
+      const students = Array.isArray(appData.ppl) ? appData.ppl : [];
+      const rows = students.map((student, index) => `<tr><td>${index + 1}</td><td>${htmlEscape(student.nim || '-')}</td><td>${htmlEscape(student.nama || '-')}</td><td>${htmlEscape(student.instansi || '-')}</td><td>${htmlEscape(student.lokasi || '-')}</td><td style="height:12mm"></td></tr>`).join('');
+      return `<article class="document-page">${renderKopHtml()}<h1 class="document-title">${htmlEscape(attendanceTemplate.judul || 'DAFTAR HADIR PEMBEKALAN PRAKTIK PENGALAMAN LAPANGAN (PPL)')}</h1><p style="text-align:center">${htmlEscape(attendanceTemplate.tempat || approval.place)}, ${htmlEscape(approval.date)}</p><table class="document-table"><thead><tr><th>No.</th><th>NIM</th><th>Nama Mahasiswa</th><th>Instansi</th><th>Lokasi</th><th>Tanda Tangan</th></tr></thead><tbody>${rows || '<tr><td colspan="6" style="text-align:center">Belum ada data PPL.</td></tr>'}</tbody></table>${attendanceTemplate.catatan ? `<p>${htmlEscape(attendanceTemplate.catatan)}</p>` : ''}<div class="document-sign">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan">` : ''}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}${approval.identity ? `: ${htmlEscape(approval.identity)}` : ''}</div></article>`;
+    }
+
+    function wrapPplDocumentHtml(title, content, landscape = false) {
+      return `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${htmlEscape(title)}</title>${getPplDocumentStyles(landscape)}</head><body>${content}</body></html>`;
+    }
+
+    function openPplPrintDocument(title, content, landscape = false, printWindow = null) {
+      const target = printWindow || window.open('', '_blank', 'width=1100,height=800');
+      if (!target) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
+      target.document.open();
+      target.document.write(wrapPplDocumentHtml(title, content, landscape));
+      target.document.close();
+      target.document.title = title;
+      target.onload = () => target.print();
+    }
+
+    async function downloadPplDocument(type, format, pplId = '', agendaNumber = '') {
+      await ensureDocumentSettingsLoaded();
+      if (type === 'attendance') {
+        if (format === 'word') await exportPplPresenceDocx();
+        else await printPplPresencePdf();
+        return;
+      }
+      const originalNumber = skPplTemplate.nomor;
+      if (agendaNumber) skPplTemplate.nomor = agendaNumber;
+      try {
+        if (format === 'word') await exportSkPplDocx();
+        else await printSkPplPdf();
+      } finally {
+        skPplTemplate.nomor = originalNumber;
+      }
     }
 
     function getServiceExportRows(report) {
@@ -7419,6 +7769,7 @@
 
     const renderPplExportDropdownMarkupLegacy = renderPplExportDropdownMarkup;
     renderPplExportDropdownMarkup = function () { return normalizePplExportMarkup(renderPplExportDropdownMarkupLegacy()); };
+    renderPplExportDropdownMarkup = function () { return renderServiceExportDropdownMarkup('ppl'); };
 
     function togglePplExportDropdown(event) {
       event?.stopPropagation();
