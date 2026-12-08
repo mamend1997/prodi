@@ -869,6 +869,16 @@
     }
     let publicPortalLinks = {};
     let publicStatusSelections = {};
+    let kknLocationOptions = JSON.parse(localStorage.getItem('pundakprodi-kkn-locations') || 'null') || [
+      'Desa Panjalu, Kec. Panjalu, Kab. Ciamis',
+      'Desa Kawali, Kec. Kawali, Kab. Ciamis',
+      'Desa Sindangkasih, Kec. Sindangkasih, Kab. Ciamis'
+    ];
+    let kknGroupOptions = JSON.parse(localStorage.getItem('pundakprodi-kkn-groups') || 'null') || [
+      'Kelompok 02 (12 Mahasiswa)',
+      'Kelompok 04 (12 Mahasiswa)',
+      'Kelompok 07 (11 Mahasiswa)'
+    ];
     let pplSelectedMahasiswa = null;
     let pplSelectedInstansi = null;
     let pplMahasiswaMatches = [];
@@ -2787,6 +2797,7 @@
           await loadIdentitiesFromDatabase();
           await loadAcademicWorkflows();
           await loadMahasiswaFromDatabase();
+          await loadKknListOptions();
           renderPublicStatusPage(dataKey);
           return;
         }
@@ -2800,6 +2811,7 @@
         await loadAcademicWorkflows();
         await loadMahasiswaFromDatabase();
         await loadLecturersFromDatabase();
+        await loadKknListOptions();
         if (publicMatch[1] === 'surveiKepuasan') await loadStudentSatisfactionSurveyData();
         if (publicMatch[1] === 'ujikom') await loadUjikomGelombangSettings();
         renderPublicPortalPage(publicMatch[1], publicMatch[2]);
@@ -4262,7 +4274,7 @@
       const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedIds.has(item.id));
       const selectedCount = [...selectedIds].filter(id => rawList.some(item => item.id === id)).length;
       return `<div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
-        <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, lokasi, atau kelompok KKN..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><div class="flex flex-wrap items-center gap-2 self-start lg:self-auto">${renderServiceExportDropdownMarkup('kkn')}<button onclick="openPublicPortalModal('kkn')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('kkn', 'staf')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button></div></div>
+        <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, lokasi, atau kelompok KKN..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><div class="flex flex-wrap items-center gap-2 self-start lg:self-auto">${renderServiceExportDropdownMarkup('kkn')}<button type="button" onclick="openKknListModal('locations')" class="btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="map-pin" class="h-4 w-4"></i>Daftar Lokasi</button><button type="button" onclick="openKknListModal('groups')" class="btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="users" class="h-4 w-4"></i>Daftar Kelompok</button><button onclick="openPublicPortalModal('kkn')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('kkn', 'staf')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button></div></div>
         <div class="overflow-x-auto"><table class="w-full min-w-[1120px] text-left border-collapse"><thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600"><th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('kkn', this.checked)" ${allVisibleSelected ? 'checked' : ''} id="select-all-kkn" class="accent-emerald-700"></th><th class="w-16 py-3.5 px-3">No</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-4">Lokasi</th><th class="py-3.5 px-4">Kelompok</th><th class="py-3.5 px-4">DPL</th><th class="py-3.5 px-4">Status</th><th class="w-32 py-3.5 px-4 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">
         ${filteredList.length ? filteredList.map((item, index) => `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('kkn', '${item.id}', this.checked)" ${selectedIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600 align-top">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.lokasiDesa || 'Belum Ditentukan')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.kelompok || 'Belum Ditentukan')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.dpl || item.pembimbingLapangan || 'Belum Ditentukan')}</td><td class="py-4 px-4 align-top">${renderStatusBadge(item.status)}</td><td class="py-4 px-4 align-top"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('kkn', '${item.id}')" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openKknEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold">Edit</button><button onclick="openDeleteKknConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold">Hapus</button></div></td></tr>`).join('') : '<tr><td colspan="9" class="py-12 text-center text-slate-500"><p class="font-semibold text-slate-700">Tidak ada data KKN ditemukan</p><p class="text-xs text-slate-400 mt-1">Ubah kata kunci atau filter status.</p></td></tr>'}
         </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan KKN', "clearServiceSelection('kkn')", "openBulkDeleteServiceConfirm('kkn')")}</div>`;
@@ -4393,13 +4405,74 @@
       return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
     }
 
-    function openKknEditModal(itemId) {
+    async function loadKknListOptions() {
+      try {
+        const stored = await apiRequest('/api/app-state/kkn-lists');
+        if (stored && typeof stored === 'object') {
+          kknLocationOptions = Array.isArray(stored.locations) ? stored.locations.filter(Boolean) : kknLocationOptions;
+          kknGroupOptions = Array.isArray(stored.groups) ? stored.groups.filter(Boolean) : kknGroupOptions;
+          localStorage.setItem('pundakprodi-kkn-locations', JSON.stringify(kknLocationOptions));
+          localStorage.setItem('pundakprodi-kkn-groups', JSON.stringify(kknGroupOptions));
+        }
+      } catch {}
+    }
+
+    async function openKknListModal(type) {
+      await loadKknListOptions();
+      const isLocation = type === 'locations';
+      document.getElementById('modal-title').textContent = isLocation ? 'Kelola Daftar Lokasi KKN' : 'Kelola Daftar Kelompok KKN';
+      document.getElementById('modal-icon-box').innerHTML = `<i data-lucide="${isLocation ? 'map-pin' : 'users'}" class="h-5 w-5"></i>`;
+      const list = isLocation ? kknLocationOptions : kknGroupOptions;
+      const renderList = () => list.map((value, index) => `<div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2.5"><span class="min-w-0 break-words text-sm text-slate-700">${htmlEscape(value)}</span><button type="button" onclick="removeKknListOption('${type}', ${index})" class="btn-press inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus" aria-label="Hapus ${isLocation ? 'lokasi' : 'kelompok'}"><i data-lucide="trash-2" class="h-4 w-4"></i></button></div>`).join('') || '<p class="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-center text-xs text-slate-500">Belum ada data.</p>';
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-3"><div id="kkn-list-items" class="space-y-2">${renderList()}</div><div class="flex gap-2"><input id="kkn-list-input" placeholder="${isLocation ? 'Contoh: Desa X, Kec. Y, Kab. Z' : 'Contoh: Kelompok 08 (12 Mahasiswa)'}" class="min-w-0 flex-1 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"><button type="button" onclick="addKknListOption('${type}')" class="btn-press inline-flex shrink-0 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="plus" class="h-4 w-4"></i>Tambah</button></div></div>`;
+      document.getElementById('modal-footer').innerHTML = '<button onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Selesai</button>';
+      showModalElement();
+      refreshIcons();
+    }
+
+    async function addKknListOption(type) {
+      const input = document.getElementById('kkn-list-input');
+      const value = String(input?.value || '').trim();
+      if (!value) { showToast('Nama daftar wajib diisi.', 'error'); return; }
+      const list = type === 'locations' ? kknLocationOptions : kknGroupOptions;
+      if (!list.includes(value)) list.push(value);
+      await saveKknListOptions();
+      openKknListModal(type);
+    }
+
+    async function removeKknListOption(type, index) {
+      const list = type === 'locations' ? kknLocationOptions : kknGroupOptions;
+      list.splice(index, 1);
+      await saveKknListOptions();
+      openKknListModal(type);
+    }
+
+    async function saveKknListOptions() {
+      localStorage.setItem('pundakprodi-kkn-locations', JSON.stringify(kknLocationOptions));
+      localStorage.setItem('pundakprodi-kkn-groups', JSON.stringify(kknGroupOptions));
+      try { await apiRequest('/api/app-state/kkn-lists', { method: 'PUT', body: JSON.stringify({ locations: kknLocationOptions, groups: kknGroupOptions }) }); }
+      catch (error) { showToast(`Daftar tersimpan di perangkat; sinkronisasi server gagal: ${error.message}`, 'warning'); }
+      renderCurrentView(false);
+    }
+
+    async function openKknEditModal(itemId) {
+      await loadKknListOptions();
       const item = (appData.kkn || []).find(record => record.id === itemId);
       if (!item) return;
       if (!guardWorkflowRecordMutation('kkn', itemId, 'mengedit')) return;
       document.getElementById('modal-title').textContent = 'Edit Pengajuan KKN';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input value="${htmlEscape(item.nama || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Program / Skema KKN</label><input id="kkn-edit-program" value="${htmlEscape(item.jenisKKN || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Lokasi Desa</label><input id="kkn-edit-lokasi" value="${htmlEscape(item.lokasiDesa || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Kelompok</label><input id="kkn-edit-kelompok" value="${htmlEscape(item.kelompok || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Periode</label><input id="kkn-edit-periode" value="${htmlEscape(item.periode || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Dosen Pembimbing</label><input id="kkn-edit-dpl" value="${htmlEscape(item.dpl || item.pembimbingLapangan || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Status Pembayaran</label><input id="kkn-edit-status-bayar" value="${htmlEscape(item.statusBayar || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div></div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input value="${htmlEscape(item.nama || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Program / Skema KKN</label><input id="kkn-edit-program" value="${htmlEscape(item.jenisKKN || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Lokasi Desa</label><select id="kkn-edit-lokasi" value="${htmlEscape(item.lokasiDesa || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Kelompok</label><select id="kkn-edit-kelompok" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"><option value="">Pilih Kelompok</option>${kknGroupOptions.map(value => `<option value="${htmlEscape(value)}" ${value === item.kelompok ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}${item.kelompok && !kknGroupOptions.includes(item.kelompok) ? `<option value="${htmlEscape(item.kelompok)}" selected>${htmlEscape(item.kelompok)}</option>` : ''}</select></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Periode</label><input id="kkn-edit-periode" value="${htmlEscape(item.periode || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Dosen Pembimbing</label><input id="kkn-edit-dpl" value="${htmlEscape(item.dpl || item.pembimbingLapangan || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Status Pembayaran</label><input id="kkn-edit-status-bayar" value="${htmlEscape(item.statusBayar || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div></div>`;
+      const locationSelect = document.getElementById('kkn-edit-lokasi');
+      if (locationSelect) {
+        locationSelect.innerHTML = `<option value="">Pilih Lokasi</option>${kknLocationOptions.map(value => `<option value="${htmlEscape(value)}">${htmlEscape(value)}</option>`).join('')}${item.lokasiDesa && !kknLocationOptions.includes(item.lokasiDesa) ? `<option value="${htmlEscape(item.lokasiDesa)}">${htmlEscape(item.lokasiDesa)}</option>` : ''}`;
+        locationSelect.value = item.lokasiDesa || '';
+      }
+      const groupSelect = document.getElementById('kkn-edit-kelompok');
+      if (groupSelect) {
+        groupSelect.innerHTML = `<option value="">Pilih Kelompok</option>${kknGroupOptions.map(value => `<option value="${htmlEscape(value)}">${htmlEscape(value)}</option>`).join('')}${item.kelompok && !kknGroupOptions.includes(item.kelompok) ? `<option value="${htmlEscape(item.kelompok)}">${htmlEscape(item.kelompok)}</option>` : ''}`;
+        groupSelect.value = item.kelompok || '';
+      }
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveKknEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Perubahan</button>`;
       showModalElement();
     }
@@ -4942,11 +5015,12 @@
     function renderUjikomGelombangOptions(selectedWave) {
       const waves = getUjikomGelombangNumbers();
       if (!waves.includes(String(selectedWave))) waves.push(String(selectedWave));
-      return waves.map(wave => {
+      const options = waves.map(wave => {
         const isPast = isUjikomGelombangPast(wave);
         const disabledAttributes = isPast ? 'disabled class="text-slate-400"' : '';
         return `<option value="${htmlEscape(wave)}" ${String(selectedWave) === wave ? 'selected' : ''} ${disabledAttributes}>${htmlEscape(getUjikomGelombangLabel(wave))}${isPast ? ' (Sudah Terlewat)' : ''}</option>`;
       }).join('');
+      return `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>`;
     }
 
     function getSemproGelombang(item) {
@@ -4999,10 +5073,11 @@
     function renderSemproGelombangOptions(selectedWave) {
       const waves = getSemproGelombangNumbers();
       if (selectedWave && !waves.includes(String(selectedWave))) waves.push(String(selectedWave));
-      return waves.map(wave => {
+      const options = waves.map(wave => {
         const isPast = isSemproGelombangPast(wave);
         return `<option value="${htmlEscape(wave)}" ${String(selectedWave) === wave ? 'selected' : ''} ${isPast ? 'disabled class="text-slate-400"' : ''}>${htmlEscape(getSemproGelombangLabel(wave))}${isPast ? ' (Sudah Terlewat)' : ''}</option>`;
       }).join('');
+      return `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>`;
     }
 
     function renderSemproGelombangField(prefix, selectedWave = '1') {
@@ -5011,7 +5086,13 @@
     }
 
     function updateSemproGelombangDisplay(prefix = 'layanan-sempro') {
-      const wave = document.getElementById(`${prefix}-gelombang`)?.value || '1';
+      const select = document.getElementById(`${prefix}-gelombang`);
+      if (select?.value === '__add_gelombang__') {
+        select.value = String(getSemproGelombangNumbers().find(wave => !isSemproGelombangPast(wave)) || '1');
+        openSemproGelombangModal();
+        return;
+      }
+      const wave = select?.value || '1';
       const label = document.getElementById(`${prefix}-gelombang-jadwal`);
       if (label) label.textContent = getSemproGelombangSchedule(wave);
     }
@@ -5303,9 +5384,15 @@
     }
 
     function toggleServiceExportDropdown(event, dataKey) {
+      event?.preventDefault();
       event?.stopPropagation();
-      document.querySelectorAll('.service-export-dropdown').forEach(menu => menu.classList.add('hidden'));
-      document.getElementById(`service-export-dropdown-${dataKey}`)?.classList.toggle('hidden');
+      const menu = document.getElementById(`service-export-dropdown-${dataKey}`);
+      if (!menu) return;
+      const wasHidden = menu.classList.contains('hidden');
+      document.querySelectorAll('.service-export-dropdown').forEach(otherMenu => {
+        if (otherMenu !== menu) otherMenu.classList.add('hidden');
+      });
+      menu.classList.toggle('hidden', !wasHidden);
     }
 
     function closeServiceExportDropdown(dataKey) {
@@ -8455,7 +8542,13 @@
     }
 
     function updateUjikomGelombangDisplay(prefix = 'layanan') {
-      const wave = document.getElementById(`${prefix}-ujikom-gelombang`)?.value || '1';
+      const select = document.getElementById(`${prefix}-ujikom-gelombang`);
+      if (select?.value === '__add_gelombang__') {
+        select.value = String(getUjikomGelombangNumbers().find(wave => !isUjikomGelombangPast(wave)) || '1');
+        openUjikomGelombangModal();
+        return;
+      }
+      const wave = select?.value || '1';
       const label = document.getElementById(`${prefix}-ujikom-gelombang-jadwal`);
       if (label) label.textContent = getUjikomGelombangSchedule(wave);
     }
@@ -8503,6 +8596,7 @@
     }
 
     async function openLayananSubmissionModal(dataKey, source = 'staf') {
+      if (dataKey === 'kkn') await loadKknListOptions();
       if (dataKey === 'ujikom') await loadUjikomGelombangSettings();
       if (dataKey === 'skripsiSempro') await loadSemproGelombangSettings();
       const categoryNames = {
@@ -8526,8 +8620,8 @@
       } else if (dataKey === 'kkn') {
         specificFields = `
           <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Jenis / Skema KKN</label><input id="layanan-instansi" placeholder="KKN Tematik / Reguler" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
-          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Lokasi Desa / Posko</label><input id="layanan-lokasi" placeholder="Nama desa dan kecamatan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
-          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Kelompok</label><input id="layanan-kelompok" placeholder="Contoh: Kelompok 04" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Lokasi Desa / Posko</label><select id="layanan-lokasi" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Pilih Lokasi</option>${kknLocationOptions.map(value => `<option value="${htmlEscape(value)}">${htmlEscape(value)}</option>`).join('')}</select></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Kelompok</label><select id="layanan-kelompok" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Pilih Kelompok</option>${kknGroupOptions.map(value => `<option value="${htmlEscape(value)}">${htmlEscape(value)}</option>`).join('')}</select></div>
           <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Periode KKN</label><input id="layanan-periode" placeholder="Contoh: Ganjil 2026/2027" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
           <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Dosen Pembimbing Lapangan (DPL)</label><select id="layanan-pembimbing" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Belum Ditentukan</option>${lecturerOptions}</select></div>`;
       } else if (dataKey === 'ujikom') {
@@ -9502,8 +9596,19 @@
       if (publicStatusDropdown && !publicStatusDropdown.classList.contains('hidden') && event.target && !publicStatusDropdown.contains(event.target) && event.target !== publicStatusSearch) publicStatusDropdown.classList.add('hidden');
       const exportMenu = document.getElementById('ppl-export-dropdown');
       if (exportMenu && !exportMenu.classList.contains('hidden') && !event.target.closest('#ppl-export-dropdown')) exportMenu.classList.add('hidden');
+      document.querySelectorAll('.service-export-dropdown').forEach(menu => {
+        if (!menu.classList.contains('hidden')) {
+          const container = menu.closest('.relative');
+          if (container && event.target && !container.contains(event.target)) menu.classList.add('hidden');
+        }
+      });
       const skripsiJudulExportContainer = document.getElementById('skripsi-judul-export-container');
       if (skripsiJudulExportContainer && !skripsiJudulExportContainer.contains(event.target)) closeSkripsiJudulExportDropdown();
+    });
+
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      document.querySelectorAll('.service-export-dropdown').forEach(menu => menu.classList.add('hidden'));
     });
 
     window.addEventListener('hashchange', () => syncRouteFromUrl(false));
@@ -9847,7 +9952,7 @@
     }
 
     function renderPublicUjikomFields() {
-      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">${renderUjikomGelombangOptions('1')}</select></div><div><label class="block text-xs font-semibold text-slate-700">Upload Ijazah (PDF, maks. 1 MB)</label><input id="public-ujikom-ijazah" type="file" accept=".pdf,application/pdf" required onchange="handleUjikomIjazahUpload(this,'public')" class="mt-1.5 block w-full text-xs"><p id="public-ujikom-ijazah-name" class="mt-1.5 text-xs text-slate-500">Belum ada file dipilih</p><p id="public-ujikom-ijazah-error" role="alert" class="mt-1.5 hidden text-xs font-semibold text-rose-700">File ijazah harus berformat PDF dan berukuran maksimal 1 MB.</p></div>`;
+      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required onchange="updateUjikomGelombangDisplay('public')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">${renderUjikomGelombangOptions('1')}</select></div><div><label class="block text-xs font-semibold text-slate-700">Upload Ijazah (PDF, maks. 1 MB)</label><input id="public-ujikom-ijazah" type="file" accept=".pdf,application/pdf" required onchange="handleUjikomIjazahUpload(this,'public')" class="mt-1.5 block w-full text-xs"><p id="public-ujikom-ijazah-name" class="mt-1.5 text-xs text-slate-500">Belum ada file dipilih</p><p id="public-ujikom-ijazah-error" role="alert" class="mt-1.5 hidden text-xs font-semibold text-rose-700">File ijazah harus berformat PDF dan berukuran maksimal 1 MB.</p></div>`;
     }
 
     function renderPublicSkripsiJudulFields() {
@@ -9906,10 +10011,10 @@
       if (serviceKey === 'ujikom') publicUjikomIjazah = null;
       let fields = '';
       if (serviceKey === 'ppl') fields = `<div class="sm:col-span-2"><div class="text-xs font-bold text-slate-700 mb-2">Tempat Tinggal Saat Ini</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="text-xs font-semibold text-slate-700">Alamat</label><input id="public-alamat" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Alamat jalan / RT-RW / nomor rumah"></div><div><label class="text-xs font-semibold text-slate-700">Desa/Kelurahan</label><input id="public-desa-kelurahan" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Desa atau kelurahan"></div><div><label class="text-xs font-semibold text-slate-700">Kecamatan</label><input id="public-kecamatan" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Kecamatan"></div><div><label class="text-xs font-semibold text-slate-700">Kota/Kabupaten</label><input id="public-kota-kabupaten" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Kota atau kabupaten"></div></div></div><div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4"><div><label class="text-xs font-semibold text-slate-700">Status Kerja</label><select id="public-status-kerja" onchange="togglePplStatusKerja(this.value, 'public-tempat-bekerja-wrap')" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="Belum Bekerja">Belum Bekerja</option><option value="Sudah Bekerja">Sudah Bekerja</option></select></div><div id="public-tempat-bekerja-wrap" class="hidden"><label class="text-xs font-semibold text-slate-700">Tempat Bekerja</label><input id="public-tempat-bekerja" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Nama/tempat bekerja"></div></div>`;
-      else if (serviceKey === 'kkn') fields = `<div><label class="text-xs font-semibold text-slate-700">Jenis / Skema KKN</label><input id="public-instansi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Lokasi Desa / Posko</label><input id="public-lokasi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Kelompok / Periode</label><input id="public-periode" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
+      else if (serviceKey === 'kkn') fields = `<div><label class="text-xs font-semibold text-slate-700">Jenis / Skema KKN</label><input id="public-instansi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Lokasi Desa / Posko</label><select id="public-lokasi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Pilih Lokasi</option>${kknLocationOptions.map(value => `<option value="${htmlEscape(value)}">${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="text-xs font-semibold text-slate-700">Kelompok</label><select id="public-kelompok" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Pilih Kelompok</option>${kknGroupOptions.map(value => `<option value="${htmlEscape(value)}">${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="text-xs font-semibold text-slate-700">Periode KKN</label><input id="public-periode" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
       else if (serviceKey === 'ujikom') fields = renderPublicUjikomFields();
       else if (serviceKey === 'skripsiJudul') fields = renderPublicSkripsiJudulFields();
-      else if (serviceKey === 'skripsiSempro') fields = `<div><label for="public-nim-display" class="text-xs font-semibold text-slate-700">NIM</label><input id="public-nim-display" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div>${renderSemproApprovedTitleField('public')}`;
+      else if (serviceKey === 'skripsiSempro') fields = `<div><label for="public-nim-display" class="text-xs font-semibold text-slate-700">NIM</label><input id="public-nim-display" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div>${renderSemproApprovedTitleField('public')}${renderSemproGelombangField('public-sempro', '1')}`;
       else if (serviceKey === 'sidangAkhir') fields = `${renderSidangAkhirReadonlyFields('public')}${renderSidangAkhirUploadFields('public')}`;
       else fields = `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Judul / Usulan</label><textarea id="public-judul" required rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div><div><label class="text-xs font-semibold text-slate-700">Bidang Kajian</label><input id="public-bidang" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Jadwal / Ruang (opsional)</label><input id="public-periode" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
 
@@ -10078,7 +10183,9 @@
       const semproEligibility = serviceKey === 'skripsiSempro' ? validateSemproTitleEligibility(nim) : null;
       if (serviceKey === 'skripsiSempro' && !semproEligibility) return;
       const publicUjikomWave = serviceKey === 'ujikom' ? document.getElementById('public-ujikom-gelombang')?.value || '1' : '';
+      const publicSemproGelombang = serviceKey === 'skripsiSempro' ? document.getElementById('public-sempro-gelombang')?.value || '1' : '';
       if (serviceKey === 'ujikom' && !validateUjikomGelombangSelection(publicUjikomWave)) return;
+      if (serviceKey === 'skripsiSempro' && !validateSemproGelombangSelection(publicSemproGelombang)) return;
       const proposedTitles = serviceKey === 'skripsiJudul' ? readSkripsiJudulProposals('public') : [];
       if (serviceKey === 'skripsiJudul' && !proposedTitles.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
       if (serviceKey === 'ujikom') {
@@ -10114,10 +10221,10 @@
         };
         Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: '', lokasi: '', periode: 'Belum Ditentukan', keteranganKerja: statusKerja, statusKerja, tempatBekerja, tempatTinggalSaatIni, noWa, pembimbingLapangan: 'Belum Ditentukan', berkas: { transkrip: false, suratPengantar: false, proposalPPL: false } });
       }
-      else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-periode', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
+      else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
       else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: publicUjikomWave, penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: publicUjikomIjazah } });
       else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
-      else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, pembimbing1: 'Belum Ditentukan', pembimbing2: 'Belum Ditentukan', jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
+      else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: publicSemproGelombang, pembimbing1: 'Belum Ditentukan', pembimbing2: 'Belum Ditentukan', jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
       else if (serviceKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: sidangAkhirBerkas });
       else Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('public-periode', ''), ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
       if (retryRecord) {
