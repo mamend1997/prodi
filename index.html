@@ -716,11 +716,21 @@
     let currentRole = 'kaprodi'; // 'kaprodi' | 'staf'
 
     function canApproveWorkflow() {
-      return currentRole === 'kaprodi' || currentRole === 'staf';
+      const roleLabel = String(activeProfile?.roleLabel || '').trim().toLowerCase();
+      const position = String(activeProfile?.position || '').trim().toLowerCase();
+      const roleText = `${currentRole || ''} ${roleLabel} ${position}`;
+      return roleText.includes('kaprodi')
+        || roleText.includes('staf')
+        || roleText.includes('admin')
+        || roleText.includes('operator')
+        || currentRole === 'staf'
+        || currentRole === 'kaprodi';
     }
 
     function getApprovalActorName() {
-      return currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi / Admin';
+      return currentRole === 'kaprodi' || String(activeProfile?.roleLabel || '').toLowerCase().includes('kaprodi')
+        ? 'Kaprodi'
+        : 'Staf Prodi / Admin';
     }
     let currentView = getInitialViewFromUrl();
     let isSidebarMinimized = localStorage.getItem('pundakprodi-sidebar-minimized') === 'true';
@@ -5017,11 +5027,11 @@
         const isPast = isSidangAkhirGelombangPast(wave);
         return `<option value="${htmlEscape(wave)}" ${String(selectedWave) === wave ? 'selected' : ''} ${isPast ? 'disabled class="text-slate-400"' : ''}>${htmlEscape(getSidangAkhirGelombangLabel(wave))}${isPast ? ' (Sudah Terlewat)' : ''}</option>`;
       }).join('');
-      return includeAddOption ? `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : options;
+      return includeAddOption ? `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : `<option value="" ${selectedWave ? '' : 'selected'} disabled>Pilih Gelombang</option>${options}`;
     }
 
     function renderSidangAkhirGelombangField(prefix, selectedWave = '1', includeAddOption = true) {
-      const selected = String(selectedWave || '1');
+      const selected = includeAddOption ? String(selectedWave || '1') : String(selectedWave || '');
       return `<div><label for="${prefix}-sidang-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-sidang-gelombang" onchange="updateSidangAkhirGelombangDisplay('${prefix}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${renderSidangAkhirGelombangOptions(selected, includeAddOption)}</select><p id="${prefix}-sidang-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(getSidangAkhirGelombangSchedule(selected))}</p></div>`;
     }
 
@@ -5033,7 +5043,7 @@
         return;
       }
       const label = document.getElementById(`${prefix}-sidang-gelombang-jadwal`);
-      if (label) label.textContent = getSidangAkhirGelombangSchedule(select?.value || '1');
+      if (label) label.textContent = select?.value ? getSidangAkhirGelombangSchedule(select.value) : 'Pilih gelombang untuk melihat jadwal';
     }
 
     async function loadSidangAkhirGelombangSettings() {
@@ -5489,13 +5499,13 @@
 
     function renderUjikomGelombangOptions(selectedWave, includeAddOption = true) {
       const waves = getUjikomGelombangNumbers();
-      if (!waves.includes(String(selectedWave))) waves.push(String(selectedWave));
+      if (selectedWave && !waves.includes(String(selectedWave))) waves.push(String(selectedWave));
       const options = waves.map(wave => {
         const isPast = isUjikomGelombangPast(wave);
         const disabledAttributes = isPast ? 'disabled class="text-slate-400"' : '';
         return `<option value="${htmlEscape(wave)}" ${String(selectedWave) === wave ? 'selected' : ''} ${disabledAttributes}>${htmlEscape(getUjikomGelombangLabel(wave))}${isPast ? ' (Sudah Terlewat)' : ''}</option>`;
       }).join('');
-      return includeAddOption ? `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : options;
+      return includeAddOption ? `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : `<option value="" ${selectedWave ? '' : 'selected'} disabled>Pilih Gelombang</option>${options}`;
     }
 
     function getSemproGelombang(item) {
@@ -5552,11 +5562,11 @@
         const isPast = isSemproGelombangPast(wave);
         return `<option value="${htmlEscape(wave)}" ${String(selectedWave) === wave ? 'selected' : ''} ${isPast ? 'disabled class="text-slate-400"' : ''}>${htmlEscape(getSemproGelombangLabel(wave))}${isPast ? ' (Sudah Terlewat)' : ''}</option>`;
       }).join('');
-      return includeAddOption ? `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : options;
+      return includeAddOption ? `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : `<option value="" ${selectedWave ? '' : 'selected'} disabled>Pilih Gelombang</option>${options}`;
     }
 
     function renderSemproGelombangField(prefix, selectedWave = '1', includeAddOption = true) {
-      const selected = String(selectedWave || '1');
+      const selected = includeAddOption ? String(selectedWave || '1') : String(selectedWave || '');
       return `<div><label for="${prefix}-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-gelombang" onchange="${includeAddOption ? `updateSemproGelombangDisplay('${prefix}')` : `updateSemproGelombangDisplay('${prefix}')`} " class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500">${renderSemproGelombangOptions(selected, includeAddOption)}</select><p id="${prefix}-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(getSemproGelombangSchedule(selected))}</p></div>`;
     }
 
@@ -5567,9 +5577,9 @@
         openSemproGelombangModal();
         return;
       }
-      const wave = select?.value || '1';
+      const wave = String(select?.value || '').trim();
       const label = document.getElementById(`${prefix}-gelombang-jadwal`);
-      if (label) label.textContent = getSemproGelombangSchedule(wave);
+      if (label) label.textContent = wave ? getSemproGelombangSchedule(wave) : 'Pilih gelombang untuk melihat jadwal';
     }
 
     async function loadUjikomGelombangSettings() {
@@ -9250,7 +9260,7 @@
       }
       const wave = select?.value || '1';
       const label = document.getElementById(`${prefix}-ujikom-gelombang-jadwal`);
-      if (label) label.textContent = getUjikomGelombangSchedule(wave);
+      if (label) label.textContent = wave ? getUjikomGelombangSchedule(wave) : 'Pilih gelombang untuk melihat jadwal';
     }
 
     async function openUjikomEditModal(itemId) {
@@ -9983,55 +9993,33 @@
         }
       }
 
-      if (currentRole === 'staf') {
+      if (canApproveWorkflow()) {
         if (isAwaitingInitialVerification) {
           const missingVerificationFields = getMissingVerificationFields(dataKey, item, 'MENUNGGU_KAPRODI');
           const verificationDisabled = missingVerificationFields.length > 0;
           const verificationWarning = verificationDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')"` : '';
           footerButtons += `
             <span ${verificationWarning} class="inline-flex" ${verificationDisabled ? 'title="Klik untuk melihat daftar data yang belum lengkap"' : ''}>
-              <button id="verifikasi-valid-button" type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')" ${verificationDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} title="${htmlEscape(verificationDisabled ? `Lengkapi: ${missingVerificationFields.join(', ')}` : 'Verifikasi valid dan teruskan')}" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:from-emerald-700 disabled:hover:to-emerald-600">
-              <i data-lucide="check-circle" class="w-4 h-4"></i>
-                <span>Verifikasi Valid & Teruskan</span>
+              <button id="verifikasi-valid-button" type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')" ${verificationDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
+                <i data-lucide="check-circle" class="w-4 h-4"></i><span>Verifikasi Valid & Teruskan</span>
               </button>
             </span>
-            <span title="Lakukan Verifikasi Valid terlebih dahulu sebelum menekan Setujui (Disetujui)" onclick="showToast('Lakukan Verifikasi Valid terlebih dahulu sebelum menekan Setujui (Disetujui).','warning')" class="inline-flex">
-              <button type="button" disabled aria-disabled="true" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200 opacity-50 cursor-not-allowed flex items-center gap-1.5">
-                <i data-lucide="stamp" class="w-4 h-4"></i>
-                <span>Setujui (Disetujui)</span>
+            <span onclick="showToast('Lakukan Verifikasi Valid terlebih dahulu sebelum menekan Setujui (Disetujui).','warning')" class="inline-flex">
+              <button type="button" disabled aria-disabled="true" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-100 text-slate-500 opacity-50 cursor-not-allowed flex items-center gap-1.5">
+                <i data-lucide="stamp" class="w-4 h-4"></i><span>Setujui (Disetujui)</span>
               </button>
-            </span>
-          `;
+            </span>`;
         } else if (isVerifiedReady) {
           const missingApprovalFields = getMissingVerificationFields(dataKey, item, 'DISETUJUI');
           const approvalDisabled = missingApprovalFields.length > 0;
           footerButtons += `
             <span ${approvalDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'DISETUJUI')"` : ''} class="inline-flex">
-              <button type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'DISETUJUI')" ${approvalDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
-                <i data-lucide="stamp" class="w-4 h-4"></i>
-                <span>Setujui (Disetujui)</span>
+              <button type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'DISETUJUI')" ${approvalDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
+                <i data-lucide="stamp" class="w-4 h-4"></i><span>Setujui (Disetujui)</span>
               </button>
-            </span>
-          `;
+            </span>`;
         } else if (detailStatus === 'DISETUJUI') {
-          footerButtons += `
-            <button onclick="openSuratGeneratorModal('DOK-RESMI', '${categoryNames[dataKey]} — ${item.nama}', '045/UN.TI/AK/XII/2026', '${item.nama}', '${item.nim}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white shadow-sm flex items-center gap-1.5">
-              <i data-lucide="printer" class="w-4 h-4"></i>
-              <span>Cetak Surat / Berita Acara</span>
-            </button>
-          `;
-        }
-      } else if (currentRole === 'kaprodi') {
-        if (isAwaitingInitialVerification) {
-          const missingVerificationFields = getMissingVerificationFields(dataKey, item, 'MENUNGGU_KAPRODI');
-          const verificationDisabled = missingVerificationFields.length > 0;
-          footerButtons += `<span ${verificationDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')"` : ''} class="inline-flex"><button type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'MENUNGGU_KAPRODI')" ${verificationDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"><i data-lucide="check-circle" class="mr-1 inline h-4 w-4"></i>Verifikasi Valid & Teruskan</button></span><span onclick="showToast('Lakukan Verifikasi Valid terlebih dahulu sebelum menekan Setujui (Disetujui).','warning')" class="inline-flex"><button type="button" disabled aria-disabled="true" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-100 text-slate-500 opacity-50 cursor-not-allowed"><i data-lucide="stamp" class="mr-1 inline h-4 w-4"></i>Setujui (Disetujui)</button></span>`;
-        } else if (isVerifiedReady) {
-          const missingApprovalFields = getMissingVerificationFields(dataKey, item, 'DISETUJUI');
-          const approvalDisabled = missingApprovalFields.length > 0;
-          footerButtons += `<span ${approvalDisabled ? `onclick="showVerificationMissingWarning('${dataKey}', '${item.id}', 'DISETUJUI')"` : ''} class="inline-flex"><button type="button" onclick="processItemAction('${dataKey}', '${item.id}', 'DISETUJUI')" ${approvalDisabled ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"><i data-lucide="stamp" class="mr-1 inline h-4 w-4"></i>Setujui (Disetujui)</button></span>`;
-        } else if (detailStatus === 'DISETUJUI') {
-          footerButtons += `<div class="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 p-1.5"><label for="approved-workflow-status" class="sr-only">Buka kembali ke status</label><select id="approved-workflow-status" class="rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700"><option value="MENUNGGU_KAPRODI">Sedang Ditinjau</option><option value="MENUNGGU_STAF">Verifikasi Staf</option></select><button onclick="reopenApprovedWorkflowStatus('${dataKey}','${item.id}')" class="btn-press rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Buka Kembali</button></div>`;
+          footerButtons += `<button onclick="openSuratGeneratorModal('DOK-RESMI', '${categoryNames[dataKey]} — ${item.nama}', '045/UN.TI/AK/XII/2026', '${item.nama}', '${item.nim}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white shadow-sm flex items-center gap-1.5"><i data-lucide="printer" class="w-4 h-4"></i><span>Cetak Surat / Berita Acara</span></button>`;
         }
       }
 
@@ -11284,7 +11272,7 @@
 
     function renderPublicUjikomFields() {
       publicUjikomIjazahFormOpen = false;
-      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required onchange="updateUjikomGelombangDisplay('public')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">${renderUjikomGelombangOptions('1', false)}</select></div><div class="sm:col-span-2"><button type="button" onclick="togglePublicUjikomIjazahForm()" class="btn-press inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"><i data-lucide="graduation-cap" class="h-4 w-4"></i>Formulir Permohonan Ijazah</button><div id="public-ujikom-ijazah-form-panel" class="mt-3 hidden rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Nama Lengkap (Sesuai Ijazah Terakhir)</label><input id="public-ijazah-nama" type="text" oninput="this.dataset.userEdited='true'" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">NIM</label><input id="public-ijazah-nim" type="text" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="this.dataset.userEdited='true'; sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Tempat / Tanggal Lahir</label><input id="public-ijazah-tempat-tanggal-lahir" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Program Studi</label><input id="public-ijazah-program-studi" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Fakultas</label><input id="public-ijazah-fakultas" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Nomor HP / WA</label><input id="public-ijazah-nomor-wa" type="tel" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Nomor Induk Kependudukan</label><input id="public-ijazah-nik" type="text" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Nama Ibu Kandung</label><input id="public-ijazah-nama-ibu" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Alamat Sesuai KTP</label><textarea id="public-ijazah-alamat-ktp" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></textarea></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Alamat Domisili</label><textarea id="public-ijazah-alamat-domisili" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></textarea></div></div></div></div>`;
+      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required onchange="updateUjikomGelombangDisplay('public')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">${renderUjikomGelombangOptions('', false)}</select></div><div class="sm:col-span-2"><button type="button" onclick="togglePublicUjikomIjazahForm()" class="btn-press inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"><i data-lucide="graduation-cap" class="h-4 w-4"></i>Formulir Permohonan Ijazah</button><div id="public-ujikom-ijazah-form-panel" class="mt-3 hidden rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Nama Lengkap (Sesuai Ijazah Terakhir)</label><input id="public-ijazah-nama" type="text" oninput="this.dataset.userEdited='true'" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">NIM</label><input id="public-ijazah-nim" type="text" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="this.dataset.userEdited='true'; sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Tempat / Tanggal Lahir</label><input id="public-ijazah-tempat-tanggal-lahir" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Program Studi</label><input id="public-ijazah-program-studi" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Fakultas</label><input id="public-ijazah-fakultas" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Nomor HP / WA</label><input id="public-ijazah-nomor-wa" type="tel" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-700">Nomor Induk Kependudukan</label><input id="public-ijazah-nik" type="text" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key.length===1&&!/[0-9]/.test(event.key)&&!event.ctrlKey&&!event.metaKey)event.preventDefault()" oninput="sanitizePublicNumericInput(this)" onpaste="event.preventDefault();this.value=(event.clipboardData?.getData('text')||'').replace(/[^0-9]/g,'')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Nama Ibu Kandung</label><input id="public-ijazah-nama-ibu" type="text" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Alamat Sesuai KTP</label><textarea id="public-ijazah-alamat-ktp" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></textarea></div><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700">Alamat Domisili</label><textarea id="public-ijazah-alamat-domisili" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></textarea></div></div></div></div>`;
     }
 
     function renderPublicSkripsiJudulFields() {
@@ -11347,8 +11335,8 @@
       else if (serviceKey === 'kkn') fields = `<div><label class="text-xs font-semibold text-slate-700">Jenis / Skema KKN</label><input id="public-instansi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Lokasi Desa / Posko</label><select id="public-lokasi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Pilih Lokasi</option>${kknLocationOptions.map(value => `<option value="${htmlEscape(value)}">${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="text-xs font-semibold text-slate-700">Kelompok</label><select id="public-kelompok" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Pilih Kelompok</option>${kknGroupOptions.map(value => `<option value="${htmlEscape(value)}">${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="text-xs font-semibold text-slate-700">Periode KKN</label><input id="public-periode" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
       else if (serviceKey === 'ujikom') fields = renderPublicUjikomFields();
       else if (serviceKey === 'skripsiJudul') fields = renderPublicSkripsiJudulFields();
-      else if (serviceKey === 'skripsiSempro') fields = `<div><label for="public-nim-display" class="text-xs font-semibold text-slate-700">NIM</label><input id="public-nim-display" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div>${renderSemproApprovedTitleField('public')}${renderSemproGelombangField('public-sempro', '1', false)}`;
-      else if (serviceKey === 'sidangAkhir') fields = `${renderSidangAkhirReadonlyFields('public')}${renderSidangAkhirGelombangField('public-sidang', '1', false)}${renderSidangAkhirUploadFields('public')}`;
+      else if (serviceKey === 'skripsiSempro') fields = `<div><label for="public-nim-display" class="text-xs font-semibold text-slate-700">NIM</label><input id="public-nim-display" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div>${renderSemproApprovedTitleField('public')}${renderSemproGelombangField('public-sempro', '', false)}`;
+      else if (serviceKey === 'sidangAkhir') fields = `${renderSidangAkhirReadonlyFields('public')}${renderSidangAkhirGelombangField('public-sidang', '', false)}${renderSidangAkhirUploadFields('public')}`;
       else fields = `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Judul / Usulan</label><textarea id="public-judul" required rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div><div><label class="text-xs font-semibold text-slate-700">Bidang Kajian</label><input id="public-bidang" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Jadwal / Ruang (opsional)</label><input id="public-periode" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
 
       const campusDisplayName = String(campusIdentity.name || campusIdentity.abbreviation || 'PUNDAKPRODI').trim();
@@ -11536,17 +11524,24 @@
       const sidangAkhirEligibility = serviceKey === 'sidangAkhir' ? getSidangAkhirSemproEligibility(nim) : null;
       if (serviceKey === 'sidangAkhir' && !sidangAkhirEligibility.eligible) { showToast(sidangAkhirEligibility.message, 'warning'); return; }
       if (serviceKey === 'sidangAkhir') {
-        const sidangGelombang = document.getElementById('public-sidang-sidang-gelombang')?.value || '1';
+        const sidangGelombang = String(document.getElementById('public-sidang-sidang-gelombang')?.value || '').trim();
+        if (!sidangGelombang) { showToast('Pilih Gelombang Sidang Akhir terlebih dahulu.', 'error'); return; }
         if (isSidangAkhirGelombangPast(sidangGelombang)) { showToast('Gelombang Sidang Akhir yang sudah terlewat tidak dapat dipilih.', 'error'); return; }
       }
       const sidangAkhirBerkas = serviceKey === 'sidangAkhir' ? await getSidangAkhirBerkas('public') : null;
       const semproEligibility = serviceKey === 'skripsiSempro' ? validateSemproTitleEligibility(nim) : null;
       if (serviceKey === 'skripsiSempro' && !semproEligibility) return;
-      const publicUjikomWave = serviceKey === 'ujikom' ? document.getElementById('public-ujikom-gelombang')?.value || '1' : '';
+      const publicUjikomWave = serviceKey === 'ujikom' ? String(document.getElementById('public-ujikom-gelombang')?.value || '').trim() : '';
       const publicUjikomIjazahForm = serviceKey === 'ujikom' ? readPublicUjikomIjazahForm() : null;
-      const publicSemproGelombang = serviceKey === 'skripsiSempro' ? document.getElementById('public-sempro-gelombang')?.value || '1' : '';
-      if (serviceKey === 'ujikom' && !validateUjikomGelombangSelection(publicUjikomWave)) return;
-      if (serviceKey === 'skripsiSempro' && !validateSemproGelombangSelection(publicSemproGelombang)) return;
+      const publicSemproGelombang = serviceKey === 'skripsiSempro' ? String(document.getElementById('public-sempro-gelombang')?.value || '').trim() : '';
+      if (serviceKey === 'ujikom') {
+        if (!publicUjikomWave) { showToast('Pilih Gelombang Uji Komprehensif terlebih dahulu.', 'error'); return; }
+        if (!validateUjikomGelombangSelection(publicUjikomWave)) return;
+      }
+      if (serviceKey === 'skripsiSempro') {
+        if (!publicSemproGelombang) { showToast('Pilih Gelombang Sempro terlebih dahulu.', 'error'); return; }
+        if (!validateSemproGelombangSelection(publicSemproGelombang)) return;
+      }
       const proposedDetails = serviceKey === 'skripsiJudul' ? readSkripsiJudulProposals('public') : [];
       const proposedTitles = proposedDetails.map(proposal => proposal.judul);
       if (serviceKey === 'skripsiJudul' && !proposedTitles.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
@@ -11570,7 +11565,7 @@
       else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: publicUjikomWave, penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', formulirIjazah: publicUjikomIjazahForm ? { ...publicUjikomIjazahForm, namaLengkap: publicUjikomIjazahForm.namaLengkap || nama, nim: publicUjikomIjazahForm.nim || nim, submittedAt: new Date().toISOString() } : null, berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, buktiPembayaran: publicBuktiPembayaranPayload } });
       else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedDetails.length ? proposedDetails : proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: publicSemproGelombang, pembimbing1: 'Belum Ditentukan', pembimbing2: 'Belum Ditentukan', jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false, buktiPembayaran: publicBuktiPembayaranPayload } });
-      else if (serviceKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, gelombang: document.getElementById('public-sidang-sidang-gelombang')?.value || '1', pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { ...(sidangAkhirBerkas || {}), buktiPembayaran: publicBuktiPembayaranPayload } });
+      else if (serviceKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, gelombang: String(document.getElementById('public-sidang-sidang-gelombang')?.value || '').trim(), pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { ...(sidangAkhirBerkas || {}), buktiPembayaran: publicBuktiPembayaranPayload } });
       else Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('public-periode', ''), ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
       revokePublicBuktiPembayaranPreview();
       publicBuktiPembayaran = null;
