@@ -2930,7 +2930,11 @@
                 <input id="instansi-search-input" value="${searchQuery}" oninput="handleInstansiSearch(this.value)" placeholder="Cari nama, lokasi, atau PIC instansi..." class="w-full pl-9 ${searchQuery ? 'pr-10' : 'pr-4'} py-2.5 text-sm bg-white border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
                 ${searchQuery ? `<button onclick="handleInstansiSearch('')" class="btn-press password-toggle-button absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50" title="Hapus pencarian"><i data-lucide="x" class="w-4 h-4"></i></button>` : ''}
               </div>
-              <button onclick="openInstansiFormModal()" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs sm:text-sm font-semibold shadow-sm shrink-0"><i data-lucide="building-2" class="w-4 h-4"></i>Tambah Instansi</button>
+              <div class="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                <button onclick="navigate('ppl')" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs sm:text-sm font-semibold"><i data-lucide="arrow-left" class="w-4 h-4"></i>Kembali ke PPL</button>
+                <button onclick="openInstansiImportModal()" class="btn-press inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs sm:text-sm font-semibold"><i data-lucide="file-up" class="w-4 h-4"></i>Import Excel</button>
+                <button onclick="openInstansiFormModal()" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs sm:text-sm font-semibold shadow-sm"><i data-lucide="building-2" class="w-4 h-4"></i>Tambah Instansi</button>
+              </div>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full min-w-[980px] text-left border-collapse">
@@ -2972,6 +2976,85 @@
     function clearInstansiSelection() {
       selectedInstansiIds.clear();
       renderCurrentView(false);
+    }
+
+    function downloadInstansiTemplate() {
+      const headers = ['Nama Instansi', 'Lokasi Instansi', 'Nama PIC', 'No. Kontak / Telp', 'Kuota'];
+      const example = ['PT Contoh Mitra', 'Ciamis, Jawa Barat', 'Budi Santoso', '081234567890', '10'];
+      if (window.XLSX) {
+        const worksheet = XLSX.utils.aoa_to_sheet([headers, example]);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Instansi PPL');
+        XLSX.writeFile(workbook, 'template_import_instansi_ppl.xlsx');
+      } else {
+        const csv = '\uFEFF' + [headers.join(','), example.join(',')].join('\n');
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+        link.download = 'template_import_instansi_ppl.csv';
+        link.click();
+        URL.revokeObjectURL(link.href);
+      }
+      showToast('Template Excel instansi berhasil diunduh.', 'success');
+    }
+
+    function openInstansiImportModal() {
+      document.getElementById('modal-title').textContent = 'Import Excel Instansi';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="file-up" class="w-5 h-5"></i>';
+      document.getElementById('modal-body').innerHTML = `
+        <div class="space-y-4">
+          <button onclick="downloadInstansiTemplate()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="download" class="w-4 h-4"></i>Template Excel</button>
+          <div><label for="instansi-import-file" class="block text-xs font-semibold text-slate-600 mb-1.5">Upload File Excel/CSV</label><input id="instansi-import-file" type="file" accept=".xlsx,.xls,.csv" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"></div>
+          <div id="instansi-import-summary" class="text-xs text-slate-500"></div>
+        </div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="processInstansiImport()" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Proses Import</button>`;
+      showModalElement();
+    }
+
+    async function processInstansiImport() {
+      const input = document.getElementById('instansi-import-file');
+      const file = input?.files?.[0];
+      if (!file) { showToast('Pilih file Excel atau CSV terlebih dahulu.', 'error'); return; }
+
+      try {
+        let rows = [];
+        if (file.name.toLowerCase().endsWith('.csv')) {
+          const text = await file.text();
+          if (window.XLSX) {
+            const workbook = XLSX.read(text, { type: 'string' });
+            rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '', raw: false });
+          } else {
+            const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+            const headers = lines.shift()?.split(',') || [];
+            rows = lines.map(line => Object.fromEntries(headers.map((header, index) => [header, (line.split(',')[index] || '').trim()])));
+          }
+        } else {
+          if (!window.XLSX) throw new Error('Pembaca Excel belum tersedia. Gunakan file CSV atau muat ulang halaman.');
+          const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+          rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '', raw: false });
+        }
+
+        let imported = 0;
+        let rejected = 0;
+        rows.forEach(row => {
+          const nama = String(row['Nama Instansi'] || row.nama || row.name || '').trim();
+          const lokasi = String(row['Lokasi Instansi'] || row.lokasi || row.location || '').trim();
+          if (!nama || !lokasi) { rejected++; return; }
+          const picName = String(row['Nama PIC'] || row.picName || row.namaPic || '').trim();
+          const picPhone = String(row['No. Kontak / Telp'] || row.picPhone || row.kontakPic || row.contact || '').replace(/[^0-9]/g, '');
+          const kuotaRaw = Number.parseInt(String(row.Kuota || row.kuota || '0'), 10);
+          const kuota = Number.isFinite(kuotaRaw) && kuotaRaw >= 0 ? kuotaRaw : 0;
+          instansiPpl.unshift(normalizeInstansiPpl({ id: `INST-${Date.now()}-${imported}`, nama, lokasi, picName, picPhone, kuota }));
+          imported++;
+        });
+
+        if (!imported) throw new Error('Tidak ada baris instansi yang valid pada file.');
+        await saveInstansiPpl();
+        document.getElementById('instansi-import-summary').innerHTML = `<span class="text-emerald-700 font-semibold">Berhasil: ${imported}</span>${rejected ? ` • <span class="text-rose-600 font-semibold">Ditolak: ${rejected}</span>` : ''}`;
+        renderCurrentView(false);
+        showToast(`Import selesai: ${imported} instansi ditambahkan.`, rejected ? 'warning' : 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
     }
 
     function openInstansiFormModal(editId = null) {
