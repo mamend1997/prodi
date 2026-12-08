@@ -3514,6 +3514,7 @@
                             (item.judul && item.judul.toLowerCase().includes(q)) ||
                             (item.skema && item.skema.toLowerCase().includes(q)) ||
                             (item.lokasiDesa && item.lokasiDesa.toLowerCase().includes(q)) ||
+                            (dataKey === 'sidangAkhir' && [item.pembimbing1, item.pembimbing2].some(value => String(value || '').toLowerCase().includes(q))) ||
                             (dataKey === 'ujikom' && [item.gelombang, item.penguji1, item.penguji2, item.asesor].some(value => String(value || '').toLowerCase().includes(q)));
         return matchStatus && matchSearch;
       });
@@ -3525,6 +3526,7 @@
 
       if (dataKey === 'ppl') return renderPplTableView(filteredList, rawList);
       if (dataKey === 'ujikom') return renderUjikomTableView(filteredList, rawList);
+      if (dataKey === 'sidangAkhir') return renderSidangAkhirTableView(filteredList, rawList);
 
       const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds[dataKey]?.has(item.id));
 
@@ -3585,6 +3587,52 @@
         </div>
         ${renderFloatingSelectionBar((selectedServiceIds[dataKey]?.size || 0), 'pengajuan', `clearServiceSelection('${dataKey}')`, `openBulkDeleteServiceConfirm('${dataKey}')`)}
       `;
+    }
+
+    function renderSidangAkhirTableView(filteredList, rawList) {
+      const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds.sidangAkhir?.has(item.id));
+      const selectedCount = [...(selectedServiceIds.sidangAkhir || new Set())].filter(id => rawList.some(item => item.id === id)).length;
+      return `<div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+        <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, atau pembimbing..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><button onclick="openLayananSubmissionModal('sidangAkhir', 'staf')" class="btn-press inline-flex items-center gap-2 self-start px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button></div>
+        <div class="overflow-x-auto"><table class="w-full min-w-[1080px] text-left border-collapse"><thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600"><th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('sidangAkhir', this.checked)" ${allVisibleSelected ? 'checked' : ''} id="select-all-sidangAkhir" class="accent-emerald-700"></th><th class="w-16 py-3.5 px-3">No</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Nama Mahasiswa</th><th class="py-3.5 px-4">Pembimbing Skripsi 1</th><th class="py-3.5 px-4">Pembimbing Skripsi 2</th><th class="py-3.5 px-4">Status</th><th class="py-3.5 px-4 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">
+        ${filteredList.length ? filteredList.map((item, index) => `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('sidangAkhir', '${item.id}', this.checked)" ${selectedServiceIds.sidangAkhir?.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600 align-top">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</td><td class="py-4 px-4 align-top">${renderStatusBadge(item.status)}</td><td class="py-4 px-4 align-top"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('sidangAkhir', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openSidangAkhirEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button><button onclick="openDeleteSidangAkhirConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus</button></div></td></tr>`).join('') : '<tr><td colspan="8" class="py-10 text-center text-sm text-slate-500">Tidak ada pengajuan Sidang Akhir.</td></tr>'}
+        </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan Sidang Akhir', "clearServiceSelection('sidangAkhir')", "openBulkDeleteServiceConfirm('sidangAkhir')")}</div>`;
+    }
+
+    function openSidangAkhirEditModal(itemId) {
+      const item = appData.sidangAkhir.find(record => record.id === itemId);
+      if (!item) return;
+      document.getElementById('modal-title').textContent = 'Edit Pembimbing Sidang Akhir';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input value="${htmlEscape(item.nama || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Pembimbing Skripsi 1</label><input id="sidang-akhir-edit-pembimbing1" value="${htmlEscape(item.pembimbing1 || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Pembimbing Skripsi 2</label><input id="sidang-akhir-edit-pembimbing2" value="${htmlEscape(item.pembimbing2 || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div></div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveSidangAkhirEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Perubahan</button>`;
+      showModalElement();
+    }
+
+    async function saveSidangAkhirEdit(itemId) {
+      const item = appData.sidangAkhir.find(record => record.id === itemId);
+      if (!item) return;
+      item.pembimbing1 = document.getElementById('sidang-akhir-edit-pembimbing1')?.value.trim() || 'Belum Ditentukan';
+      item.pembimbing2 = document.getElementById('sidang-akhir-edit-pembimbing2')?.value.trim() || 'Belum Ditentukan';
+      try {
+        await saveAcademicWorkflows();
+        closeModal();
+        renderCurrentView(false);
+        showToast('Data pembimbing Sidang Akhir berhasil diperbarui.', 'success');
+      } catch (error) { showToast(error.message, 'error'); }
+    }
+
+    function openDeleteSidangAkhirConfirm(itemId) {
+      const item = appData.sidangAkhir.find(record => record.id === itemId);
+      if (!item) return;
+      openConfirmModal('Hapus Pengajuan Sidang Akhir', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
+        appData.sidangAkhir = appData.sidangAkhir.filter(record => record.id !== itemId);
+        try {
+          await saveAcademicWorkflows();
+          renderCurrentView(false);
+          showToast('Pengajuan Sidang Akhir berhasil dihapus.', 'success');
+        } catch (error) { showToast(error.message, 'error'); }
+      });
     }
 
     function getUjikomGelombang(item) {
