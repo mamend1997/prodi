@@ -3642,12 +3642,16 @@
 
       const addButton = [...template.content.querySelectorAll('button')].find(button => button.textContent.trim() === 'Tambah Pengajuan');
       if (addButton) {
+        const actionGroup = document.createElement('div');
+        actionGroup.className = 'flex flex-wrap items-center gap-2 self-start lg:self-auto';
+        addButton.parentNode.insertBefore(actionGroup, addButton);
+
         const portalButton = document.createElement('button');
         portalButton.type = 'button';
-        portalButton.className = 'btn-press inline-flex items-center gap-2 self-start rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800';
+        portalButton.className = 'btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800';
         portalButton.setAttribute('onclick', "openPublicPortalModal('skripsiJudul')");
         portalButton.innerHTML = '<i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik';
-        addButton.before(portalButton);
+        actionGroup.append(portalButton, addButton);
       }
       return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
     }
