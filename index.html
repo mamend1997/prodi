@@ -1713,6 +1713,7 @@
     });
 
     // Filter khusus untuk Data Mahasiswa Aktif
+    let mhsFilterPanelOpen = false;
     let mhsFilters = {
       angkatan: 'ALL',
       kelas: 'ALL',
@@ -7799,18 +7800,44 @@
       }
     }
 
+    function compareMahasiswaDefault(a, b) {
+      const angkatanA = String(a.angkatan || '').trim();
+      const angkatanB = String(b.angkatan || '').trim();
+      const angkatanCompare = (Number(angkatanA) || 0) - (Number(angkatanB) || 0);
+      if (angkatanCompare !== 0) return angkatanCompare;
+
+      const sistemA = normalizeSistemKuliah(a.sistemKuliah);
+      const sistemB = normalizeSistemKuliah(b.sistemKuliah);
+      const sistemIndexA = sistemKuliahOptions.indexOf(sistemA);
+      const sistemIndexB = sistemKuliahOptions.indexOf(sistemB);
+      const sistemCompare = (sistemIndexA < 0 ? Number.MAX_SAFE_INTEGER : sistemIndexA) - (sistemIndexB < 0 ? Number.MAX_SAFE_INTEGER : sistemIndexB);
+      if (sistemCompare !== 0) return sistemCompare;
+
+      const kelasA = normalizeKelasPerkuliahan(a.kelasPerkuliahan || a.kelas);
+      const kelasB = normalizeKelasPerkuliahan(b.kelasPerkuliahan || b.kelas);
+      const kelasCompare = kelasA.localeCompare(kelasB, 'id', { sensitivity: 'base', numeric: true });
+      if (kelasCompare !== 0) return kelasCompare;
+
+      return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+    }
+
     function getFilteredMahasiswaAktif() {
       const q = searchQuery.trim().toLowerCase();
       return appData.mahasiswaAktif.filter(m => {
         const angkatan = String(m.angkatan || '').trim() || 'Belum Diisi';
-        const kelas = String(m.kelas || '').trim() || 'Belum Diisi';
+        const kelas = normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas);
         const sistemKuliah = String(m.sistemKuliah || '').trim() || 'Belum Diisi';
         const matchSearch = !q || [m.nama, m.nim, angkatan, kelas, sistemKuliah].some(value => String(value || '').toLowerCase().includes(q));
         const matchAngkatan = mhsFilters.angkatan === 'ALL' || angkatan === mhsFilters.angkatan;
         const matchKelas = mhsFilters.kelas === 'ALL' || kelas === mhsFilters.kelas;
         const matchSistem = mhsFilters.sistemKuliah === 'ALL' || sistemKuliah === mhsFilters.sistemKuliah;
         return matchSearch && matchAngkatan && matchKelas && matchSistem;
-      });
+      }).sort(compareMahasiswaDefault);
+    }
+
+    function toggleMhsFilterPanel() {
+      mhsFilterPanelOpen = !mhsFilterPanelOpen;
+      renderCurrentView(false);
     }
 
     function getMahasiswaFilterOptions(field) {
@@ -7838,17 +7865,17 @@
               <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
               <input id="mhs-search-input" oninput="handleMhsSearch(this.value)" value="${searchQuery}" placeholder="Cari nama mahasiswa..." class="w-full pl-9 ${searchQuery ? 'pr-10' : 'pr-3.5'} py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-emerald-500">
               ${searchQuery ? `<button onclick="handleMhsSearch('')" class="btn-press absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50" title="Hapus pencarian"><i data-lucide="x" class="w-4 h-4"></i></button>` : ''}
-            </div>
+            </div><button type="button" onclick="toggleMhsFilterPanel()" aria-expanded="${mhsFilterPanelOpen}" class="btn-press inline-flex shrink-0 items-center gap-2 rounded-xl border ${activeFilterCount ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700'} px-3.5 py-2.5 text-xs font-semibold"><i data-lucide="sliders-horizontal" class="h-4 w-4"></i>Filter${activeFilterCount ? `<span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-[10px] text-white">${activeFilterCount}</span>` : ''}</button></div>
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
               ${activeFilterCount ? `<button onclick="resetMhsFilters()" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-xs font-semibold text-rose-700"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>Reset Filter (${activeFilterCount})</button>` : ''}
               <button onclick="openImportExcelModal()" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 text-xs font-semibold"><i data-lucide="file-up" class="w-4 h-4"></i><span>Import Excel</span></button>
               <button onclick="openMahasiswaFormModal()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i><span>Tambah Mahasiswa</span></button>
             </div>
           </div>
-          <div class="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Angkatan</label><select onchange="updateMhsFilter('angkatan', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Angkatan</option>${angkatanOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.angkatan === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Kelas</label><select onchange="updateMhsFilter('kelas', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Kelas</option>${kelasOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.kelas === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Sistem Kuliah</label><select onchange="updateMhsFilter('sistemKuliah', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Sistem Kuliah</option>${sistemOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.sistemKuliah === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div></div>
+          ${mhsFilterPanelOpen ? `<div class="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Angkatan</label><select onchange="updateMhsFilter('angkatan', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${mhsFilters.angkatan === 'ALL' ? 'selected' : ''}>Semua Angkatan</option>${angkatanOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.angkatan === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Sistem Kuliah</label><select onchange="updateMhsFilter('sistemKuliah', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${mhsFilters.sistemKuliah === 'ALL' ? 'selected' : ''}>Semua Sistem Kuliah</option>${sistemOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.sistemKuliah === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Kelas</label><select onchange="updateMhsFilter('kelas', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${mhsFilters.kelas === 'ALL' ? 'selected' : ''}>Semua Kelas</option>${kelasOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.kelas === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div></div>` : ''}
           <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
-            <div class="flex items-center justify-between border-b border-slate-200/80 bg-[#f9fbfa] px-5 py-3 text-xs text-slate-600"><span>Menampilkan <strong>${list.length}</strong> dari <strong>${appData.mahasiswaAktif.length}</strong> data mahasiswa</span><button onclick="exportMahasiswaToCSV()" class="btn-press inline-flex items-center gap-1.5 font-semibold text-emerald-700"><i data-lucide="download" class="h-3.5 w-3.5"></i>Ekspor Hasil Filter</button></div>
-            <div class="overflow-x-auto"><table class="w-full min-w-[780px] text-left border-collapse"><thead><tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500"><th class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectAllMahasiswa(this.checked)" ${list.length && list.every(m => selectedMahasiswaIds.has(m.nim)) ? 'checked' : ''} class="accent-emerald-700"></th><th class="py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3 text-left">Angkatan</th><th class="py-3.5 px-3 text-left">Kelas</th><th class="py-3.5 px-3 text-left">Sistem Kuliah</th><th class="py-3.5 px-3">Jenis Kelamin</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-xs">${list.length === 0 ? `<tr><td colspan="10" class="py-12 text-center"><p class="font-semibold text-slate-700">${q ? 'Nama mahasiswa tidak ditemukan.' : 'Belum ada data mahasiswa.'}</p>${q ? '<p class="text-xs text-slate-400 mt-1">Coba kata kunci atau NIM lain.</p>' : ''}</td></tr>` : list.map((m, idx) => `<tr class="hover:bg-emerald-50/40 transition-colors"><td class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectedMahasiswa('${m.nim}', this.checked)" ${selectedMahasiswaIds.has(m.nim) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-3.5 px-3 text-slate-600">${idx + 1}</td><td class="py-3.5 px-3 font-bold text-slate-900">${m.nama}</td><td class="py-3.5 px-3 font-mono text-slate-700">${m.nim}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.angkatan || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.kelas || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.sistemKuliah || '').trim() || '-')}</td><td class="py-3.5 px-3"><span class="inline-flex px-2 py-1 rounded-lg text-xs font-semibold ${normalizeJenisKelamin(m.jenisKelamin) === 'Perempuan' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-sky-50 text-sky-700 border border-sky-200'}">${normalizeJenisKelamin(m.jenisKelamin)}</span></td><td class="py-3.5 px-3"><select title="Ganti Status" onchange="updateMahasiswaStatus('${m.nim}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800 outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(m.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td class="py-3.5 px-5"><div class="flex justify-end gap-1.5"><button onclick="openMahasiswaFormModal('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteMahasiswaConfirm('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('')}</tbody></table></div>
+            <div class="flex items-center justify-between border-b border-slate-200/80 bg-[#f9fbfa] px-5 py-3 text-xs text-slate-600"><span>Menampilkan <strong>${list.length}</strong> dari <strong>${appData.mahasiswaAktif.length}</strong> data mahasiswa</span><details class="relative"><summary class="btn-press inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 font-semibold text-emerald-700"><i data-lucide="download" class="h-3.5 w-3.5"></i>Ekspor Hasil Filter<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></summary><div class="absolute right-0 z-30 mt-2 w-52 rounded-xl border border-slate-200 bg-white p-2 shadow-elevated"><button type="button" onclick="exportMahasiswaToExcel()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Excel (.xlsx)</button><button type="button" onclick="exportMahasiswaToWord()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Word (.docx)</button><button type="button" onclick="exportMahasiswaToPdf()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">PDF</button></div></details></div>
+            <div class="overflow-x-auto"><table class="w-full min-w-[780px] text-left border-collapse"><thead><tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500"><th class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectAllMahasiswa(this.checked)" ${list.length && list.every(m => selectedMahasiswaIds.has(m.nim)) ? 'checked' : ''} class="accent-emerald-700"></th><th class="py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3 text-left">Angkatan</th><th class="py-3.5 px-3 text-left">Sistem Kuliah</th><th class="py-3.5 px-3 text-left">Kelas</th><th class="py-3.5 px-3">Jenis Kelamin</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-xs">${list.length === 0 ? `<tr><td colspan="10" class="py-12 text-center"><p class="font-semibold text-slate-700">${q ? 'Nama mahasiswa tidak ditemukan.' : 'Belum ada data mahasiswa.'}</p>${q ? '<p class="text-xs text-slate-400 mt-1">Coba kata kunci atau NIM lain.</p>' : ''}</td></tr>` : list.map((m, idx) => `<tr class="hover:bg-emerald-50/40 transition-colors"><td class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectedMahasiswa('${m.nim}', this.checked)" ${selectedMahasiswaIds.has(m.nim) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-3.5 px-3 text-slate-600">${idx + 1}</td><td class="py-3.5 px-3 font-bold text-slate-900">${m.nama}</td><td class="py-3.5 px-3 font-mono text-slate-700">${m.nim}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.angkatan || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.sistemKuliah || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas))}</td><td class="py-3.5 px-3"><span class="inline-flex px-2 py-1 rounded-lg text-xs font-semibold ${normalizeJenisKelamin(m.jenisKelamin) === 'Perempuan' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-sky-50 text-sky-700 border border-sky-200'}">${normalizeJenisKelamin(m.jenisKelamin)}</span></td><td class="py-3.5 px-3"><select title="Ganti Status" onchange="updateMahasiswaStatus('${m.nim}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800 outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(m.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td class="py-3.5 px-5"><div class="flex justify-end gap-1.5"><button onclick="openMahasiswaFormModal('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteMahasiswaConfirm('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('')}</tbody></table></div>
           </div>
           ${renderFloatingSelectionBar(selectedMahasiswaIds.size, 'mahasiswa', 'clearSelectedMahasiswa()', 'openBulkDeleteMahasiswaConfirm()')}
         </div>`;
@@ -8136,6 +8163,7 @@
 
     function resetMhsFilters() {
       Object.keys(mhsFilters).forEach(k => mhsFilters[k] = 'ALL');
+      mhsFilterPanelOpen = false;
       searchQuery = '';
       renderCurrentView(false);
     }
@@ -8200,10 +8228,66 @@
       showToast('Template Excel (.csv) berhasil diunduh. Silakan isi sesuai kolom.', 'success');
     }
 
+    function getMahasiswaExportPayload() {
+      const headers = ['No', 'NIM', 'Nama', 'Tempat Lahir', 'Tanggal Lahir', 'Jenis Kelamin', 'Nama Ibu Kandung', 'Angkatan', 'Sistem Kuliah', 'Kelas', 'Jenis Pendaftaran', 'Jalur Pendaftaran', 'Gelombang', 'Kurikulum', 'IPK', 'Periode Masuk', 'Periode Keluar'];
+      const rows = getFilteredMahasiswaAktif().map((m, index) => [
+        index + 1,
+        m.nim || '-',
+        m.nama || '-',
+        m.tempatLahir || '-',
+        m.tanggalLahir || '-',
+        normalizeJenisKelamin(m.jenisKelamin),
+        m.namaIbuKandung || '-',
+        m.angkatan || '-',
+        normalizeSistemKuliah(m.sistemKuliah),
+        normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas),
+        m.jenisPendaftaran || '-',
+        m.jalurPendaftaran || '-',
+        m.gelombang || '-',
+        m.kurikulum || '-',
+        m.ipk ?? 0,
+        m.periodeMasuk || '-',
+        m.periodeKeluar || '-'
+      ]);
+      return { headers, rows };
+    }
+
+    function exportMahasiswaToExcel() {
+      const { headers, rows } = getMahasiswaExportPayload();
+      if (window.XLSX) {
+        const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Mahasiswa');
+        XLSX.writeFile(workbook, 'Data_Mahasiswa_PundakProdi.xlsx');
+      } else {
+        exportMahasiswaToCSV();
+      }
+    }
+
+    function exportMahasiswaToWord() {
+      const { headers, rows } = getMahasiswaExportPayload();
+      const table = `<table border="1" cellpadding="6" cellspacing="0"><thead><tr>${headers.map(value => `<th>${htmlEscape(value)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(value => `<td>${htmlEscape(value)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      const blob = new Blob([`<html><head><meta charset="utf-8"></head><body><h2>Data Mahasiswa PundakProdi</h2>${table}</body></html>`], { type: 'application/msword;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Data_Mahasiswa_PundakProdi.doc';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportMahasiswaToPdf() {
+      const { headers, rows } = getMahasiswaExportPayload();
+      const printWindow = window.open('', '_blank', 'width=1100,height=800');
+      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
+      printWindow.document.write(`<html><head><title>Data Mahasiswa PundakProdi</title><style>body{font-family:Arial,sans-serif;color:#1e293b}table{width:100%;border-collapse:collapse;font-size:9px}th,td{border:1px solid #cbd5e1;padding:5px;text-align:left}th{background:#ecfdf5}h1{color:#065f46}</style></head><body><h1>Data Mahasiswa PundakProdi</h1><table><thead><tr>${headers.map(value => `<th>${htmlEscape(value)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(value => `<td>${htmlEscape(value)}</td>`).join('')}</tr>`).join('')}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`);
+      printWindow.document.close();
+    }
+
     function exportMahasiswaToCSV() {
-      const headers = ['NIM', 'Nama', 'Tempat Lahir', 'Tanggal Lahir', 'Jenis Kelamin', 'Nama Ibu Kandung', 'Angkatan', 'Kelas', 'Sistem Kuliah', 'Jenis Pendaftaran', 'Jalur Pendaftaran', 'Gelombang', 'Kurikulum', 'Kelas Perkuliahan', 'IPK', 'Periode Masuk', 'Periode Keluar'];
-      const rows = getFilteredMahasiswaAktif().map(m => [
-        m.nim, `"${m.nama}"`, `"${m.tempatLahir || ''}"`, m.tanggalLahir || '', `"${normalizeJenisKelamin(m.jenisKelamin)}"`, `"${m.namaIbuKandung || ''}"`, `"${m.angkatan || '-'}"`, `"${m.kelas || '-'}"`, `"${m.sistemKuliah || '-'}"`, `"${m.jenisPendaftaran || '-'}"`, m.jalurPendaftaran || '-', m.gelombang || '-', `"${m.kurikulum || '-'}"`, m.kelasPerkuliahan || '-', m.ipk ?? 0, m.periodeMasuk || '-', m.periodeKeluar || '-'
+      const headers = ['No', 'NIM', 'Nama', 'Tempat Lahir', 'Tanggal Lahir', 'Jenis Kelamin', 'Nama Ibu Kandung', 'Angkatan', 'Sistem Kuliah', 'Kelas', 'Jenis Pendaftaran', 'Jalur Pendaftaran', 'Gelombang', 'Kurikulum', 'IPK', 'Periode Masuk', 'Periode Keluar'];
+      const rows = getFilteredMahasiswaAktif().map((m, index) => [
+        index + 1, m.nim, `"${m.nama}"`, `"${m.tempatLahir || ''}"`, m.tanggalLahir || '', `"${normalizeJenisKelamin(m.jenisKelamin)}"`, `"${m.namaIbuKandung || ''}"`, `"${m.angkatan || '-'}"`, `"${normalizeSistemKuliah(m.sistemKuliah)}"`, `"${normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas)}"`, `"${m.jenisPendaftaran || '-'}"`, m.jalurPendaftaran || '-', m.gelombang || '-', `"${m.kurikulum || '-'}"`, m.ipk ?? 0, m.periodeMasuk || '-', m.periodeKeluar || '-'
       ]);
       const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
