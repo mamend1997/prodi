@@ -620,6 +620,25 @@
       return 'Laki-laki';
     }
 
+    const kelasMahasiswaOptions = ['Reguler A', 'Reguler B', 'Reguler C', 'Non Reguler (Kelas Karyawan)'];
+
+    function normalizeKelasMahasiswa(value) {
+      const normalized = String(value || '').trim().toLowerCase();
+      if (normalized === 'reguler a' || normalized === 'a') return 'Reguler A';
+      if (normalized === 'reguler b' || normalized === 'b') return 'Reguler B';
+      if (normalized === 'reguler c' || normalized === 'c') return 'Reguler C';
+      if (normalized.includes('karyawan') || normalized.includes('non reguler') || normalized === 'karyawan') return 'Non Reguler (Kelas Karyawan)';
+      if (normalized === 'reguler') return 'Reguler A';
+      return 'Reguler A';
+    }
+
+    function handleNumericPaste(event, inputId) {
+      event.preventDefault();
+      const digits = (event.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 30);
+      const input = document.getElementById(inputId);
+      if (input) input.value = digits;
+    }
+
     const lecturerStatusMap = {
       Aktif: 'Aktif',
       Nonaktif: 'Nonaktif'
@@ -954,7 +973,7 @@
     // Filter khusus untuk Data Mahasiswa Aktif
     let mhsFilters = {
       angkatan: 'ALL',
-      sistemKuliah: 'ALL',
+      kelas: 'ALL',
       jenisPendaftaran: 'ALL',
       jalurPendaftaran: 'ALL',
       gelombang: 'ALL',
@@ -1275,7 +1294,7 @@
           nim: '230101014',
           nama: 'Nadia Putri Maharani',
           angkatan: '2023',
-          sistemKuliah: 'Reguler',
+          kelas: 'Reguler A',
           jenisPendaftaran: 'Peserta Didik Baru',
           jalurPendaftaran: 'SNBP',
           gelombang: 'Gelombang 1',
@@ -1289,7 +1308,7 @@
           nim: '230101029',
           nama: 'Rizky Ramadhan Pratama',
           angkatan: '2023',
-          sistemKuliah: 'Reguler',
+          kelas: 'Reguler B',
           jenisPendaftaran: 'Peserta Didik Baru',
           jalurPendaftaran: 'SNBT',
           gelombang: 'Gelombang 2',
@@ -1303,7 +1322,7 @@
           nim: '220101003',
           nama: 'Anisa Nurul Hidayah',
           angkatan: '2022',
-          sistemKuliah: 'Reguler',
+          kelas: 'Reguler C',
           jenisPendaftaran: 'Peserta Didik Baru',
           jalurPendaftaran: 'Beasiswa KIP',
           gelombang: 'Gelombang 1',
@@ -1321,7 +1340,7 @@
           nim: '220102011',
           nama: 'Hendra Gunawan',
           angkatan: '2022',
-          sistemKuliah: 'Karyawan',
+          kelas: 'Non Reguler (Kelas Karyawan)',
           jenisPendaftaran: 'Alih Jenjang',
           jalurPendaftaran: 'Mandiri',
           gelombang: 'Gelombang 3',
@@ -1335,7 +1354,7 @@
           nim: '240101007',
           nama: 'Zahra Khairunnisa',
           angkatan: '2024',
-          sistemKuliah: 'Reguler',
+          kelas: 'Reguler A',
           jenisPendaftaran: 'Peserta Didik Baru',
           jalurPendaftaran: 'SNBP',
           gelombang: 'Gelombang 1',
@@ -1349,7 +1368,7 @@
           nim: '210101018',
           nama: 'Dedi Setiawan',
           angkatan: '2021',
-          sistemKuliah: 'Reguler',
+          kelas: 'Reguler B',
           jenisPendaftaran: 'Pindahan',
           jalurPendaftaran: 'Mandiri',
           gelombang: 'Gelombang 2',
@@ -3747,7 +3766,8 @@
             tempatLahir: m.tempatLahir || '',
             tanggalLahir: m.tanggalLahir || '',
             jenisKelamin: normalizeJenisKelamin(m.jenisKelamin),
-            namaIbuKandung: m.namaIbuKandung || ''
+            namaIbuKandung: m.namaIbuKandung || '',
+            kelas: normalizeKelasMahasiswa(m.kelas || m.sistemKuliah)
           }));
           const currentIds = new Set(appData.mahasiswaAktif.map(m => m.nim));
           selectedMahasiswaIds = new Set([...selectedMahasiswaIds].filter(nim => currentIds.has(nim)));
@@ -3782,17 +3802,17 @@
 
     function openMahasiswaFormModal(editNim = null) {
       const existing = editNim ? appData.mahasiswaAktif.find(m => m.nim === editNim) : null;
-      const d = existing || { nim: '', nama: '', status: 'Aktif', angkatan: '2024', sistemKuliah: 'Reguler', jenisPendaftaran: 'Peserta Didik Baru', jalurPendaftaran: 'SNBP', gelombang: 'Gelombang 1', kurikulum: 'Kurikulum OBE 2024', kelasPerkuliahan: 'TI-A Pagi', ipk: 0, periodeMasuk: '2024/2025 Ganjil', periodeKeluar: 'Belum Lulus', tempatLahir: '', tanggalLahir: '', jenisKelamin: 'Laki-laki', namaIbuKandung: '' };
+      const d = existing || { nim: '', nama: '', status: 'Aktif', angkatan: '2024', kelas: 'Reguler A', jenisPendaftaran: 'Peserta Didik Baru', jalurPendaftaran: 'SNBP', gelombang: 'Gelombang 1', kurikulum: 'Kurikulum OBE 2024', kelasPerkuliahan: 'TI-A Pagi', ipk: 0, periodeMasuk: '2024/2025 Ganjil', periodeKeluar: 'Belum Lulus', tempatLahir: '', tanggalLahir: '', jenisKelamin: 'Laki-laki', namaIbuKandung: '' };
 
       document.getElementById('modal-title').textContent = existing ? 'Edit Mahasiswa' : 'Tambah Mahasiswa';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="graduation-cap" class="w-5 h-5"></i>';
       document.getElementById('modal-body').innerHTML = `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div><label for="form-mhs-nama" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="form-mhs-nama" value="${d.nama}" placeholder="Nama lengkap mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
-          <div><label for="form-mhs-nim" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="form-mhs-nim" value="${d.nim}" ${existing ? 'readonly' : ''} placeholder="Nomor induk mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500 ${existing ? 'bg-slate-100' : ''}"></div>
+          <div><label for="form-mhs-nim" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="form-mhs-nim" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="30" oninput="this.value=this.value.replace(/\\D/g,'')" onpaste="handleNumericPaste(event, 'form-mhs-nim')" value="${String(d.nim || '').replace(/\D/g, '')}" ${existing ? 'readonly' : ''} placeholder="Nomor induk mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500 ${existing ? 'bg-slate-100' : ''}"></div>
           <div><label for="form-mhs-status" class="block text-xs font-semibold text-slate-600 mb-1.5">Status</label><select id="form-mhs-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(d.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></div>
           <div><label for="form-mhs-angkatan" class="block text-xs font-semibold text-slate-600 mb-1.5">Angkatan</label><input id="form-mhs-angkatan" value="${d.angkatan}" placeholder="Contoh: 2024" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
-          <div><label for="form-mhs-sistem" class="block text-xs font-semibold text-slate-600 mb-1.5">Sistem Kuliah</label><select id="form-mhs-sistem" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none"><option ${d.sistemKuliah === 'Reguler' ? 'selected' : ''}>Reguler</option><option ${d.sistemKuliah === 'Karyawan' ? 'selected' : ''}>Karyawan</option><option ${d.sistemKuliah === 'Ekstensi' ? 'selected' : ''}>Ekstensi</option></select></div>
+          <div><label for="form-mhs-kelas" class="block text-xs font-semibold text-slate-600 mb-1.5">Kelas</label><select id="form-mhs-kelas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none">${kelasMahasiswaOptions.map(kelas => `<option value="${kelas}" ${normalizeKelasMahasiswa(d.kelas || d.sistemKuliah) === kelas ? 'selected' : ''}>${kelas}</option>`).join('')}</select></div>
           <div><label for="form-mhs-tempat-lahir" class="block text-xs font-semibold text-slate-600 mb-1.5">Tempat Lahir</label><input id="form-mhs-tempat-lahir" value="${d.tempatLahir || ''}" placeholder="Contoh: Ciamis" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
           <div><label for="form-mhs-tanggal-lahir" class="block text-xs font-semibold text-slate-600 mb-1.5">Tanggal Lahir</label><input id="form-mhs-tanggal-lahir" type="date" value="${d.tanggalLahir || ''}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>
           <div><label for="form-mhs-jenis-kelamin" class="block text-xs font-semibold text-slate-600 mb-1.5">Jenis Kelamin</label><select id="form-mhs-jenis-kelamin" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-500"><option value="Laki-laki" ${normalizeJenisKelamin(d.jenisKelamin) === 'Laki-laki' ? 'selected' : ''}>Laki-laki</option><option value="Perempuan" ${normalizeJenisKelamin(d.jenisKelamin) === 'Perempuan' ? 'selected' : ''}>Perempuan</option></select></div>
@@ -3803,7 +3823,7 @@
     }
 
     async function saveMahasiswaForm(isEdit) {
-      const nim = document.getElementById('form-mhs-nim')?.value.trim();
+      const nim = (document.getElementById('form-mhs-nim')?.value || '').replace(/\D/g, '').trim();
       const nama = document.getElementById('form-mhs-nama')?.value.trim();
       const status = document.getElementById('form-mhs-status')?.value || 'Aktif';
       if (!nim || !nama) { showToast('NIM dan Nama wajib diisi.', 'error'); return; }
@@ -3813,12 +3833,12 @@
         nama,
         status,
         angkatan: document.getElementById('form-mhs-angkatan')?.value.trim() || '',
-        sistemKuliah: document.getElementById('form-mhs-sistem')?.value || 'Reguler',
+        kelas: normalizeKelasMahasiswa(document.getElementById('form-mhs-kelas')?.value),
         jenisPendaftaran: 'Peserta Didik Baru',
         jalurPendaftaran: 'Mandiri',
         gelombang: 'Gelombang 1',
         kurikulum: 'Kurikulum OBE 2024',
-        kelasPerkuliahan: 'TI-A Pagi',
+        kelasPerkuliahan: appData.mahasiswaAktif.find(m => m.nim === nim)?.kelasPerkuliahan || 'TI-A Pagi',
         ipk: appData.mahasiswaAktif.find(m => m.nim === nim)?.ipk ?? 0,
         tempatLahir: document.getElementById('form-mhs-tempat-lahir')?.value.trim() || '',
         tanggalLahir: document.getElementById('form-mhs-tanggal-lahir')?.value || '',
@@ -3925,7 +3945,7 @@
         const q = searchQuery.toLowerCase();
         const matchSearch = m.nama.toLowerCase().includes(q) || m.nim.toLowerCase().includes(q);
         const matchAngkatan = mhsFilters.angkatan === 'ALL' || m.angkatan === mhsFilters.angkatan;
-        const matchSistem = mhsFilters.sistemKuliah === 'ALL' || m.sistemKuliah === mhsFilters.sistemKuliah;
+        const matchSistem = mhsFilters.kelas === 'ALL' || normalizeKelasMahasiswa(m.kelas || m.sistemKuliah) === mhsFilters.kelas;
         const matchJenis = mhsFilters.jenisPendaftaran === 'ALL' || m.jenisPendaftaran === mhsFilters.jenisPendaftaran;
         const matchJalur = mhsFilters.jalurPendaftaran === 'ALL' || m.jalurPendaftaran === mhsFilters.jalurPendaftaran;
         const matchGelombang = mhsFilters.gelombang === 'ALL' || m.gelombang === mhsFilters.gelombang;
@@ -4008,14 +4028,12 @@
                 </select>
               </div>
 
-              <!-- 2. Sistem Kuliah -->
+              <!-- 2. Kelas -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Sistem Kuliah</label>
-                <select onchange="updateMhsFilter('sistemKuliah', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
-                  <option value="ALL" ${mhsFilters.sistemKuliah === 'ALL' ? 'selected' : ''}>Semua Sistem</option>
-                  <option value="Reguler" ${mhsFilters.sistemKuliah === 'Reguler' ? 'selected' : ''}>Reguler</option>
-                  <option value="Karyawan" ${mhsFilters.sistemKuliah === 'Karyawan' ? 'selected' : ''}>Karyawan</option>
-                  <option value="Ekstensi" ${mhsFilters.sistemKuliah === 'Ekstensi' ? 'selected' : ''}>Ekstensi</option>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Kelas</label>
+                <select onchange="updateMhsFilter('kelas', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
+                  <option value="ALL" ${mhsFilters.kelas === 'ALL' ? 'selected' : ''}>Semua Kelas</option>
+                  ${kelasMahasiswaOptions.map(kelas => `<option value="${kelas}" ${mhsFilters.kelas === kelas ? 'selected' : ''}>${kelas}</option>`).join('')}
                 </select>
               </div>
 
@@ -4154,7 +4172,7 @@
                         </div>
                       </td>
                       <td class="py-3.5 px-4">
-                        <span class="px-2 py-0.5 rounded-md font-semibold ${m.sistemKuliah === 'Reguler' ? 'bg-emerald-50 text-emerald-800' : 'bg-teal-50 text-teal-800'}">${m.sistemKuliah}</span>
+                        <span class="px-2 py-0.5 rounded-md font-semibold ${normalizeKelasMahasiswa(m.kelas || m.sistemKuliah).startsWith('Non') ? 'bg-teal-50 text-teal-800' : 'bg-emerald-50 text-emerald-800'}">${normalizeKelasMahasiswa(m.kelas || m.sistemKuliah)}</span>
                         <p class="text-slate-600 font-medium mt-1">${m.kelasPerkuliahan}</p>
                       </td>
                       <td class="py-3.5 px-4">
@@ -4224,7 +4242,7 @@
         'Jenis_Kelamin',
         'Nama_Ibu_Kandung',
         'Angkatan',
-        'Sistem_Kuliah',
+        'Kelas',
         'Jenis_Pendaftaran',
         'Jalur_Pendaftaran',
         'Gelombang',
@@ -4236,8 +4254,8 @@
       ];
 
       const sampleRows = [
-        ['240101051', 'Farhan Maulana', 'Ciamis', '2006-03-12', 'Laki-laki', 'Sri Wahyuni', '2024', 'Reguler', 'Peserta Didik Baru', 'SNBT', 'Gelombang 1', 'Kurikulum OBE 2024', 'TI-A Pagi', '3.67', '2024/2025 Ganjil', 'Belum Lulus'],
-        ['240101052', 'Maya Sari Dewi', 'Tasikmalaya', '2006-07-21', 'Perempuan', 'Rina Marlina', '2024', 'Karyawan', 'Alih Jenjang', 'Mandiri', 'Gelombang 2', 'Kurikulum OBE 2024', 'TI-C Malam', '3.54', '2024/2025 Ganjil', 'Belum Lulus']
+        ['240101051', 'Farhan Maulana', 'Ciamis', '2006-03-12', 'Laki-laki', 'Sri Wahyuni', '2024', 'Reguler A', 'Peserta Didik Baru', 'SNBT', 'Gelombang 1', 'Kurikulum OBE 2024', 'TI-A Pagi', '3.67', '2024/2025 Ganjil', 'Belum Lulus'],
+        ['240101052', 'Maya Sari Dewi', 'Tasikmalaya', '2006-07-21', 'Perempuan', 'Rina Marlina', '2024', 'Non Reguler (Kelas Karyawan)', 'Alih Jenjang', 'Mandiri', 'Gelombang 2', 'Kurikulum OBE 2024', 'TI-C Malam', '3.54', '2024/2025 Ganjil', 'Belum Lulus']
       ];
 
       if (window.XLSX) {
@@ -4263,9 +4281,9 @@
     }
 
     function exportMahasiswaToCSV() {
-      const headers = ['NIM', 'Nama', 'Tempat Lahir', 'Tanggal Lahir', 'Jenis Kelamin', 'Nama Ibu Kandung', 'Angkatan', 'Sistem Kuliah', 'Jenis Pendaftaran', 'Jalur Pendaftaran', 'Gelombang', 'Kurikulum', 'Kelas Perkuliahan', 'IPK', 'Periode Masuk', 'Periode Keluar'];
+      const headers = ['NIM', 'Nama', 'Tempat Lahir', 'Tanggal Lahir', 'Jenis Kelamin', 'Nama Ibu Kandung', 'Angkatan', 'Kelas', 'Jenis Pendaftaran', 'Jalur Pendaftaran', 'Gelombang', 'Kurikulum', 'Kelas Perkuliahan', 'IPK', 'Periode Masuk', 'Periode Keluar'];
       const rows = appData.mahasiswaAktif.map(m => [
-        m.nim, `"${m.nama}"`, `"${m.tempatLahir || ''}"`, m.tanggalLahir || '', `"${normalizeJenisKelamin(m.jenisKelamin)}"`, `"${m.namaIbuKandung || ''}"`, m.angkatan, m.sistemKuliah, `"${m.jenisPendaftaran}"`, m.jalurPendaftaran, m.gelombang, `"${m.kurikulum}"`, m.kelasPerkuliahan, m.ipk, m.periodeMasuk, m.periodeKeluar
+        m.nim, `"${m.nama}"`, `"${m.tempatLahir || ''}"`, m.tanggalLahir || '', `"${normalizeJenisKelamin(m.jenisKelamin)}"`, `"${m.namaIbuKandung || ''}"`, m.angkatan, `"${normalizeKelasMahasiswa(m.kelas || m.sistemKuliah)}"`, `"${m.jenisPendaftaran}"`, m.jalurPendaftaran, m.gelombang, `"${m.kurikulum}"`, m.kelasPerkuliahan, m.ipk, m.periodeMasuk, m.periodeKeluar
       ]);
       const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -4293,7 +4311,7 @@
           <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs text-emerald-950 flex items-center justify-between gap-3">
             <div>
               <p class="font-bold">Gunakan format kolom standar PundakProdi</p>
-              <p class="text-emerald-800/80 mt-0.5">Mencakup: Angkatan, Sistem Kuliah, Jenis & Jalur Pendaftaran, Gelombang, Kurikulum, Kelas, IPK, Periode Masuk & Keluar.</p>
+              <p class="text-emerald-800/80 mt-0.5">Mencakup: Angkatan, Kelas, Jenis & Jalur Pendaftaran, Gelombang, Kurikulum, Kelas Perkuliahan, IPK, Periode Masuk & Keluar.</p>
             </div>
             <button onclick="downloadTemplateExcel()" class="btn-press shrink-0 px-3 py-2 rounded-lg bg-white text-emerald-800 border border-emerald-300 font-semibold hover:bg-emerald-50">
               Unduh Template
@@ -4368,7 +4386,7 @@
             jenisKelamin: normalizeJenisKelamin(row.Jenis_Kelamin || row.jenisKelamin),
             namaIbuKandung: String(row.Nama_Ibu_Kandung || row.namaIbuKandung || '').trim(),
             angkatan: String(row.Angkatan || row.angkatan || '2024'),
-            sistemKuliah: String(row.Sistem_Kuliah || row.sistemKuliah || 'Reguler'),
+            kelas: normalizeKelasMahasiswa(row.Kelas || row.kelas || row.Sistem_Kuliah || row.sistemKuliah),
             jenisPendaftaran: String(row.Jenis_Pendaftaran || row.jenisPendaftaran || 'Peserta Didik Baru'),
             jalurPendaftaran: String(row.Jalur_Pendaftaran || row.jalurPendaftaran || 'Mandiri'),
             gelombang: String(row.Gelombang || row.gelombang || 'Gelombang 1'),
@@ -4406,7 +4424,7 @@
           jenisKelamin: 'Laki-laki',
           namaIbuKandung: 'Sri Wahyuni',
           angkatan: '2024',
-          sistemKuliah: 'Reguler',
+          kelas: 'Reguler A',
           jenisPendaftaran: 'Peserta Didik Baru',
           jalurPendaftaran: 'SNBT',
           gelombang: 'Gelombang 1',
@@ -4424,7 +4442,7 @@
           jenisKelamin: 'Perempuan',
           namaIbuKandung: 'Rina Marlina',
           angkatan: '2024',
-          sistemKuliah: 'Karyawan',
+          kelas: 'Non Reguler (Kelas Karyawan)',
           jenisPendaftaran: 'Alih Jenjang',
           jalurPendaftaran: 'Mandiri',
           gelombang: 'Gelombang 2',
@@ -4460,7 +4478,7 @@
         nim: '',
         nama: '',
         angkatan: '2024',
-        sistemKuliah: 'Reguler',
+        kelas: 'Reguler A',
         jenisPendaftaran: 'Peserta Didik Baru',
         jalurPendaftaran: 'SNBP',
         gelombang: 'Gelombang 1',
@@ -4475,7 +4493,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
           <div>
             <label class="block font-semibold text-slate-700 mb-1">NIM</label>
-            <input type="text" id="form-mhs-nim" value="${d.nim}" ${existing ? 'readonly' : ''} placeholder="Contoh: 240101088" class="w-full px-3 py-2 border border-slate-200 rounded-xl read-only:bg-slate-100 focus:border-emerald-500 outline-none">
+            <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="30" oninput="this.value=this.value.replace(/\\D/g,'')" onpaste="handleNumericPaste(event, 'form-mhs-nim')" id="form-mhs-nim" value="${String(d.nim || '').replace(/\D/g, '')}" ${existing ? 'readonly' : ''} placeholder="Contoh: 240101088" class="w-full px-3 py-2 border border-slate-200 rounded-xl read-only:bg-slate-100 focus:border-emerald-500 outline-none">
           </div>
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Nama Lengkap Mahasiswa</label>
@@ -4490,9 +4508,9 @@
           </div>
 
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">2. Sistem Kuliah</label>
-            <select id="form-mhs-sistem" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
-              ${['Reguler', 'Karyawan', 'Ekstensi'].map(v => `<option value="${v}" ${d.sistemKuliah === v ? 'selected' : ''}>${v}</option>`).join('')}
+            <label class="block font-semibold text-slate-700 mb-1">2. Kelas</label>
+            <select id="form-mhs-kelas" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
+              ${kelasMahasiswaOptions.map(v => `<option value="${v}" ${normalizeKelasMahasiswa(d.kelas || d.sistemKuliah) === v ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
           </div>
 
@@ -4526,7 +4544,7 @@
 
           <div>
             <label class="block font-semibold text-slate-700 mb-1">7. Kelas Perkuliahan</label>
-            <select id="form-mhs-kelas" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
+            <select id="form-mhs-kelas-perkuliahan" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:border-emerald-500 outline-none">
               ${['TI-A Pagi', 'TI-B Pagi', 'TI-C Malam'].map(v => `<option value="${v}" ${d.kelasPerkuliahan === v ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
           </div>
@@ -4559,7 +4577,7 @@
     }
 
     function saveMahasiswaFormLegacy(isEdit) {
-      const nim = document.getElementById('form-mhs-nim').value.trim();
+      const nim = (document.getElementById('form-mhs-nim').value || '').replace(/\D/g, '').trim();
       const nama = document.getElementById('form-mhs-nama').value.trim();
 
       if (!nim || !nama) {
@@ -4571,12 +4589,12 @@
         nim,
         nama,
         angkatan: document.getElementById('form-mhs-angkatan').value,
-        sistemKuliah: document.getElementById('form-mhs-sistem').value,
+        kelas: normalizeKelasMahasiswa(document.getElementById('form-mhs-kelas').value),
         jenisPendaftaran: document.getElementById('form-mhs-jenis').value,
         jalurPendaftaran: document.getElementById('form-mhs-jalur').value,
         gelombang: document.getElementById('form-mhs-gelombang').value,
         kurikulum: document.getElementById('form-mhs-kurikulum').value,
-        kelasPerkuliahan: document.getElementById('form-mhs-kelas').value,
+        kelasPerkuliahan: document.getElementById('form-mhs-kelas-perkuliahan')?.value || appData.mahasiswaAktif.find(m => m.nim === nim)?.kelasPerkuliahan || 'TI-A Pagi',
         ipk: appData.mahasiswaAktif.find(m => m.nim === nim)?.ipk ?? 0,
         periodeMasuk: document.getElementById('form-mhs-masuk').value,
         periodeKeluar: document.getElementById('form-mhs-keluar').value
