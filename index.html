@@ -801,6 +801,13 @@
     let pendingConfirmAction = null;
     let filterStatus = 'ALL';
     let searchQuery = '';
+    let moduleFiltersOpen = { kkn: false, skripsiJudul: false, skripsiSempro: false, sidangAkhir: false };
+    let moduleFilters = {
+      kkn: { lokasi: 'ALL', kelompok: 'ALL', dpl: 'ALL', status: 'ALL' },
+      skripsiJudul: { status: 'ALL' },
+      skripsiSempro: { pembimbing1: 'ALL', pembimbing2: 'ALL', status: 'ALL' },
+      sidangAkhir: { pembimbing1: 'ALL', pembimbing2: 'ALL', status: 'ALL' }
+    };
     let laporanActiveTab = 'ringkasan';
     let laporanFilters = { modul: 'ALL', gelombang: 'ALL', status: 'ALL', angkatanKelas: 'ALL', dosen: 'ALL' };
     let ujikomFiltersOpen = false;
@@ -3532,26 +3539,138 @@
         </div>`;
     }
 
+    function getFilteredWorkflowRecords(dataKey) {
+      const filters = moduleFilters[dataKey] || {};
+      const query = String(searchQuery || '').trim().toLowerCase();
+      const searchFields = {
+        ppl: item => [item.nim, item.nama, item.instansi, item.lokasi],
+        kkn: item => [item.nim, item.nama, item.jenisKKN, item.lokasiDesa, item.kelompok, item.dpl, item.pembimbingLapangan],
+        skripsiJudul: item => [item.nim, item.nama, item.judul, ...getSkripsiJudulProposals(item)],
+        skripsiSempro: item => [item.nim, item.nama, item.judul, item.pembimbing1, item.pembimbing2],
+        sidangAkhir: item => [item.nim, item.nama, item.judul, item.pembimbing1, item.pembimbing2]
+      }[dataKey];
+      if (!searchFields) return appData[dataKey] || [];
+
+      return (appData[dataKey] || []).filter(item => {
+        const status = dataKey === 'skripsiJudul'
+          ? getSkripsiJudulOverallStatus(item).value
+          : normalizeWorkflowStatus(item.status);
+        const matchesSearch = !query || searchFields(item).some(value => String(value || '').toLowerCase().includes(query));
+        const matchesSharedStatus = filterStatus === 'ALL' || normalizeWorkflowStatus(item.status) === normalizeWorkflowStatus(filterStatus);
+        const matchesFilters = Object.entries(filters).every(([key, selected]) => {
+          if (selected === 'ALL') return true;
+          if (key === 'status') return status === selected;
+          const value = dataKey === 'kkn'
+            ? ({ lokasi: item.lokasiDesa, kelompok: item.kelompok, dpl: item.dpl || item.pembimbingLapangan })[key]
+            : key === 'pembimbing1' ? item.pembimbing1 : item.pembimbing2;
+          return String(value || 'Belum Ditentukan').trim() === selected;
+        });
+        return matchesSearch && matchesSharedStatus && matchesFilters && (dataKey !== 'ppl' || matchesPplFilters(item));
+      });
+    }
+
+    function getUniqueModuleFilterValues(records, getValue) {
+      return [...new Set(records.map(item => String(getValue(item) || 'Belum Ditentukan').trim()))]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, 'id'))
+        .map(value => [value, value]);
+    }
+
+    function getModuleFilterStatusOptions(dataKey, records) {
+      const defaults = dataKey === 'skripsiJudul'
+        ? skripsiJudulStatusOptions
+        : workflowStatusOptions;
+      const options = defaults.map(([value, label]) => [value, label]);
+      const known = new Set(options.map(([value]) => value));
+      records.forEach(item => {
+        const status = dataKey === 'skripsiJudul'
+          ? getSkripsiJudulOverallStatus(item).value
+          : normalizeWorkflowStatus(item.status);
+        if (status && !known.has(status)) options.push([status, getWorkflowStatusLabel(status)]);
+      });
+      return options;
+    }
+
+    function getModuleFilterFields(dataKey, records) {
+      const status = getModuleFilterStatusOptions(dataKey, records);
+      if (dataKey === 'kkn') return [
+        ['lokasi', 'Lokasi', 'Semua Lokasi', getUniqueModuleFilterValues(records, item => item.lokasiDesa)],
+        ['kelompok', 'Kelompok', 'Semua Kelompok', getUniqueModuleFilterValues(records, item => item.kelompok)],
+        ['dpl', 'DPL', 'Semua DPL', getUniqueModuleFilterValues(records, item => item.dpl || item.pembimbingLapangan)],
+        ['status', 'Status', 'Semua Status', status]
+      ];
+      if (dataKey === 'skripsiJudul') return [['status', 'Status', 'Semua Status', status]];
+      const firstLabel = dataKey === 'sidangAkhir' ? 'Pembimbing Skripsi 1' : 'Dosen Pembimbing 1';
+      const secondLabel = dataKey === 'sidangAkhir' ? 'Pembimbing Skripsi 2' : 'Dosen Pembimbing 2';
+      return [
+        ['pembimbing1', firstLabel, `Semua ${firstLabel}`, getUniqueModuleFilterValues(records, item => item.pembimbing1)],
+        ['pembimbing2', secondLabel, `Semua ${secondLabel}`, getUniqueModuleFilterValues(records, item => item.pembimbing2)],
+        ['status', 'Status', 'Semua Status', status]
+      ];
+    }
+
+    function getModuleActiveFilterCount(dataKey) {
+      return Object.values(moduleFilters[dataKey] || {}).filter(value => value !== 'ALL').length;
+    }
+
+    function renderModuleFilterButton(dataKey) {
+      const activeCount = getModuleActiveFilterCount(dataKey);
+      const isOpen = moduleFiltersOpen[dataKey];
+      return `<button type="button" onclick="toggleModuleFilters('${dataKey}')" aria-expanded="${isOpen}" aria-controls="${dataKey}-filter-panel" class="btn-press inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border ${isOpen || activeCount ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700'} px-3.5 py-2.5 text-xs font-semibold"><i data-lucide="filter" class="h-4 w-4"></i>Filter${activeCount ? `<span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-[10px] text-white">${activeCount}</span>` : ''}</button>`;
+    }
+
+    function renderModuleFilterPanel(dataKey, records) {
+      if (!moduleFiltersOpen[dataKey]) return '';
+      const fields = getModuleFilterFields(dataKey, records);
+      const activeCount = getModuleActiveFilterCount(dataKey);
+      const selectClass = 'mt-1.5 w-full rounded-xl border border-emerald-100 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15';
+      const selects = fields.map(([key, label, allLabel, options]) => `<label class="block text-xs font-semibold text-slate-600">${label}<select onchange="setModuleFilter('${dataKey}', '${key}', this.value)" class="${selectClass}"><option value="ALL">${allLabel}</option>${options.map(([value, text]) => `<option value="${htmlEscape(value)}" ${moduleFilters[dataKey][key] === value ? 'selected' : ''}>${htmlEscape(text)}</option>`).join('')}</select></label>`).join('');
+      return `<div id="${dataKey}-filter-panel" class="grid grid-cols-1 gap-3 border-b border-emerald-100 bg-emerald-50/60 px-4 py-4 sm:grid-cols-2 sm:px-6 ${fields.length === 1 ? 'xl:grid-cols-2' : 'xl:grid-cols-4'}">${selects}<div class="flex items-end justify-end ${fields.length === 1 ? 'sm:col-span-2' : 'sm:col-span-2 xl:col-span-4'}">${activeCount ? '<button type="button" onclick="resetModuleFilters(\'' + dataKey + '\')" class="btn-press rounded-lg border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">Reset Filter</button>' : '<span class="pb-2.5 text-xs text-slate-500">Semua data ditampilkan</span>'}</div></div>`;
+    }
+
+    function toggleModuleFilters(dataKey) {
+      moduleFiltersOpen[dataKey] = !moduleFiltersOpen[dataKey];
+      renderCurrentView(false);
+    }
+
+    function setModuleFilter(dataKey, key, value) {
+      moduleFilters[dataKey][key] = value;
+      renderCurrentView(false);
+    }
+
+    function resetModuleFilters(dataKey) {
+      Object.keys(moduleFilters[dataKey]).forEach(key => { moduleFilters[dataKey][key] = 'ALL'; });
+      renderCurrentView(false);
+    }
+
+    function renderModuleFilterControls(markup, dataKey, records) {
+      const template = document.createElement('template');
+      template.innerHTML = markup;
+      const search = template.content.querySelector('#module-search-input');
+      const searchWrap = search?.parentElement;
+      const toolbar = searchWrap?.parentElement;
+      if (!search || !searchWrap || !toolbar) return markup;
+
+      const controls = document.createElement('div');
+      controls.className = 'flex w-full min-w-0 items-center gap-2 lg:max-w-sm';
+      searchWrap.classList.add('min-w-0', 'flex-1');
+      controls.append(searchWrap);
+      const buttonTemplate = document.createElement('template');
+      buttonTemplate.innerHTML = renderModuleFilterButton(dataKey);
+      controls.append(buttonTemplate.content.firstElementChild);
+      toolbar.insertBefore(controls, toolbar.firstChild);
+
+      const tableWrap = template.content.querySelector('.overflow-x-auto');
+      if (tableWrap) tableWrap.before(document.createRange().createContextualFragment(renderModuleFilterPanel(dataKey, records)));
+      return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
+    }
+
     // -------------------------------------------------------------------------
     // VIEW 2 - 7: GENERIC WORKFLOW MODULE TABLE
     // -------------------------------------------------------------------------
     function renderModuleTableView(dataKey, title) {
       const rawList = appData[dataKey];
-
-      const filteredList = rawList.filter(item => {
-        const matchStatus = filterStatus === 'ALL' || item.status === filterStatus;
-        const q = searchQuery.toLowerCase();
-        const matchSearch = item.nama.toLowerCase().includes(q) || 
-                            item.nim.toLowerCase().includes(q) ||
-                            (item.instansi && item.instansi.toLowerCase().includes(q)) ||
-                            (item.judul && item.judul.toLowerCase().includes(q)) ||
-                            (dataKey === 'skripsiJudul' && getSkripsiJudulProposals(item).some(value => value.toLowerCase().includes(q))) ||
-                            (item.skema && item.skema.toLowerCase().includes(q)) ||
-                            (item.lokasiDesa && item.lokasiDesa.toLowerCase().includes(q)) ||
-                            (dataKey === 'sidangAkhir' && [item.pembimbing1, item.pembimbing2].some(value => String(value || '').toLowerCase().includes(q))) ||
-                            (dataKey === 'ujikom' && [item.gelombang, item.penguji1, item.penguji2, item.asesor].some(value => String(value || '').toLowerCase().includes(q)));
-        return matchStatus && matchSearch;
-      });
+      const filteredList = getFilteredWorkflowRecords(dataKey);
 
       const countAll = rawList.length;
       const countStaf = rawList.filter(i => i.status === 'MENUNGGU_STAF').length;
@@ -3559,11 +3678,11 @@
       const countDone = rawList.filter(i => i.status === 'DISETUJUI').length;
 
       if (dataKey === 'ppl') return renderPplTableViewOrdered(filteredList, rawList);
-      if (dataKey === 'kkn') return renderIconOnlyActionButtons(renderKknTableView(filteredList, rawList));
+      if (dataKey === 'kkn') return renderIconOnlyActionButtons(renderModuleFilterControls(renderKknTableView(filteredList, rawList), dataKey, rawList));
       if (dataKey === 'ujikom') return renderIconOnlyActionButtons(renderUjikomTableView(filteredList, rawList));
-      if (dataKey === 'skripsiJudul') return renderIconOnlyActionButtons(renderSkripsiJudulTableView(filteredList, rawList));
-      if (dataKey === 'skripsiSempro') return renderIconOnlyActionButtons(renderSemproTableView(filteredList, rawList));
-      if (dataKey === 'sidangAkhir') return renderIconOnlyActionButtons(renderSidangAkhirTableView(filteredList, rawList));
+      if (dataKey === 'skripsiJudul') return renderIconOnlyActionButtons(renderModuleFilterControls(renderSkripsiJudulTableView(filteredList, rawList), dataKey, rawList));
+      if (dataKey === 'skripsiSempro') return renderIconOnlyActionButtons(renderModuleFilterControls(renderSemproTableView(filteredList, rawList), dataKey, rawList));
+      if (dataKey === 'sidangAkhir') return renderIconOnlyActionButtons(renderModuleFilterControls(renderSidangAkhirTableView(filteredList, rawList), dataKey, rawList));
 
       const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds[dataKey]?.has(item.id));
 
@@ -4071,14 +4190,14 @@
       document.getElementById('skripsi-judul-export-dropdown')?.classList.add('hidden');
     }
 
+    function warnNoFilteredExportData(rows) {
+      if (rows.length) return false;
+      showToast('Tidak ada data sesuai filter aktif untuk diekspor.', 'warning');
+      return true;
+    }
+
     function getSkripsiJudulExportRows() {
-      const query = String(searchQuery || '').trim().toLowerCase();
-      return (appData.skripsiJudul || []).filter(item => {
-        const matchesStatus = filterStatus === 'ALL' || item.status === filterStatus;
-        const values = [item.nama, item.nim, item.judul, ...getSkripsiJudulProposals(item)];
-        const matchesSearch = !query || values.some(value => String(value || '').toLowerCase().includes(query));
-        return matchesStatus && matchesSearch;
-      }).map((item, index) => ({
+      return getFilteredWorkflowRecords('skripsiJudul').map((item, index) => ({
         no: index + 1,
         nim: item.nim || '-',
         nama: item.nama || '-',
@@ -4089,10 +4208,11 @@
 
     async function exportSkripsiJudulExcel() {
       closeSkripsiJudulExportDropdown();
+      const rows = getSkripsiJudulExportRows();
+      if (warnNoFilteredExportData(rows)) return;
       await ensureDocumentSettingsLoaded();
       if (!window.ExcelJS) { showToast('Generator Excel belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
       try {
-        const rows = getSkripsiJudulExportRows();
         const approval = getUjikomExportApproval();
         const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
         const logoImage = await normalizeExportImageDataUrl(kopSettings.logo);
@@ -4193,11 +4313,12 @@
 
     async function exportSkripsiJudulWord() {
       closeSkripsiJudulExportDropdown();
+      const rows = getSkripsiJudulExportRows();
+      if (warnNoFilteredExportData(rows)) return;
       await ensureDocumentSettingsLoaded();
       if (!window.docx) { showToast('Generator Word belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
       try {
         const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header } = window.docx;
-        const rows = getSkripsiJudulExportRows();
         const approval = getUjikomExportApproval();
         const font = 'Times New Roman';
         const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
@@ -4250,10 +4371,11 @@
 
     async function exportSkripsiJudulPdf() {
       closeSkripsiJudulExportDropdown();
+      const rows = getSkripsiJudulExportRows();
+      if (warnNoFilteredExportData(rows)) return;
       const printWindow = window.open('', '_blank', 'width=1100,height=800');
       if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
       await ensureDocumentSettingsLoaded();
-      const rows = getSkripsiJudulExportRows();
       const approval = getUjikomExportApproval();
       const tableRows = rows.length
         ? rows.map(row => `<tr><td>${row.no}</td><td>${htmlEscape(row.nim)}</td><td>${htmlEscape(row.nama)}</td><td>${row.proposals.length ? `<ol class="proposal-list">${row.proposals.map(title => `<li>${htmlEscape(title)}</li>`).join('')}</ol>` : 'Belum ada usulan judul'}</td><td>${htmlEscape(row.status)}</td></tr>`).join('')
@@ -4296,12 +4418,7 @@
         }
       }[dataKey];
       if (!reportSettings) return { title: 'DATA PENGAJUAN', headers: [], rows: [] };
-      const query = String(searchQuery || '').toLowerCase();
-      const records = (appData[dataKey] || []).filter(item => {
-        const matchesStatus = filterStatus === 'ALL' || item.status === filterStatus;
-        const matchesSearch = !query || [item.nama, item.nim, item.instansi, item.judul, item.skema, item.lokasiDesa].some(value => String(value || '').toLowerCase().includes(query));
-        return matchesStatus && matchesSearch;
-      });
+      const records = getFilteredWorkflowRecords(dataKey);
       return { title: reportSettings.title, headers: reportSettings.headers, rows: records.map((item, index) => [index + 1, ...reportSettings.values(item)]) };
     }
 
@@ -4311,8 +4428,9 @@
 
     async function exportServiceExcel(dataKey) {
       closeServiceExportDropdown(dataKey);
-      await ensureDocumentSettingsLoaded();
       const report = getServiceExportReport(dataKey);
+      if (warnNoFilteredExportData(report.rows)) return;
+      await ensureDocumentSettingsLoaded();
       const rows = getServiceExportRows(report);
       const approval = getUjikomExportApproval();
       const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
@@ -4408,11 +4526,12 @@
 
     async function exportServiceWord(dataKey) {
       closeServiceExportDropdown(dataKey);
+      const report = getServiceExportReport(dataKey);
+      if (warnNoFilteredExportData(report.rows)) return;
       await ensureDocumentSettingsLoaded();
       if (!window.docx) { showToast('Generator Word belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
       try {
         const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header } = window.docx;
-        const report = getServiceExportReport(dataKey);
         const rows = getServiceExportRows(report);
         const approval = getUjikomExportApproval();
         const font = 'Times New Roman';
@@ -4456,10 +4575,11 @@
 
     async function exportServicePdf(dataKey) {
       closeServiceExportDropdown(dataKey);
+      const report = getServiceExportReport(dataKey);
+      if (warnNoFilteredExportData(report.rows)) return;
       const printWindow = window.open('', '_blank', 'width=1100,height=800');
       if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
       await ensureDocumentSettingsLoaded();
-      const report = getServiceExportReport(dataKey);
       const rows = report.rows.length ? report.rows : [report.headers.map((_, index) => index === 0 ? '—' : index === 1 ? 'Belum ada data pengajuan.' : '—')];
       const tableRows = rows.map(row => `<tr>${row.map((value, index) => `<td${index === 0 ? ' style="text-align:center"' : ''}>${htmlEscape(value)}</td>`).join('')}</tr>`).join('');
       const approval = getUjikomExportApproval();
@@ -4529,8 +4649,9 @@
 
     async function exportUjikomExcel() {
       closeUjikomExportDropdown();
-      await ensureDocumentSettingsLoaded();
       const rows = getUjikomExportRows();
+      if (warnNoFilteredExportData(rows)) return;
+      await ensureDocumentSettingsLoaded();
       const approval = getUjikomExportApproval();
       const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
       const logoImage = await normalizeExportImageDataUrl(kopSettings.logo);
@@ -4663,12 +4784,13 @@
 
     async function exportUjikomWord() {
       closeUjikomExportDropdown();
+      const rows = getUjikomExportRows();
+      if (warnNoFilteredExportData(rows)) return;
       await ensureDocumentSettingsLoaded();
       if (!window.docx) { showToast('Generator Word belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
       try {
         const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header } = window.docx;
         const font = 'Times New Roman';
-        const rows = getUjikomExportRows();
         const approval = getUjikomExportApproval();
         const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
         const logoImage = await normalizeExportImageDataUrl(kopSettings.logo);
@@ -4712,10 +4834,11 @@
 
     async function exportUjikomPdf() {
       closeUjikomExportDropdown();
+      const rows = getUjikomExportRows();
+      if (warnNoFilteredExportData(rows)) return;
       const printWindow = window.open('', '_blank', 'width=1100,height=800');
       if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
       await ensureDocumentSettingsLoaded();
-      const rows = getUjikomExportRows();
       const approval = getUjikomExportApproval();
       const tableRows = rows.length
         ? rows.map(row => `<tr><td>${row.no}</td><td>${htmlEscape(row.nim)}</td><td>${htmlEscape(row.nama)}</td><td>${htmlEscape(row.gelombang)}</td><td>${htmlEscape(row.penguji1)}</td><td>${htmlEscape(row.penguji2)}</td><td>${htmlEscape(row.status)}</td></tr>`).join('')
@@ -4981,7 +5104,7 @@
 
     function groupPplByDpl() {
       const groups = new Map();
-      (appData.ppl || []).forEach(item => {
+      getFilteredWorkflowRecords('ppl').forEach(item => {
         const name = String(item.pembimbingLapangan || '').trim() || 'Belum ditentukan';
         if (!groups.has(name)) groups.set(name, []);
         groups.get(name).push(item);
@@ -5011,6 +5134,8 @@
 
     async function printSkPplPdf() {
       document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
+      const attendees = getFilteredWorkflowRecords('ppl');
+      if (warnNoFilteredExportData(attendees)) return;
       const printWindow = window.open('', '_blank', 'width=1000,height=800');
       if (!printWindow) { showToast('Izinkan popup untuk mencetak PDF.', 'warning'); return; }
       await ensureDocumentSettingsLoaded();
@@ -5019,6 +5144,8 @@
 
     async function exportSkPplDocx() {
       document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
+      const attendees = getFilteredWorkflowRecords('ppl');
+      if (warnNoFilteredExportData(attendees)) return;
       await ensureDocumentSettingsLoaded();
       if (!window.docx) { showToast('Generator Word belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
       try {
@@ -5076,6 +5203,8 @@
 
     async function exportPplPresenceDocx() {
       document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
+      const attendees = getFilteredWorkflowRecords('ppl');
+      if (warnNoFilteredExportData(attendees)) return;
       await ensureDocumentSettingsLoaded();
       if (!window.docx) { showToast('Generator Word belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
       try {
@@ -5100,7 +5229,6 @@
         const makeCell = (value, index, isHeader = false, extra = {}) => new TableCell({ width: { size: widths[index], type: WidthType.DXA }, borders, margins: { top: 100, bottom: 100, left: 100, right: 100 }, ...extra, children: [paragraph(value, { alignment: isHeader || index === 0 || index === 2 ? AlignmentType.CENTER : AlignmentType.LEFT, ...(isHeader ? { children: [textRun(value, { bold: true })] } : {}) })] });
         const headers = ['No', 'Nama', 'NIM', 'Instansi', 'Dosen Pembimbing', 'Tanda Tangan'];
         const rows = [new TableRow({ tableHeader: true, cantSplit: true, children: headers.map((header, index) => makeCell(header, index, true)) })];
-        const attendees = appData.ppl || [];
         if (attendees.length) attendees.forEach((item, index) => rows.push(new TableRow({ cantSplit: true, children: [
           makeCell(String(index + 1), 0), makeCell(item.nama || '-', 1), makeCell(item.nim || '-', 2), makeCell(item.instansi || 'Belum ditentukan', 3), makeCell(item.pembimbingLapangan || 'Belum ditentukan', 4),
           new TableCell({ width: { size: widths[5], type: WidthType.DXA }, borders, margins: { top: 100, bottom: 100, left: 100, right: 100 }, children: [new Paragraph({ children: [textRun(' ')], spacing: { before: 220, after: 220 } })] })
@@ -5134,10 +5262,11 @@
 
     async function printPplPresencePdf() {
       document.getElementById('ppl-export-dropdown')?.classList.add('hidden');
+      const attendees = getFilteredWorkflowRecords('ppl');
+      if (warnNoFilteredExportData(attendees)) return;
       const printWindow = window.open('', '_blank', 'width=1000,height=800');
       if (!printWindow) { showToast('Izinkan popup untuk mencetak PDF.', 'warning'); return; }
       await ensureDocumentSettingsLoaded();
-      const attendees = appData.ppl || [];
       const headers = ['No', 'Nama', 'NIM', 'Instansi', 'Dosen Pembimbing', 'Tanda Tangan'];
       const rows = attendees.length ? attendees.map((item, index) => `<tr><td>${index + 1}</td><td>${htmlEscape(item.nama || '-')}</td><td>${htmlEscape(item.nim || '-')}</td><td>${htmlEscape(item.instansi || 'Belum ditentukan')}</td><td>${htmlEscape(item.pembimbingLapangan || 'Belum ditentukan')}</td><td class="signature-cell"></td></tr>`).join('') : '<tr><td colspan="6" class="text-center">Belum ada data pengajuan PPL.</td></tr>';
       const attendanceTitle = attendanceTemplate.judul || defaultAttendanceTemplate.judul;
@@ -5829,8 +5958,9 @@
       if (laporanActiveTab === 'ujikom') return { title: 'REKAP PESERTA UJI KOMPREHENSIF', headers: ['No', 'NIM', 'Nama', 'Gelombang & Jadwal', 'Penguji 1', 'Penguji 2', 'Status'], rows: getLaporanUjikomRows() };
       if (laporanActiveTab === 'judulSidang') {
         const rows = [];
-        if (laporanFilters.modul === 'ALL' || laporanFilters.modul === 'skripsiJudul') getLaporanFilteredRecords('skripsiJudul').forEach((item, index) => rows.push(['Pengajuan Judul', index + 1, item.nim || '-', item.nama || '-', getSkripsiJudulProposals(item).map((title, titleIndex) => `${titleIndex + 1}. ${title}`).join('\n') || 'Belum ada usulan judul', '—', getLaporanStatusLabel(item.status)]));
-        if (laporanFilters.modul === 'ALL' || laporanFilters.modul === 'sidangAkhir') getLaporanFilteredRecords('sidangAkhir').forEach((item, index) => rows.push(['Sidang Akhir', index + 1, item.nim || '-', item.nama || '-', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]));
+        let sequence = 0;
+        if (laporanFilters.modul === 'ALL' || laporanFilters.modul === 'skripsiJudul') getLaporanFilteredRecords('skripsiJudul').forEach(item => rows.push(['Pengajuan Judul', ++sequence, item.nim || '-', item.nama || '-', getSkripsiJudulProposals(item).map((title, titleIndex) => `${titleIndex + 1}. ${title}`).join('\n') || 'Belum ada usulan judul', '—', getLaporanStatusLabel(item.status)]));
+        if (laporanFilters.modul === 'ALL' || laporanFilters.modul === 'sidangAkhir') getLaporanFilteredRecords('sidangAkhir').forEach(item => rows.push(['Sidang Akhir', ++sequence, item.nim || '-', item.nama || '-', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]));
         return { title: 'REKAP PENGAJUAN JUDUL & SIDANG AKHIR', headers: ['Modul', 'No', 'NIM', 'Nama', 'Usulan Judul / Pembimbing 1', 'Pembimbing 2', 'Status'], rows };
       }
       if (laporanActiveTab === 'dosen') return { title: 'REKAP SEBARAN DOSEN', headers: ['No', 'Nama Dosen', 'Pembimbing PPL', 'Penguji 1 Ujikom', 'Penguji 2 Ujikom', 'Pembimbing Skripsi 1', 'Pembimbing Skripsi 2', 'Total Keterlibatan'], rows: getLaporanDosenRows() };
@@ -5889,8 +6019,9 @@
 
     async function exportLaporanExcel() {
       closeLaporanExportDropdown();
-      await ensureDocumentSettingsLoaded();
       const report = getLaporanActiveReport();
+      if (warnNoFilteredExportData(report.rows)) return;
+      await ensureDocumentSettingsLoaded();
       const rows = getLaporanExportRows(report);
       const approval = getUjikomExportApproval();
       const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
@@ -5996,11 +6127,12 @@
 
     async function exportLaporanWord() {
       closeLaporanExportDropdown();
+      const report = getLaporanActiveReport();
+      if (warnNoFilteredExportData(report.rows)) return;
       await ensureDocumentSettingsLoaded();
       if (!window.docx) { showToast('Generator Word belum tersedia.', 'error'); return; }
       try {
         const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header } = window.docx;
-        const report = getLaporanActiveReport();
         const rows = getLaporanExportRows(report);
         const approval = getUjikomExportApproval();
         const font = 'Times New Roman';
@@ -6044,10 +6176,11 @@
 
     async function exportLaporanPdf() {
       closeLaporanExportDropdown();
+      const report = getLaporanActiveReport();
+      if (warnNoFilteredExportData(report.rows)) return;
       const printWindow = window.open('', '_blank', 'width=1100,height=800');
       if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
       await ensureDocumentSettingsLoaded();
-      const report = getLaporanActiveReport();
       const rows = getLaporanExportRows(report);
       const approval = getUjikomExportApproval();
       const header = `<tr>${report.headers.map(label => `<th>${htmlEscape(label)}</th>`).join('')}</tr>`;
