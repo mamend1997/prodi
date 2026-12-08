@@ -104,6 +104,25 @@
     #main-content table:not(.doc-table) tbody :is([class~="text-xs"], [class~="text-[11px]"], [class~="text-[10px]"]) { font-size: 0.8125rem !important; }
     #main-content table:not(.doc-table) tbody :where(button, select) { font-size: 0.8125rem; }
 
+    body.selection-bar-active #main-content {
+      padding-bottom: 6.5rem !important;
+    }
+
+    #fixed-selection-bar {
+      z-index: 40 !important;
+      position: fixed !important;
+      bottom: 1.5rem !important;
+      left: 50% !important;
+      transform: translateX(-50%) !important;
+      pointer-events: auto;
+    }
+
+    @media (max-width: 640px) {
+      #fixed-selection-bar {
+        bottom: 0.75rem !important;
+      }
+    }
+
     html.public-portal-route,
     html.public-portal-route body {
       background: #f6faf7 !important;
@@ -1241,8 +1260,8 @@
         const overall = validAverages.length ? validAverages.reduce((sum, value) => sum + value, 0) / validAverages.length : null;
         return `<tr class="align-top hover:bg-emerald-50/40"><td class="w-12 px-3 py-3 text-center"><input type="checkbox" aria-label="Pilih respon ${htmlEscape(response.semester)} ${htmlEscape(response.academicYear)}" onchange="toggleStudentSurveySelection('${htmlEscape(response.id)}', this.checked)" ${satisfactionSurveySelectedIds.has(response.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.semester || '-')}</td><td class="whitespace-nowrap px-3 py-3 text-sm text-slate-700">${htmlEscape(response.academicYear || '-')}</td>${sectionAverages.map(value => `<td class="px-3 py-3 text-sm font-semibold text-slate-800">${formatStudentSurveyScore(value)}</td>`).join('')}<td class="px-3 py-3 text-sm font-bold text-emerald-800">${formatStudentSurveyScore(overall)}</td>${satisfactionSurveySuggestionFields.map(([key]) => `<td class="min-w-52 whitespace-pre-wrap px-3 py-3 text-xs leading-relaxed text-slate-700">${htmlEscape(response.suggestions?.[key] || 'â€”')}</td>`).join('')}<td class="w-20 px-3 py-3 text-right"><button type="button" onclick="openStudentSurveyDetailModal('${htmlEscape(response.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Detail" aria-label="Detail survei"><i data-lucide="eye" class="h-4 w-4"></i></button></td></tr>`;
       }).join('');
-      const floatingBar = satisfactionSurveySelectedIds.size ? `<div class="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-emerald-200 bg-white px-3 py-2 shadow-elevated"><span class="whitespace-nowrap text-xs font-semibold text-slate-700">${satisfactionSurveySelectedIds.size} dipilih</span><button type="button" onclick="openDeleteSelectedStudentSurveys()" class="btn-press inline-flex items-center gap-2 rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white"><i data-lucide="trash-2" class="h-4 w-4"></i>Hapus Terpilih</button><button type="button" onclick="clearStudentSurveySelection()" class="btn-press h-8 w-8 rounded-lg border border-slate-200 text-slate-500" title="Batalkan pilihan" aria-label="Batalkan pilihan"><i data-lucide="x" class="mx-auto h-4 w-4"></i></button></div>` : '';
-      container.innerHTML = `${floatingBar}<div class="overflow-x-auto"><table class="w-full min-w-[1400px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-12 px-3 py-3 text-center"><input type="checkbox" aria-label="Pilih semua hasil di halaman" onchange="toggleAllStudentSurveySelection(this.checked)" ${allVisibleSelected ? 'checked' : ''} class="accent-emerald-700"></th>${headers.slice(1).map((header, index) => `<th class="px-3 py-3 ${index >= 2 && index <= 6 ? 'text-center' : ''}">${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-100">${rows || `<tr><td colspan="${headers.length}" class="px-4 py-10 text-center text-sm text-slate-500">Tidak ada hasil untuk filter saat ini.</td></tr>`}</tbody></table></div>`;
+      syncFloatingSelectionBar(satisfactionSurveySelectedIds.size, 'hasil survei', 'clearStudentSurveySelection()', 'openDeleteSelectedStudentSurveys()');
+      container.innerHTML = `<div class="overflow-x-auto"><table class="w-full min-w-[1400px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-12 px-3 py-3 text-center"><input type="checkbox" aria-label="Pilih semua hasil di halaman" onchange="toggleAllStudentSurveySelection(this.checked)" ${allVisibleSelected ? 'checked' : ''} class="accent-emerald-700"></th>${headers.slice(1).map((header, index) => `<th class="px-3 py-3 ${index >= 2 && index <= 6 ? 'text-center' : ''}">${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-100">${rows || `<tr><td colspan="${headers.length}" class="px-4 py-10 text-center text-sm text-slate-500">Tidak ada hasil untuk filter saat ini.</td></tr>`}</tbody></table></div>`;
       refreshIcons();
     }
 
@@ -4168,17 +4187,30 @@
       } catch (error) { showToast(error.message, 'error'); }
     }
 
-    function renderFloatingSelectionBar(count, contextLabel, clearFunction, deleteFunction) {
-      if (!count) return '';
+    function syncFloatingSelectionBar(count, contextLabel, clearFunction, deleteFunction) {
+      let portal = document.getElementById('fixed-selection-bar');
+      if (!count) {
+        portal?.remove();
+        document.body?.classList.remove('selection-bar-active');
+        return;
+      }
+      if (!portal) {
+        portal = document.createElement('div');
+        portal.id = 'fixed-selection-bar';
+        portal.setAttribute('role', 'toolbar');
+        portal.setAttribute('aria-label', 'Aksi data terpilih');
+        portal.className = 'fixed bottom-6 left-1/2 z-40 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 rounded-2xl border border-emerald-700/60 bg-[#043927] px-4 py-3 text-white shadow-elevated flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+        document.body.appendChild(portal);
+      }
+      document.body.classList.add('selection-bar-active');
       const label = contextLabel || 'item';
-      return `
-        <div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-xl bg-[#043927] text-white border border-emerald-700/60 rounded-2xl shadow-elevated px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="text-sm font-semibold"><span class="text-emerald-200 mr-1">${count}</span>${label} terpilih</div>
-          <div class="flex items-center justify-end gap-2">
-            <button onclick="${clearFunction}" class="btn-press px-3 py-2 rounded-xl text-xs font-semibold text-emerald-100 hover:bg-white/10">Batal</button>
-            <button onclick="${deleteFunction}" class="btn-press inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"><i data-lucide="trash-2" class="w-4 h-4"></i>Hapus Terpilih</button>
-          </div>
-        </div>`;
+      portal.innerHTML = `<div class="text-sm font-semibold"><span class="mr-1 text-emerald-200">${count}</span>${htmlEscape(label)} terpilih</div><div class="flex items-center justify-end gap-2"><button type="button" onclick="${clearFunction}" class="btn-press px-3 py-2 rounded-xl text-xs font-semibold text-emerald-100 hover:bg-white/10">Batal</button><button type="button" onclick="${deleteFunction}" class="btn-press inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"><i data-lucide="trash-2" class="h-4 w-4"></i>Hapus Terpilih</button></div>`;
+      refreshIcons();
+    }
+
+    function renderFloatingSelectionBar(count, contextLabel, clearFunction, deleteFunction) {
+      syncFloatingSelectionBar(count, contextLabel, clearFunction, deleteFunction);
+      return '';
     }
 
     function getFilteredWorkflowRecords(dataKey) {
