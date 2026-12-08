@@ -3630,6 +3630,11 @@
       }
       if (filteredList.length) {
         table.querySelectorAll('tbody tr').forEach((row, index) => {
+          const proposalsCell = row.children[4];
+          const proposals = getSkripsiJudulProposals(filteredList[index]);
+          proposalsCell.innerHTML = proposals.length > 1
+            ? `<ol class="list-decimal space-y-2 pl-5 marker:text-emerald-700">${proposals.map(proposal => `<li class="break-words leading-relaxed">${htmlEscape(proposal)}</li>`).join('')}</ol>`
+            : `<p class="break-words leading-relaxed font-semibold text-slate-800">${htmlEscape(proposals[0] || 'Belum ada usulan judul')}</p>`;
           const statusCell = document.createElement('td');
           statusCell.className = 'py-4 px-4 align-top';
           statusCell.innerHTML = renderSkripsiJudulStatusBadge(filteredList[index]);
@@ -3651,7 +3656,9 @@
         portalButton.className = 'btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800';
         portalButton.setAttribute('onclick', "openPublicPortalModal('skripsiJudul')");
         portalButton.innerHTML = '<i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik';
-        actionGroup.append(portalButton, addButton);
+        const exportMarkup = document.createElement('template');
+        exportMarkup.innerHTML = renderSkripsiJudulExportDropdownMarkup();
+        actionGroup.append(exportMarkup.content.firstElementChild, portalButton, addButton);
       }
       return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
     }
@@ -3792,6 +3799,211 @@
       const examiner2Options = getUjikomFilterExaminerOptions('penguji2').map(name => [name, name]);
       const statusOptions = getUjikomFilterStatusOptions();
       return `<div id="ujikom-filter-panel" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 border-b border-slate-200/80 bg-white px-4 py-4 sm:px-6">${select('gelombang', 'Gelombang', 'Semua Gelombang', waveOptions)}${select('penguji1', 'Penguji 1', 'Semua Penguji 1', examiner1Options)}${select('penguji2', 'Penguji 2', 'Semua Penguji 2', examiner2Options)}${select('status', 'Status', 'Semua Status', statusOptions)}${getUjikomActiveFilterCount() ? `<div class="sm:col-span-2 xl:col-span-4 flex justify-end"><button onclick="resetUjikomFilters()" class="text-xs font-semibold text-emerald-800 hover:underline">Reset Filter</button></div>` : ''}</div>`;
+    }
+
+    function renderSkripsiJudulExportDropdownMarkup() {
+      return `<div id="skripsi-judul-export-container" class="relative"><button type="button" onclick="toggleSkripsiJudulExportDropdown(event)" class="btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700"><i data-lucide="download" class="w-4 h-4"></i>Export<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button><div id="skripsi-judul-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] z-30 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportSkripsiJudulExcel()" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i>Export Excel (.xlsx)</button><button onclick="exportSkripsiJudulWord()" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-text" class="w-4 h-4"></i>Export Word (.docx)</button><button onclick="exportSkripsiJudulPdf()" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="printer" class="w-4 h-4"></i>Export PDF (Cetak / Simpan PDF)</button></div></div>`;
+    }
+
+    function toggleSkripsiJudulExportDropdown(event) {
+      event?.stopPropagation();
+      document.getElementById('skripsi-judul-export-dropdown')?.classList.toggle('hidden');
+    }
+
+    function closeSkripsiJudulExportDropdown() {
+      document.getElementById('skripsi-judul-export-dropdown')?.classList.add('hidden');
+    }
+
+    function getSkripsiJudulExportRows() {
+      const query = String(searchQuery || '').trim().toLowerCase();
+      return (appData.skripsiJudul || []).filter(item => {
+        const matchesStatus = filterStatus === 'ALL' || item.status === filterStatus;
+        const values = [item.nama, item.nim, item.judul, ...getSkripsiJudulProposals(item)];
+        const matchesSearch = !query || values.some(value => String(value || '').toLowerCase().includes(query));
+        return matchesStatus && matchesSearch;
+      }).map((item, index) => ({
+        no: index + 1,
+        nim: item.nim || '-',
+        nama: item.nama || '-',
+        proposals: getSkripsiJudulProposals(item),
+        status: getSkripsiJudulOverallStatus(item).label
+      }));
+    }
+
+    async function exportSkripsiJudulExcel() {
+      closeSkripsiJudulExportDropdown();
+      await ensureDocumentSettingsLoaded();
+      if (!window.ExcelJS) { showToast('Generator Excel belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
+      try {
+        const rows = getSkripsiJudulExportRows();
+        const approval = getUjikomExportApproval();
+        const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
+        const logoImage = await normalizeExportImageDataUrl(kopSettings.logo);
+        const signatureImage = await normalizeExportImageDataUrl(approval.signature);
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('Pengajuan Judul', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+        worksheet.columns = [{ width: 7 }, { width: 17 }, { width: 30 }, { width: 68 }, { width: 24 }];
+        const addImage = (dataUrl, options) => {
+          const match = String(dataUrl || '').match(/^data:image\/(png|jpe?g);base64,/i);
+          if (!match) return false;
+          const extension = match[1].toLowerCase().replace('jpg', 'jpeg');
+          worksheet.addImage(workbook.addImage({ base64: dataUrl, extension }), options);
+          return true;
+        };
+        let rowCursor = 1;
+        const fullKopEmbedded = kopSettings.mode === 'image' && kopSettings.fullImage
+          && addImage(fullKopImage, { tl: { col: 0, row: 0 }, ext: { width: 920 * Math.min(100, Number(kopSettings.width) || 100) / 100, height: Math.max(70, (Number(kopSettings.height) || 2.4) * 37.8) } });
+        if (fullKopEmbedded) {
+          for (let row = 1; row <= 6; row++) worksheet.getRow(row).height = 18;
+          rowCursor = 7;
+        } else {
+          const kopLines = kopSettings.rows || defaultKopSettings.rows;
+          kopLines.forEach((line, index) => {
+            const rowNumber = index + 1;
+            worksheet.mergeCells(rowNumber, 2, rowNumber, 5);
+            const cell = worksheet.getCell(rowNumber, 2);
+            cell.value = line.text || '';
+            cell.font = { name: line.font || 'Times New Roman', size: Number(line.size) || 10, bold: line.style === 'bold', italic: line.style === 'italic', color: { argb: `FF${/^#[0-9a-f]{6}$/i.test(line.color) ? line.color.slice(1) : '000000'}` } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            worksheet.getRow(rowNumber).height = Math.max(18, (Number(line.size) || 10) * 1.6);
+          });
+          if (logoImage) addImage(logoImage, { tl: { col: 0, row: 0 }, ext: { width: 68, height: 68 } });
+          rowCursor = Math.max(7, kopLines.length + 2);
+        }
+        worksheet.mergeCells(rowCursor, 1, rowCursor, 5);
+        const titleCell = worksheet.getCell(rowCursor, 1);
+        titleCell.value = 'DATA PENGAJUAN JUDUL SKRIPSI';
+        titleCell.font = { name: 'Times New Roman', size: 15, bold: true };
+        titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+        worksheet.getRow(rowCursor++).height = 28;
+        rowCursor++;
+        const headers = ['No', 'NIM', 'Nama Mahasiswa', 'Usulan Judul Skripsi', 'Status'];
+        const border = { style: 'thin', color: { argb: 'FFB8C7C0' } };
+        const borders = { top: border, bottom: border, left: border, right: border };
+        const headerRow = worksheet.getRow(rowCursor++);
+        headers.forEach((header, index) => {
+          const cell = headerRow.getCell(index + 1);
+          cell.value = header;
+          cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF064E3B' } };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE7F5EF' } };
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          cell.border = borders;
+        });
+        const exportRows = rows.length ? rows : [{ no: '-', nim: '-', nama: 'Belum ada data Pengajuan Judul.', proposals: [], status: '-' }];
+        exportRows.forEach(row => {
+          const excelRow = worksheet.getRow(rowCursor++);
+          [row.no, row.nim, row.nama, row.proposals.length ? row.proposals.map((title, index) => `${index + 1}. ${title}`).join('\n') : 'Belum ada usulan judul', row.status].forEach((value, index) => {
+            const cell = excelRow.getCell(index + 1);
+            cell.value = value;
+            cell.font = { name: 'Times New Roman', size: 10 };
+            cell.alignment = { vertical: 'top', wrapText: true, horizontal: index === 0 ? 'center' : 'left' };
+            cell.border = borders;
+          });
+          excelRow.height = Math.max(24, Math.min(120, (row.proposals.length || 1) * 18));
+        });
+        rowCursor += 2;
+        const placeRow = worksheet.getRow(rowCursor++);
+        worksheet.mergeCells(placeRow.number, 4, placeRow.number, 5);
+        placeRow.getCell(4).value = `${approval.place}, ${approval.date}`;
+        placeRow.getCell(4).alignment = { horizontal: 'center' };
+        const roleRow = worksheet.getRow(rowCursor++);
+        worksheet.mergeCells(roleRow.number, 4, roleRow.number, 5);
+        roleRow.getCell(4).value = approval.role;
+        roleRow.getCell(4).alignment = { horizontal: 'center' };
+        if (signatureImage) addImage(signatureImage, { tl: { col: 3, row: rowCursor - 1 }, ext: { width: 110, height: 58 } });
+        for (let row = 0; row < 3; row++) worksheet.getRow(rowCursor + row).height = 18;
+        rowCursor += 3;
+        const nameRow = worksheet.getRow(rowCursor++);
+        worksheet.mergeCells(nameRow.number, 4, nameRow.number, 5);
+        nameRow.getCell(4).value = approval.name;
+        nameRow.getCell(4).font = { name: 'Times New Roman', size: 10, bold: true, underline: true };
+        nameRow.getCell(4).alignment = { horizontal: 'center' };
+        const identityRow = worksheet.getRow(rowCursor++);
+        worksheet.mergeCells(identityRow.number, 4, identityRow.number, 5);
+        identityRow.getCell(4).value = `${approval.identityLabel}. ${approval.identity}`;
+        identityRow.getCell(4).alignment = { horizontal: 'center' };
+        worksheet.pageSetup.printArea = `A1:E${rowCursor}`;
+        const buffer = await workbook.xlsx.writeBuffer();
+        const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        const link = document.createElement('a'); link.href = url; link.download = 'data_pengajuan_judul_skripsi.xlsx'; document.body.appendChild(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Data Pengajuan Judul berhasil diekspor ke Excel.', 'success');
+      } catch (error) {
+        console.error('Gagal membuat data Pengajuan Judul XLSX', error);
+        showToast('Dokumen Excel gagal dibuat. Periksa konfigurasi kop dan coba kembali.', 'error');
+      }
+    }
+
+    async function exportSkripsiJudulWord() {
+      closeSkripsiJudulExportDropdown();
+      await ensureDocumentSettingsLoaded();
+      if (!window.docx) { showToast('Generator Word belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
+      try {
+        const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header } = window.docx;
+        const rows = getSkripsiJudulExportRows();
+        const approval = getUjikomExportApproval();
+        const font = 'Times New Roman';
+        const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
+        const logoImage = await normalizeExportImageDataUrl(kopSettings.logo);
+        const signatureImage = await normalizeExportImageDataUrl(approval.signature);
+        const border = { style: BorderStyle.SINGLE, size: 1, color: 'B8C7C0' };
+        const borders = { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border };
+        const invisibleBorders = Object.fromEntries(Object.keys(borders).map(key => [key, { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }]));
+        const paragraph = (value, options = {}) => new Paragraph({ children: [new TextRun({ text: String(value ?? ''), font, size: 20, ...(options.bold ? { bold: true } : {}) })], alignment: options.alignment, spacing: { before: options.before || 0, after: options.after ?? 80 } });
+        const imageRun = (dataUrl, width = 64, height = 64) => {
+          const match = String(dataUrl || '').match(/^data:image\/(png|jpe?g);base64,(.+)$/i);
+          if (!match) return null;
+          return new ImageRun({ data: Uint8Array.from(atob(match[2]), character => character.charCodeAt(0)), transformation: { width, height } });
+        };
+        const headerChildren = [];
+        if (kopSettings.mode === 'image' && kopSettings.fullImage) {
+          const image = imageRun(fullKopImage, 680 * Math.min(100, Number(kopSettings.width) || 100) / 100, Math.max(50, (Number(kopSettings.height) || 2.4) * 37.8));
+          if (image) headerChildren.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [image] }));
+        }
+        if (!headerChildren.length) {
+          const configuredRows = (kopSettings.rows || defaultKopSettings.rows).map(row => new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: row.text || '', font: row.font || font, size: (Number(row.size) || 10) * 2, bold: row.style === 'bold', italics: row.style === 'italic', color: /^#[0-9a-f]{6}$/i.test(row.color) ? row.color.slice(1) : '000000' })], spacing: { after: 0 } }));
+          const logo = imageRun(logoImage);
+          headerChildren.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [1300, 9500], borders: invisibleBorders, rows: [new TableRow({ children: [new TableCell({ width: { size: 14, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: logo ? [logo] : [new TextRun('')] })] }), new TableCell({ width: { size: 86, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: configuredRows })] })] }));
+        }
+        const headers = ['No', 'NIM', 'Nama Mahasiswa', 'Usulan Judul Skripsi', 'Status'];
+        const fallbackRows = [{ no: '-', nim: '-', nama: 'Belum ada data Pengajuan Judul.', proposals: [], status: '-' }];
+        const tableRows = [new TableRow({ tableHeader: true, children: headers.map(label => new TableCell({ borders, children: [paragraph(label, { bold: true })] })) }), ...(rows.length ? rows : fallbackRows).map(row => new TableRow({ children: [
+          new TableCell({ borders, children: [paragraph(row.no)] }),
+          new TableCell({ borders, children: [paragraph(row.nim)] }),
+          new TableCell({ borders, children: [paragraph(row.nama)] }),
+          new TableCell({ borders, children: row.proposals.length ? row.proposals.map((title, index) => paragraph(`${index + 1}. ${title}`)) : [paragraph('Belum ada usulan judul')] }),
+          new TableCell({ borders, children: [paragraph(row.status)] })
+        ] }))];
+        const children = [paragraph('DATA PENGAJUAN JUDUL SKRIPSI', { alignment: AlignmentType.CENTER, bold: true, before: 240, after: 260 }), new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [650, 1400, 2400, 5700, 1800], rows: tableRows }), paragraph(`${approval.place}, ${approval.date}`, { alignment: AlignmentType.RIGHT, before: 360, after: 80 }), paragraph(approval.role, { alignment: AlignmentType.RIGHT, after: 0 })];
+        const signature = imageRun(signatureImage, 112, 56);
+        if (signature) children.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: [signature] }));
+        else children.push(paragraph('\n\n\n', { alignment: AlignmentType.RIGHT, after: 0 }));
+        children.push(paragraph(approval.name, { alignment: AlignmentType.RIGHT, bold: true, after: 0 }), paragraph(`${approval.identityLabel}. ${approval.identity}`, { alignment: AlignmentType.RIGHT }));
+        const documentFile = new Document({ sections: [{ properties: { page: { size: { width: 16838, height: 11906 }, margin: { top: 1500, bottom: 1300, left: 850, right: 850 } } }, headers: { default: new Header({ children: headerChildren }) }, children }] });
+        const blob = await Packer.toBlob(documentFile);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a'); link.href = url; link.download = 'data_pengajuan_judul_skripsi.docx'; document.body.appendChild(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Data Pengajuan Judul berhasil diekspor ke Word.', 'success');
+      } catch (error) {
+        console.error('Gagal membuat data Pengajuan Judul DOCX', error);
+        showToast('Dokumen Word gagal dibuat. Periksa konfigurasi kop dan coba kembali.', 'error');
+      }
+    }
+
+    async function exportSkripsiJudulPdf() {
+      closeSkripsiJudulExportDropdown();
+      const printWindow = window.open('', '_blank', 'width=1100,height=800');
+      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
+      await ensureDocumentSettingsLoaded();
+      const rows = getSkripsiJudulExportRows();
+      const approval = getUjikomExportApproval();
+      const tableRows = rows.length
+        ? rows.map(row => `<tr><td>${row.no}</td><td>${htmlEscape(row.nim)}</td><td>${htmlEscape(row.nama)}</td><td>${row.proposals.length ? `<ol class="proposal-list">${row.proposals.map(title => `<li>${htmlEscape(title)}</li>`).join('')}</ol>` : 'Belum ada usulan judul'}</td><td>${htmlEscape(row.status)}</td></tr>`).join('')
+        : '<tr><td colspan="5" style="text-align:center">Belum ada data Pengajuan Judul.</td></tr>';
+      const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan pengesahan" style="max-height:20mm;max-width:45mm;object-fit:contain">` : '';
+      const content = `<article class="document-page"><style>.proposal-list{margin:0;padding-left:5mm}.proposal-list li{margin:0 0 2mm;line-height:1.3}.doc-table td:first-child{text-align:center}.skripsi-sign{break-inside:avoid;page-break-inside:avoid}</style>${renderKopHtml()}<h1 class="attachment-title">DATA PENGAJUAN JUDUL SKRIPSI</h1><table class="doc-table"><thead><tr>${['No', 'NIM', 'Nama Mahasiswa', 'Usulan Judul Skripsi', 'Status'].map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table><div class="sign-block skripsi-sign">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
+      openPplPrintDocument('DATA PENGAJUAN JUDUL SKRIPSI', content, false, printWindow);
     }
 
     function renderUjikomExportDropdownMarkup() {
@@ -7433,6 +7645,8 @@
       });
       const exportMenu = document.getElementById('ppl-export-dropdown');
       if (exportMenu && !exportMenu.classList.contains('hidden') && !event.target.closest('#ppl-export-dropdown')) exportMenu.classList.add('hidden');
+      const skripsiJudulExportContainer = document.getElementById('skripsi-judul-export-container');
+      if (skripsiJudulExportContainer && !skripsiJudulExportContainer.contains(event.target)) closeSkripsiJudulExportDropdown();
     });
 
     window.addEventListener('hashchange', () => syncRouteFromUrl(false));
