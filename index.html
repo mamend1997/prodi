@@ -33,6 +33,7 @@
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <!-- SheetJS untuk import Excel -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   
   <script>
@@ -800,6 +801,10 @@
     let pendingConfirmAction = null;
     let filterStatus = 'ALL';
     let searchQuery = '';
+    let laporanActiveTab = 'ringkasan';
+    let laporanFilters = { modul: 'ALL', gelombang: 'ALL', status: 'ALL', angkatanKelas: 'ALL', dosen: 'ALL' };
+    let ujikomFiltersOpen = false;
+    let ujikomFilters = { gelombang: 'ALL', penguji1: 'ALL', penguji2: 'ALL', status: 'ALL' };
     const defaultUjikomGelombangSettings = {
       '1': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00' },
       '2': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00' },
@@ -3684,17 +3689,337 @@
           localStorage.setItem('pundakprodi-ujikom-gelombang', JSON.stringify(ujikomGelombangSettings));
         }
       } catch {}
+      if (currentView === 'laporan') renderCurrentView(false);
+    }
+
+    function getFilteredUjikomRecords() {
+      const query = searchQuery.trim().toLowerCase();
+      return (appData.ujikom || []).map(normalizeUjikomRecord).filter(item => {
+        const searchMatch = !query || [item.nim, item.nama].some(value => String(value || '').toLowerCase().includes(query));
+        return searchMatch
+          && (ujikomFilters.gelombang === 'ALL' || getUjikomGelombang(item) === ujikomFilters.gelombang)
+          && (ujikomFilters.penguji1 === 'ALL' || String(item.penguji1 || 'Belum Ditentukan') === ujikomFilters.penguji1)
+          && (ujikomFilters.penguji2 === 'ALL' || String(item.penguji2 || 'Belum Ditentukan') === ujikomFilters.penguji2)
+          && (ujikomFilters.status === 'ALL' || item.status === ujikomFilters.status);
+      });
+    }
+
+    function getUjikomFilterWaveOptions() {
+      return [...new Set([...getUjikomGelombangNumbers(), ...(appData.ujikom || []).map(getUjikomGelombang)])]
+        .sort((a, b) => Number(a) - Number(b));
+    }
+
+    function getUjikomFilterExaminerOptions(field) {
+      const lecturerNames = (lecturers || []).map(lecturer => lecturer.name || lecturer.nama);
+      const directoryNames = (daftarDosen || []).map(lecturer => lecturer.nama);
+      const recordNames = (appData.ujikom || []).map(item => item[field] || 'Belum Ditentukan');
+      return [...new Set([...lecturerNames, ...directoryNames, ...recordNames].map(value => String(value || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+    }
+
+    function getUjikomFilterStatusOptions() {
+      const configured = ujikomStatusOptions.map(([value, label]) => [value, label]);
+      const known = new Set(configured.map(([value]) => value));
+      (appData.ujikom || []).forEach(item => {
+        if (item.status && !known.has(item.status)) configured.push([item.status, item.status]);
+      });
+      return configured;
+    }
+
+    function getUjikomActiveFilterCount() {
+      return Object.values(ujikomFilters).filter(value => value !== 'ALL').length;
+    }
+
+    function toggleUjikomFilters() {
+      ujikomFiltersOpen = !ujikomFiltersOpen;
+      renderCurrentView(false);
+    }
+
+    function setUjikomFilter(key, value) {
+      ujikomFilters[key] = value;
+      renderCurrentView(false);
+    }
+
+    function resetUjikomFilters() {
+      ujikomFilters = { gelombang: 'ALL', penguji1: 'ALL', penguji2: 'ALL', status: 'ALL' };
+      renderCurrentView(false);
+    }
+
+    function renderUjikomFilterPanel() {
+      if (!ujikomFiltersOpen) return '';
+      const select = (key, label, allLabel, options) => `<label class="block text-xs font-semibold text-slate-600">${label}<select onchange="setUjikomFilter('${key}', this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">${allLabel}</option>${options.map(([value, text]) => `<option value="${htmlEscape(value)}" ${ujikomFilters[key] === value ? 'selected' : ''}>${htmlEscape(text)}</option>`).join('')}</select></label>`;
+      const waveOptions = getUjikomFilterWaveOptions().map(wave => [wave, getUjikomGelombangLabel(wave)]);
+      const examiner1Options = getUjikomFilterExaminerOptions('penguji1').map(name => [name, name]);
+      const examiner2Options = getUjikomFilterExaminerOptions('penguji2').map(name => [name, name]);
+      const statusOptions = getUjikomFilterStatusOptions();
+      return `<div id="ujikom-filter-panel" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 border-b border-slate-200/80 bg-white px-4 py-4 sm:px-6">${select('gelombang', 'Gelombang', 'Semua Gelombang', waveOptions)}${select('penguji1', 'Penguji 1', 'Semua Penguji 1', examiner1Options)}${select('penguji2', 'Penguji 2', 'Semua Penguji 2', examiner2Options)}${select('status', 'Status', 'Semua Status', statusOptions)}${getUjikomActiveFilterCount() ? `<div class="sm:col-span-2 xl:col-span-4 flex justify-end"><button onclick="resetUjikomFilters()" class="text-xs font-semibold text-emerald-800 hover:underline">Reset Filter</button></div>` : ''}</div>`;
+    }
+
+    function renderUjikomExportDropdownMarkup() {
+      return `<div class="relative"><button type="button" onclick="toggleUjikomExportDropdown(event)" class="btn-press inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700"><i data-lucide="download" class="w-4 h-4"></i>Export<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button><div id="ujikom-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] z-30 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportUjikomExcel()" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i>Export Excel (.xlsx)</button><button onclick="exportUjikomWord()" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-text" class="w-4 h-4"></i>Export Word (.docx)</button><button onclick="exportUjikomPdf()" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="printer" class="w-4 h-4"></i>Export PDF (Cetak / Simpan PDF)</button></div></div>`;
+    }
+
+    function toggleUjikomExportDropdown(event) {
+      event?.stopPropagation();
+      const menu = document.getElementById('ujikom-export-dropdown');
+      if (menu) menu.classList.toggle('hidden');
+    }
+
+    function closeUjikomExportDropdown() {
+      document.getElementById('ujikom-export-dropdown')?.classList.add('hidden');
+    }
+
+    function getUjikomExportRows() {
+      return getFilteredUjikomRecords().map((item, index) => ({
+        no: index + 1,
+        nim: item.nim || '-',
+        nama: item.nama || '-',
+        gelombang: `Gelombang ${getUjikomGelombang(item)}`,
+        penguji1: item.penguji1 || 'Belum Ditentukan',
+        penguji2: item.penguji2 || 'Belum Ditentukan',
+        status: ujikomStatusOptions.find(([value]) => value === item.status)?.[1] || item.status || 'Belum Ditentukan'
+      }));
+    }
+
+    function getUjikomExportApproval() {
+      const template = attendanceTemplate || defaultAttendanceTemplate;
+      const date = template.tanggal || skPplTemplate.tanggal || new Date().toISOString().slice(0, 10);
+      return {
+        place: template.tempat || skPplTemplate.kota || 'Tasikmalaya',
+        date: formatPplDateForDisplay(date),
+        role: template.jabatanPenandatangan || skPplTemplate.jabatanPenandatangan || 'Ketua Program Studi',
+        name: template.namaPenandatangan || skPplTemplate.namaPenandatangan || '................................',
+        identityLabel: template.nomorIdentitas ? 'NUPTK / NIP' : 'NIP / NUPTK',
+        identity: template.nomorIdentitas || skPplTemplate.nuptk || '................................',
+        signature: template.tandaTangan || skPplTemplate.tandaTangan || ''
+      };
+    }
+
+    function normalizeExportImageDataUrl(dataUrl) {
+      const source = String(dataUrl || '');
+      if (!/^data:image\/webp;base64,/i.test(source)) return Promise.resolve(source);
+      return new Promise(resolve => {
+        const image = new Image();
+        image.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          try {
+            canvas.getContext('2d').drawImage(image, 0, 0);
+            resolve(canvas.toDataURL('image/png'));
+          } catch { resolve(source); }
+        };
+        image.onerror = () => resolve(source);
+        image.src = source;
+      });
+    }
+
+    async function exportUjikomExcel() {
+      closeUjikomExportDropdown();
+      await ensureDocumentSettingsLoaded();
+      const rows = getUjikomExportRows();
+      const approval = getUjikomExportApproval();
+      const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
+      const logoImage = await normalizeExportImageDataUrl(kopSettings.logo);
+      const signatureImage = await normalizeExportImageDataUrl(approval.signature);
+      if (window.ExcelJS) {
+        try {
+          const workbook = new ExcelJS.Workbook();
+          const worksheet = workbook.addWorksheet('Peserta Ujikom', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+          worksheet.columns = [{ width: 7 }, { width: 17 }, { width: 32 }, { width: 18 }, { width: 30 }, { width: 30 }, { width: 24 }];
+          const addImage = (dataUrl, options) => {
+            const match = String(dataUrl || '').match(/^data:image\/(png|jpe?g);base64,/i);
+            if (!match) return false;
+            const extension = match[1].toLowerCase().replace('jpg', 'jpeg');
+            const imageId = workbook.addImage({ base64: dataUrl, extension });
+            worksheet.addImage(imageId, options);
+            return true;
+          };
+          let rowCursor = 1;
+          const fullKopEmbedded = kopSettings.mode === 'image' && kopSettings.fullImage
+            && addImage(fullKopImage, { tl: { col: 0, row: 0 }, ext: { width: 920 * Math.min(100, Number(kopSettings.width) || 100) / 100, height: Math.max(70, (Number(kopSettings.height) || 2.4) * 37.8) } });
+          if (fullKopEmbedded) {
+            for (let row = 1; row <= 6; row++) worksheet.getRow(row).height = 18;
+            rowCursor = 7;
+          } else {
+            const kopLines = kopSettings.rows || defaultKopSettings.rows;
+            kopLines.forEach((line, index) => {
+              const rowNumber = index + 1;
+              worksheet.mergeCells(rowNumber, 2, rowNumber, 7);
+              const cell = worksheet.getCell(rowNumber, 2);
+              cell.value = line.text || '';
+              cell.font = { name: line.font || 'Times New Roman', size: Number(line.size) || 10, bold: line.style === 'bold', italic: line.style === 'italic', color: { argb: `FF${/^#[0-9a-f]{6}$/i.test(line.color) ? line.color.slice(1) : '000000'}` } };
+              cell.alignment = { horizontal: 'center', vertical: 'middle' };
+              worksheet.getRow(rowNumber).height = Math.max(18, (Number(line.size) || 10) * 1.6);
+            });
+            if (logoImage) addImage(logoImage, { tl: { col: 0, row: 0 }, ext: { width: 68, height: 68 } });
+            rowCursor = Math.max(7, kopLines.length + 2);
+          }
+          worksheet.mergeCells(rowCursor, 1, rowCursor, 7);
+          const titleCell = worksheet.getCell(rowCursor, 1);
+          titleCell.value = 'DATA PESERTA UJI KOMPREHENSIF';
+          titleCell.font = { name: 'Times New Roman', size: 15, bold: true };
+          titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+          worksheet.getRow(rowCursor).height = 28;
+          rowCursor += 2;
+          const headers = ['No', 'NIM', 'Nama', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'];
+          const headerRow = worksheet.getRow(rowCursor++);
+          headers.forEach((header, index) => {
+            const cell = headerRow.getCell(index + 1);
+            cell.value = header;
+            cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF064E3B' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE7F5EF' } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+            cell.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
+          });
+          const exportRows = rows.length ? rows : [{ no: '-', nim: '-', nama: 'Belum ada data Uji Komprehensif.', gelombang: '-', penguji1: '-', penguji2: '-', status: '-' }];
+          exportRows.forEach(row => {
+            const excelRow = worksheet.getRow(rowCursor++);
+            [row.no, row.nim, row.nama, row.gelombang, row.penguji1, row.penguji2, row.status].forEach((value, index) => {
+              const cell = excelRow.getCell(index + 1);
+              cell.value = value;
+              cell.font = { name: 'Times New Roman', size: 10 };
+              cell.alignment = { vertical: 'top', wrapText: true, horizontal: index === 0 ? 'center' : 'left' };
+              cell.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
+            });
+          });
+          rowCursor += 2;
+          const placeRow = worksheet.getRow(rowCursor++);
+          worksheet.mergeCells(placeRow.number, 5, placeRow.number, 7);
+          placeRow.getCell(5).value = `${approval.place}, ${approval.date}`;
+          placeRow.getCell(5).alignment = { horizontal: 'center' };
+          const roleRow = worksheet.getRow(rowCursor++);
+          worksheet.mergeCells(roleRow.number, 5, roleRow.number, 7);
+          roleRow.getCell(5).value = approval.role;
+          roleRow.getCell(5).alignment = { horizontal: 'center' };
+          if (signatureImage) addImage(signatureImage, { tl: { col: 5, row: rowCursor - 1 }, ext: { width: 110, height: 58 } });
+          for (let row = 0; row < 3; row++) worksheet.getRow(rowCursor + row).height = 18;
+          rowCursor += 3;
+          const nameRow = worksheet.getRow(rowCursor++);
+          worksheet.mergeCells(nameRow.number, 5, nameRow.number, 7);
+          nameRow.getCell(5).value = approval.name;
+          nameRow.getCell(5).font = { name: 'Times New Roman', size: 10, bold: true, underline: true };
+          nameRow.getCell(5).alignment = { horizontal: 'center' };
+          const identityRow = worksheet.getRow(rowCursor++);
+          worksheet.mergeCells(identityRow.number, 5, identityRow.number, 7);
+          identityRow.getCell(5).value = `${approval.identityLabel}. ${approval.identity}`;
+          identityRow.getCell(5).alignment = { horizontal: 'center' };
+          worksheet.views = [{ state: 'frozen', ySplit: rowCursor > 9 ? 8 : 1 }];
+          worksheet.pageSetup.printArea = `A1:G${rowCursor}`;
+          const buffer = await workbook.xlsx.writeBuffer();
+          const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+          const link = document.createElement('a'); link.href = url; link.download = 'data_peserta_uji_komprehensif.xlsx'; document.body.appendChild(link); link.click(); link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('Data peserta Uji Komprehensif berhasil diekspor ke Excel.', 'success');
+          return;
+        } catch (error) {
+          console.error('Gagal membuat data peserta Uji Komprehensif XLSX', error);
+          showToast('Excel bergaya gagal dibuat. Mencoba ekspor tabel dasar.', 'warning');
+        }
+      }
+      if (!window.XLSX) { showToast('Generator Excel belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
+      const kopRows = (kopSettings.rows || defaultKopSettings.rows).map(row => [row.text || '']);
+      const headerRows = [
+        ...kopRows,
+        [''],
+        ['DATA PESERTA UJI KOMPREHENSIF'],
+        [''],
+        [['No', 'NIM', 'Nama', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status']]
+      ];
+      const dataRows = rows.length
+        ? rows.map(row => [row.no, row.nim, row.nama, row.gelombang, row.penguji1, row.penguji2, row.status])
+        : [['-', '-', 'Belum ada data Uji Komprehensif.', '-', '-', '-', '-']];
+      const approvalRows = [
+        [],
+        [`${approval.place}, ${approval.date}`],
+        [approval.role],
+        [], [], [],
+        [approval.name],
+        [`${approval.identityLabel}. ${approval.identity}`]
+      ];
+      const worksheet = XLSX.utils.aoa_to_sheet([...headerRows.flat(), ...dataRows, ...approvalRows]);
+      const kopMergeRows = kopRows.map((_, row) => ({ s: { r: row, c: 0 }, e: { r: row, c: 6 } }));
+      const titleRow = kopRows.length + 1;
+      worksheet['!merges'] = [...kopMergeRows, { s: { r: titleRow, c: 0 }, e: { r: titleRow, c: 6 } }];
+      worksheet['!cols'] = [{ wch: 7 }, { wch: 17 }, { wch: 32 }, { wch: 18 }, { wch: 30 }, { wch: 30 }, { wch: 24 }];
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Peserta Ujikom');
+      XLSX.writeFile(workbook, 'data_peserta_uji_komprehensif.xlsx');
+      showToast('Data peserta Uji Komprehensif berhasil diekspor ke Excel.', 'success');
+    }
+
+    async function exportUjikomWord() {
+      closeUjikomExportDropdown();
+      await ensureDocumentSettingsLoaded();
+      if (!window.docx) { showToast('Generator Word belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
+      try {
+        const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header } = window.docx;
+        const font = 'Times New Roman';
+        const rows = getUjikomExportRows();
+        const approval = getUjikomExportApproval();
+        const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
+        const logoImage = await normalizeExportImageDataUrl(kopSettings.logo);
+        const signatureImage = await normalizeExportImageDataUrl(approval.signature);
+        const border = { style: BorderStyle.SINGLE, size: 1, color: 'B8C7C0' };
+        const borders = { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border };
+        const invisibleBorders = Object.fromEntries(Object.keys(borders).map(key => [key, { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }]));
+        const paragraph = (value, { run = {}, ...options } = {}) => new Paragraph({ children: [new TextRun({ text: String(value ?? ''), font, size: 22, ...run })], spacing: { after: 100 }, ...options });
+        const imageRun = (dataUrl, width = 64, height = 64) => {
+          const base64 = String(dataUrl || '').split(',')[1];
+          if (!base64) return null;
+          return new ImageRun({ data: Uint8Array.from(atob(base64), character => character.charCodeAt(0)), transformation: { width, height } });
+        };
+        const headerChildren = [];
+        if (kopSettings.mode === 'image' && kopSettings.fullImage) {
+          const image = imageRun(fullKopImage, 680 * Math.min(100, Number(kopSettings.width) || 100) / 100, Math.max(50, (Number(kopSettings.height) || 2.4) * 37.8));
+          if (image) headerChildren.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [image] }));
+        } else {
+          const configuredRows = (kopSettings.rows || defaultKopSettings.rows).map(row => new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: row.text || '', font: row.font || font, size: (Number(row.size) || 10) * 2, bold: row.style === 'bold', italics: row.style === 'italic', color: /^#[0-9a-f]{6}$/i.test(row.color) ? row.color.slice(1) : '000000' })], spacing: { after: 0 } }));
+          const logo = imageRun(logoImage);
+          headerChildren.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [1300, 9500], borders: invisibleBorders, rows: [new TableRow({ children: [new TableCell({ width: { size: 14, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: logo ? [logo] : [new TextRun('')] })] }), new TableCell({ width: { size: 86, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: configuredRows })] })] }));
+        }
+        const headers = ['No', 'NIM', 'Nama', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'];
+        const tableRows = [new TableRow({ tableHeader: true, children: headers.map(label => new TableCell({ borders, children: [paragraph(label, { alignment: AlignmentType.CENTER, run: { bold: true } })] })) }), ...(rows.length ? rows : [{ no: '-', nim: '-', nama: 'Belum ada data Uji Komprehensif.', gelombang: '-', penguji1: '-', penguji2: '-', status: '-' }]).map(row => new TableRow({ children: [row.no, row.nim, row.nama, row.gelombang, row.penguji1, row.penguji2, row.status].map(value => new TableCell({ borders, children: [paragraph(value)] })) }))];
+        const children = [paragraph('DATA PESERTA UJI KOMPREHENSIF', { alignment: AlignmentType.CENTER, spacing: { before: 240, after: 260 }, run: { bold: true, size: 28 } }), new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: tableRows }), paragraph(`${approval.place}, ${approval.date}`, { alignment: AlignmentType.RIGHT, spacing: { before: 360, after: 80 } }), paragraph(approval.role, { alignment: AlignmentType.RIGHT, spacing: { after: 0 } })];
+        const signature = imageRun(signatureImage, 112, 56);
+        if (signature) children.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: [signature] }));
+        else children.push(paragraph('\n\n\n', { alignment: AlignmentType.RIGHT, spacing: { after: 0 } }));
+        children.push(paragraph(approval.name, { alignment: AlignmentType.RIGHT, run: { bold: true, underline: {} }, spacing: { after: 0 } }), paragraph(`${approval.identityLabel}. ${approval.identity}`, { alignment: AlignmentType.RIGHT }));
+        const documentFile = new Document({ sections: [{ properties: { page: { size: { width: 16838, height: 11906 }, margin: { top: 1500, bottom: 1300, left: 850, right: 850 } } }, headers: { default: new Header({ children: headerChildren }) }, children }] });
+        const blob = await Packer.toBlob(documentFile);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a'); link.href = url; link.download = 'data_peserta_uji_komprehensif.docx'; document.body.appendChild(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Data peserta Uji Komprehensif berhasil diekspor ke Word.', 'success');
+      } catch (error) {
+        console.error('Gagal membuat data peserta Uji Komprehensif DOCX', error);
+        showToast('Dokumen Word gagal dibuat. Periksa konfigurasi kop dan coba kembali.', 'error');
+      }
+    }
+
+    async function exportUjikomPdf() {
+      closeUjikomExportDropdown();
+      const printWindow = window.open('', '_blank', 'width=1100,height=800');
+      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
+      await ensureDocumentSettingsLoaded();
+      const rows = getUjikomExportRows();
+      const approval = getUjikomExportApproval();
+      const tableRows = rows.length
+        ? rows.map(row => `<tr><td>${row.no}</td><td>${htmlEscape(row.nim)}</td><td>${htmlEscape(row.nama)}</td><td>${htmlEscape(row.gelombang)}</td><td>${htmlEscape(row.penguji1)}</td><td>${htmlEscape(row.penguji2)}</td><td>${htmlEscape(row.status)}</td></tr>`).join('')
+        : '<tr><td colspan="7" style="text-align:center">Belum ada data Uji Komprehensif.</td></tr>';
+      const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan pengesahan" style="max-height:20mm;max-width:45mm;object-fit:contain">` : '';
+      const content = `<article class="document-page landscape">${renderKopHtml()}<h1 class="attachment-title">DATA PESERTA UJI KOMPREHENSIF</h1><table class="doc-table"><thead><tr>${['No', 'NIM', 'Nama', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'].map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table><div class="sign-block">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
+      openPplPrintDocument('DATA PESERTA UJI KOMPREHENSIF', content, true, printWindow);
     }
 
     function renderUjikomTableView(filteredList, rawList) {
-      const list = filteredList.map(normalizeUjikomRecord);
+      const list = getFilteredUjikomRecords();
       const allSelected = list.length > 0 && list.every(item => selectedServiceIds.ujikom?.has(item.id));
       const selectedCount = [...(selectedServiceIds.ujikom || new Set())].filter(id => rawList.some(item => item.id === id)).length;
       const actions = currentRole === 'staf'
         ? `<button onclick="openPublicPortalModal('ujikom')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openUjikomGelombangModal()" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-white text-emerald-800 text-xs font-semibold"><i data-lucide="calendar-days" class="w-4 h-4"></i>Gelombang</button><button onclick="openLayananSubmissionModal('ujikom', 'staf')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button>`
         : `<button onclick="openPublicPortalModal('ujikom')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openUjikomGelombangModal()" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-white text-emerald-800 text-xs font-semibold"><i data-lucide="calendar-days" class="w-4 h-4"></i>Gelombang</button><button onclick="openLayananSubmissionModal('ujikom', 'mandiri')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="send" class="w-4 h-4"></i>Ajukan Mandiri</button>`;
       return `<div class="space-y-4"><div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
-        <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM atau nama mahasiswa..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><div class="flex flex-wrap gap-2">${actions}</div></div>
+        <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="flex w-full lg:max-w-lg items-center gap-2"><div class="relative min-w-0 flex-1"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM atau nama mahasiswa..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><button type="button" onclick="toggleUjikomFilters()" aria-expanded="${ujikomFiltersOpen}" aria-controls="ujikom-filter-panel" class="btn-press inline-flex shrink-0 items-center gap-2 rounded-xl border ${ujikomFiltersOpen || getUjikomActiveFilterCount() ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700'} px-3.5 py-2.5 text-xs font-semibold"><i data-lucide="filter" class="w-4 h-4"></i>Filter${getUjikomActiveFilterCount() ? `<span class="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-[10px] text-white">${getUjikomActiveFilterCount()}</span>` : ''}</button></div><div class="flex flex-wrap gap-2">${renderUjikomExportDropdownMarkup()}${actions}</div></div>${renderUjikomFilterPanel()}
         <div class="overflow-x-auto"><table class="w-full min-w-[1180px] text-left border-collapse"><thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600"><th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('ujikom', this.checked)" ${allSelected ? 'checked' : ''} class="accent-emerald-700"></th><th class="w-14 py-3.5 px-3">No</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">Gelombang</th><th class="py-3.5 px-3">Penguji 1</th><th class="py-3.5 px-3">Penguji 2</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-4 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">
         ${list.length ? list.map((item, index) => `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center"><input type="checkbox" onchange="toggleServiceSelection('ujikom','${item.id}',this.checked)" ${selectedServiceIds.ujikom?.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-3"><span class="inline-flex px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-100 text-xs font-semibold">Gelombang ${getUjikomGelombang(item)}</span></td><td class="py-4 px-3">${htmlEscape(item.penguji1 || 'Belum Ditentukan')}</td><td class="py-4 px-3">${htmlEscape(item.penguji2 || 'Belum Ditentukan')}</td><td class="py-4 px-3">${renderStatusBadge(item.status)}</td><td class="py-4 px-4"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('ujikom','${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openUjikomEditModal('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteUjikomConfirm('${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('') : '<tr><td colspan="9" class="py-10 text-center text-sm text-slate-500">Tidak ada pengajuan Uji Komprehensif.</td></tr>'}
         </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan Uji Komprehensif', "clearServiceSelection('ujikom')", "openBulkDeleteServiceConfirm('ujikom')")}</div>`;
@@ -4248,7 +4573,7 @@
 
     function toggleAllServiceSelection(dataKey, checked) {
       selectedServiceIds[dataKey] ||= new Set();
-      const visible = appData[dataKey].filter(item => {
+      const visible = dataKey === 'ujikom' ? getFilteredUjikomRecords() : appData[dataKey].filter(item => {
         const matchStatus = filterStatus === 'ALL' || item.status === filterStatus;
         const q = searchQuery.toLowerCase();
         const matchSearch = !q || [item.nama, item.nim, item.instansi, item.judul, ...(dataKey === 'skripsiJudul' ? getSkripsiJudulProposals(item) : []), item.skema, item.lokasiDesa, item.gelombang, item.penguji1, item.penguji2, item.asesor].some(v => String(v || '').toLowerCase().includes(q));
@@ -4541,47 +4866,403 @@
     // -------------------------------------------------------------------------
     // VIEW 9: LAPORAN
     // -------------------------------------------------------------------------
-    function renderLaporanView() {
-      return `
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div class="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200/90 shadow-soft space-y-4">
-            <div class="flex items-center justify-between gap-3">
-              <h3 class="font-display text-base font-bold text-slate-900">Rekap Beban Bimbingan & Pelaporan Kinerja Dosen</h3>
-              <button onclick="exportLaporanCSV('rekap_beban_dosen.csv')" class="btn-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold shrink-0">
-                <i data-lucide="download" class="w-3.5 h-3.5"></i><span>Unduh Rekap Excel</span>
-              </button>
-            </div>
-            <div class="space-y-3.5 pt-2">
-              ${daftarDosen.map(dsn => {
-                const pct = Math.round((dsn.beban / dsn.kuota) * 100);
-                const barColor = pct >= 85 ? 'bg-amber-500' : pct >= 60 ? 'bg-teal-600' : 'bg-emerald-500';
-                return `
-                  <div class="space-y-1.5">
-                    <div class="flex items-center justify-between gap-3 text-xs">
-                      <div class="min-w-0"><span class="font-bold text-slate-800">${dsn.nama}</span><span class="text-slate-400 ml-2 hidden sm:inline">• ${dsn.bidang}</span></div>
-                      <span class="font-bold text-slate-700 shrink-0">${dsn.beban} / ${dsn.kuota} Mhs (${pct}%)</span>
-                    </div>
-                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${barColor} rounded-full transition-all duration-700" style="width: ${pct}%"></div></div>
-                  </div>`;
-              }).join('')}
-            </div>
-          </div>
+    function getLaporanStatusLabel(status) {
+      const labels = { MENUNGGU_STAF: 'Verifikasi Staf', MENUNGGU_KAPRODI: 'Menunggu ACC Kaprodi', DISETUJUI: 'Disetujui', REVISI: 'Perlu Revisi', DITOLAK: 'Ditolak', AKTIF: 'Aktif' };
+      return labels[String(status || '').toUpperCase()] || String(status || 'Belum Ditentukan');
+    }
 
-          <div class="bg-white p-6 rounded-2xl border border-slate-200/90 shadow-soft space-y-4">
-            <h3 class="font-display text-base font-bold text-slate-900">Paket Ekspor Pelaporan</h3>
-            <div class="space-y-2.5">
-              <button onclick="exportMahasiswaToCSV()" class="btn-press w-full flex items-center justify-between p-3 rounded-xl border border-slate-200 hover:border-emerald-400 bg-[#f9fbfa] hover:bg-white text-left">
-                <div><p class="text-xs font-bold text-slate-800">Ekspor Data Mahasiswa Aktif</p><p class="text-[11px] text-slate-500">Format Excel (.csv) lengkap 10 kategori</p></div>
-                <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-700"></i>
-              </button>
-              <button onclick="showToast('Rekapitulasi Kelulusan & Yudisium Semester Ganjil berhasil diunduh.', 'success')" class="btn-press w-full flex items-center justify-between p-3 rounded-xl border border-slate-200 hover:border-emerald-400 bg-[#f9fbfa] hover:bg-white text-left">
-                <div><p class="text-xs font-bold text-slate-800">Laporan Evaluasi KTW & Masa Studi</p><p class="text-[11px] text-slate-500">Rasio kelulusan tepat waktu (78,4%)</p></div>
-                <i data-lucide="bar-chart-2" class="w-4 h-4 text-teal-700"></i>
-              </button>
-            </div>
-          </div>
-        </div>
-      `;
+    function getLaporanStudentByNim(nim) {
+      return (appData.mahasiswaAktif || []).find(student => String(student.nim || '') === String(nim || '')) || null;
+    }
+
+    function getLaporanAngkatanKelas(studentOrRecord) {
+      const student = studentOrRecord?.angkatan || studentOrRecord?.kelas
+        ? studentOrRecord
+        : getLaporanStudentByNim(studentOrRecord?.nim);
+      const angkatan = String(student?.angkatan || '').trim();
+      const kelas = String(student?.kelas || student?.sistemKuliah || '').trim();
+      if (!angkatan && !kelas) return { value: 'UNKNOWN', label: 'Belum diketahui' };
+      return { value: `${angkatan || '—'}::${kelas || '—'}`, label: [angkatan ? `Angkatan ${angkatan}` : '', kelas].filter(Boolean).join(' • ') };
+    }
+
+    function getLaporanCohortOptions() {
+      const options = new Map();
+      (appData.mahasiswaAktif || []).forEach(student => {
+        const cohort = getLaporanAngkatanKelas(student);
+        if (cohort.value !== 'UNKNOWN') options.set(cohort.value, cohort.label);
+      });
+      return [...options.entries()].sort((a, b) => a[1].localeCompare(b[1], 'id'));
+    }
+
+    function getLaporanDosenNames(item, module) {
+      const assignments = module === 'ppl'
+        ? [item.pembimbingLapangan]
+        : module === 'ujikom'
+          ? [item.penguji1, item.penguji2]
+          : [item.pembimbing1, item.pembimbing2];
+      return assignments.map(name => String(name || '').trim() || 'Belum Ditentukan');
+    }
+
+    function getLaporanDosenOptions() {
+      const names = [
+        ...(lecturers || []).map(lecturer => lecturer.name || lecturer.nama),
+        ...(daftarDosen || []).map(lecturer => lecturer.nama),
+        ...(appData.ppl || []).map(item => item.pembimbingLapangan),
+        ...(appData.ujikom || []).flatMap(item => [item.penguji1, item.penguji2]),
+        ...(appData.skripsiJudul || []).flatMap(item => [item.pembimbing1, item.pembimbing2]),
+        ...(appData.sidangAkhir || []).flatMap(item => [item.pembimbing1, item.pembimbing2])
+      ].map(name => String(name || '').trim()).filter(Boolean);
+      return [...new Set(names)].sort((a, b) => a.localeCompare(b, 'id'));
+    }
+
+    function getLaporanStatusOptions() {
+      const statuses = [
+        'MENUNGGU_STAF', 'MENUNGGU_KAPRODI', 'DISETUJUI', 'REVISI', 'DITOLAK', 'Aktif',
+        ...(appData.ppl || []).map(item => item.status),
+        ...(appData.ujikom || []).map(item => item.status),
+        ...(appData.skripsiJudul || []).map(item => item.status),
+        ...(appData.sidangAkhir || []).map(item => item.status),
+        ...(appData.mahasiswaAktif || []).map(item => item.status || 'Aktif')
+      ].map(status => String(status || '').trim()).filter(Boolean);
+      return [...new Set(statuses)].sort((a, b) => getLaporanStatusLabel(a).localeCompare(getLaporanStatusLabel(b), 'id'))
+        .map(status => [status, getLaporanStatusLabel(status)]);
+    }
+
+    function getLaporanFilteredRecords(module) {
+      const records = appData[module] || [];
+      return records.filter(item => {
+        if (laporanFilters.status !== 'ALL' && String(item.status || 'Aktif') !== laporanFilters.status) return false;
+        if (laporanFilters.angkatanKelas !== 'ALL' && getLaporanAngkatanKelas(item).value !== laporanFilters.angkatanKelas) return false;
+        if (laporanFilters.gelombang !== 'ALL' && (module !== 'ujikom' || getUjikomGelombang(item) !== laporanFilters.gelombang)) return false;
+        if (laporanFilters.dosen !== 'ALL' && !getLaporanDosenNames(item, module).includes(laporanFilters.dosen)) return false;
+        return true;
+      });
+    }
+
+    function getLaporanKpis() {
+      const students = (appData.mahasiswaAktif || []).filter(student => normalizeMahasiswaStatus(student.status) === 'Aktif');
+      const ppl = appData.ppl || [];
+      const ujikom = (appData.ujikom || []).map(normalizeUjikomRecord);
+      const titles = appData.skripsiJudul || [];
+      const sidang = appData.sidangAkhir || [];
+      const cohorts = new Set(students.map(student => student.angkatan).filter(Boolean));
+      const classes = new Set(students.map(student => student.kelas || student.sistemKuliah).filter(Boolean));
+      const waveCounts = new Map();
+      ujikom.forEach(item => {
+        const wave = getUjikomGelombang(item);
+        waveCounts.set(wave, (waveCounts.get(wave) || 0) + 1);
+      });
+      const waveSummary = [...waveCounts.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([wave, count]) => `G${wave}: ${count}`).join(' • ') || 'Belum ada peserta';
+      const titleCount = titles.reduce((count, item) => count + getSkripsiJudulProposals(item).length, 0);
+      const assignedPpl = ppl.filter(item => item.instansi || item.pembimbingLapangan).length;
+      const approvedUjikom = ujikom.filter(item => item.status === 'DISETUJUI').length;
+      return [
+        { label: 'Total Mahasiswa Aktif', value: students.length || 0, detail: `${cohorts.size || 0} angkatan • ${classes.size || 0} kelas`, icon: 'graduation-cap', tone: 'emerald' },
+        { label: 'Peserta PPL', value: ppl.length || 0, detail: `${assignedPpl} sudah memiliki penempatan/pembimbing`, icon: 'briefcase-business', tone: 'teal' },
+        { label: 'Uji Komprehensif', value: ujikom.length || 0, detail: `${waveSummary} • ${approvedUjikom} disetujui`, icon: 'clipboard-check', tone: 'cyan' },
+        { label: 'Judul & Sidang Akhir', value: (titles.length + sidang.length) || 0, detail: `${titleCount} usulan judul • ${sidang.length} peserta sidang`, icon: 'file-check-2', tone: 'mint' }
+      ];
+    }
+
+    function renderLaporanKpiCard(metric) {
+      const tones = {
+        emerald: 'bg-emerald-50 text-emerald-800 border-emerald-100',
+        teal: 'bg-teal-50 text-teal-800 border-teal-100',
+        cyan: 'bg-cyan-50 text-cyan-800 border-cyan-100',
+        mint: 'bg-green-50 text-green-800 border-green-100'
+      };
+      return `<article class="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-soft sm:p-5"><div class="flex items-start justify-between gap-3"><div class="min-w-0"><p class="text-xs font-semibold text-slate-500">${htmlEscape(metric.label)}</p><p class="mt-2 font-display text-2xl font-bold text-slate-900">${Number(metric.value) || 0}</p></div><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${tones[metric.tone]}"><i data-lucide="${metric.icon}" class="h-5 w-5"></i></span></div><p class="mt-3 text-[11px] leading-relaxed text-slate-500">${htmlEscape(metric.detail)}</p></article>`;
+    }
+
+    function getLaporanPplRows() {
+      return getLaporanFilteredRecords('ppl').map((item, index) => {
+        const legacyDates = parseLegacyPplPeriode(item.periode || '');
+        const mulai = item.tanggalMulai || legacyDates.tanggalMulai;
+        const akhir = item.tanggalAkhir || legacyDates.tanggalAkhir;
+        const tanggal = mulai || akhir ? `${mulai ? formatPplDateForDisplay(mulai) : '—'} s.d. ${akhir ? formatPplDateForDisplay(akhir) : '—'}` : item.periode || 'Belum ditentukan';
+        return [index + 1, item.nama || '-', item.nim || '-', item.instansi || 'Belum ditentukan', item.pembimbingLapangan || 'Belum Ditentukan', tanggal, getLaporanStatusLabel(item.status)];
+      });
+    }
+
+    function getLaporanUjikomRows() {
+      return getLaporanFilteredRecords('ujikom').map((source, index) => {
+        const item = normalizeUjikomRecord(source);
+        return [index + 1, item.nim || '-', item.nama || '-', `Gelombang ${getUjikomGelombang(item)} • ${getUjikomGelombangSchedule(item.gelombang)}`, item.penguji1 || 'Belum Ditentukan', item.penguji2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)];
+      });
+    }
+
+    function getLaporanJudulRows() {
+      return getLaporanFilteredRecords('skripsiJudul').map((item, index) => [index + 1, item.nim || '-', item.nama || '-', getSkripsiJudulProposals(item).map((title, titleIndex) => `${titleIndex + 1}. ${title}`).join('\n') || 'Belum ada usulan judul', getLaporanStatusLabel(item.status)]);
+    }
+
+    function getLaporanSidangRows() {
+      return getLaporanFilteredRecords('sidangAkhir').map((item, index) => [index + 1, item.nim || '-', item.nama || '-', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]);
+    }
+
+    function getLaporanDosenRows() {
+      const counts = new Map();
+      const getCount = name => {
+        if (!counts.has(name)) counts.set(name, { name, ppl: 0, ujikom1: 0, ujikom2: 0, skripsi1: 0, skripsi2: 0 });
+        return counts.get(name);
+      };
+      getLaporanFilteredRecords('ppl').forEach(item => { if (item.pembimbingLapangan && item.pembimbingLapangan !== 'Belum Ditentukan') getCount(item.pembimbingLapangan).ppl++; });
+      getLaporanFilteredRecords('ujikom').forEach(item => {
+        if (item.penguji1 && item.penguji1 !== 'Belum Ditentukan') getCount(item.penguji1).ujikom1++;
+        if (item.penguji2 && item.penguji2 !== 'Belum Ditentukan') getCount(item.penguji2).ujikom2++;
+      });
+      ['skripsiJudul', 'sidangAkhir'].forEach(module => getLaporanFilteredRecords(module).forEach(item => {
+        if (item.pembimbing1 && item.pembimbing1 !== 'Belum Ditentukan') getCount(item.pembimbing1).skripsi1++;
+        if (item.pembimbing2 && item.pembimbing2 !== 'Belum Ditentukan') getCount(item.pembimbing2).skripsi2++;
+      }));
+      return [...counts.values()].filter(item => laporanFilters.dosen === 'ALL' || item.name === laporanFilters.dosen)
+        .sort((a, b) => a.name.localeCompare(b.name, 'id'))
+        .map((item, index) => [index + 1, item.name, item.ppl, item.ujikom1, item.ujikom2, item.skripsi1, item.skripsi2, item.ppl + item.ujikom1 + item.ujikom2 + item.skripsi1 + item.skripsi2]);
+    }
+
+    function renderLaporanTable(title, headers, rows, emptyMessage = 'Tidak ada data untuk filter yang dipilih.') {
+      const minWidth = Math.max(760, headers.length * 140);
+      return `<section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h3 class="font-display text-sm font-bold text-slate-900">${htmlEscape(title)}</h3><span class="shrink-0 rounded-lg border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">${rows.length} data</span></div><div class="overflow-x-auto"><table class="w-full text-left text-xs" style="min-width:${minWidth}px"><thead class="border-b border-slate-200 bg-[#f9fbfa] text-slate-600"><tr>${headers.map(header => `<th class="px-3 py-3 font-semibold first:pl-5">${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-100">${rows.length ? rows.map(row => `<tr class="align-top hover:bg-emerald-50/30">${row.map(value => `<td class="whitespace-pre-line px-3 py-3 text-slate-700 first:pl-5">${htmlEscape(value)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${headers.length}" class="px-5 py-10 text-center text-slate-500">${htmlEscape(emptyMessage)}</td></tr>`}</tbody></table></div></section>`;
+    }
+
+    function setLaporanTab(tab) {
+      laporanActiveTab = tab;
+      laporanFilters.modul = ({ ringkasan: 'ALL', ppl: 'ppl', ujikom: 'ujikom', judulSidang: 'ALL', dosen: 'dosen' })[tab] || 'ALL';
+      renderCurrentView(false);
+    }
+
+    function setLaporanFilter(key, value) {
+      laporanFilters[key] = value;
+      if (key === 'modul') laporanActiveTab = ({ ALL: 'ringkasan', ppl: 'ppl', ujikom: 'ujikom', skripsiJudul: 'judulSidang', sidangAkhir: 'judulSidang', dosen: 'dosen' })[value] || 'ringkasan';
+      renderCurrentView(false);
+    }
+
+    function resetLaporanFilters() {
+      laporanFilters = { modul: 'ALL', gelombang: 'ALL', status: 'ALL', angkatanKelas: 'ALL', dosen: 'ALL' };
+      laporanActiveTab = 'ringkasan';
+      renderCurrentView(false);
+    }
+
+    function getLaporanActiveReport() {
+      if (laporanActiveTab === 'ppl') return { title: 'REKAP PESERTA PPL', headers: ['No', 'Nama', 'NIM', 'Instansi', 'Dosen Pembimbing', 'Tanggal Mulai / Akhir', 'Status'], rows: getLaporanPplRows() };
+      if (laporanActiveTab === 'ujikom') return { title: 'REKAP PESERTA UJI KOMPREHENSIF', headers: ['No', 'NIM', 'Nama', 'Gelombang & Jadwal', 'Penguji 1', 'Penguji 2', 'Status'], rows: getLaporanUjikomRows() };
+      if (laporanActiveTab === 'judulSidang') {
+        const rows = [];
+        if (laporanFilters.modul === 'ALL' || laporanFilters.modul === 'skripsiJudul') getLaporanFilteredRecords('skripsiJudul').forEach((item, index) => rows.push(['Pengajuan Judul', index + 1, item.nim || '-', item.nama || '-', getSkripsiJudulProposals(item).map((title, titleIndex) => `${titleIndex + 1}. ${title}`).join('\n') || 'Belum ada usulan judul', '—', getLaporanStatusLabel(item.status)]));
+        if (laporanFilters.modul === 'ALL' || laporanFilters.modul === 'sidangAkhir') getLaporanFilteredRecords('sidangAkhir').forEach((item, index) => rows.push(['Sidang Akhir', index + 1, item.nim || '-', item.nama || '-', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]));
+        return { title: 'REKAP PENGAJUAN JUDUL & SIDANG AKHIR', headers: ['Modul', 'No', 'NIM', 'Nama', 'Usulan Judul / Pembimbing 1', 'Pembimbing 2', 'Status'], rows };
+      }
+      if (laporanActiveTab === 'dosen') return { title: 'REKAP SEBARAN DOSEN', headers: ['No', 'Nama Dosen', 'Pembimbing PPL', 'Penguji 1 Ujikom', 'Penguji 2 Ujikom', 'Pembimbing Skripsi 1', 'Pembimbing Skripsi 2', 'Total Keterlibatan'], rows: getLaporanDosenRows() };
+      return { title: 'RINGKASAN LAPORAN PROGRAM STUDI', headers: ['Modul', 'Jumlah Data', 'Isi Rekap'], rows: [['PPL', getLaporanFilteredRecords('ppl').length, 'Peserta, penempatan, pembimbing, status'], ['Uji Komprehensif', getLaporanFilteredRecords('ujikom').length, 'Gelombang, jadwal, penguji, status'], ['Pengajuan Judul', getLaporanFilteredRecords('skripsiJudul').length, 'Usulan judul skripsi yang masuk'], ['Sidang Akhir', getLaporanFilteredRecords('sidangAkhir').length, 'Peserta dan pembimbing skripsi']] };
+    }
+
+    function renderLaporanActiveContent() {
+      if (laporanActiveTab === 'ppl') return renderLaporanTable('Rekap PPL', ['No', 'Nama', 'NIM', 'Instansi', 'Dosen Pembimbing', 'Tanggal Mulai / Akhir', 'Status'], getLaporanPplRows());
+      if (laporanActiveTab === 'ujikom') return renderLaporanTable('Rekap Uji Komprehensif', ['No', 'NIM', 'Nama', 'Gelombang & Jadwal', 'Penguji 1', 'Penguji 2', 'Status'], getLaporanUjikomRows());
+      if (laporanActiveTab === 'judulSidang') {
+        const showJudul = laporanFilters.modul === 'ALL' || laporanFilters.modul === 'skripsiJudul';
+        const showSidang = laporanFilters.modul === 'ALL' || laporanFilters.modul === 'sidangAkhir';
+        return `<div class="space-y-4">${showJudul ? renderLaporanTable('Rekap Pengajuan Judul Skripsi', ['No', 'NIM', 'Nama', 'Daftar Usulan Judul', 'Status'], getLaporanJudulRows()) : ''}${showSidang ? renderLaporanTable('Rekap Sidang Akhir', ['No', 'NIM', 'Nama', 'Pembimbing Skripsi 1', 'Pembimbing Skripsi 2', 'Status'], getLaporanSidangRows()) : ''}</div>`;
+      }
+      if (laporanActiveTab === 'dosen') return renderLaporanTable('Rekap Sebaran Dosen', ['No', 'Nama Dosen', 'Pembimbing PPL', 'Penguji 1 Ujikom', 'Penguji 2 Ujikom', 'Pembimbing Skripsi 1', 'Pembimbing Skripsi 2', 'Total'], getLaporanDosenRows());
+      const summaryRows = [['PPL', getLaporanFilteredRecords('ppl').length, 'Peserta, penempatan, pembimbing, status'], ['Uji Komprehensif', getLaporanFilteredRecords('ujikom').length, 'Gelombang, jadwal, penguji, status'], ['Pengajuan Judul', getLaporanFilteredRecords('skripsiJudul').length, 'Usulan judul skripsi yang masuk'], ['Sidang Akhir', getLaporanFilteredRecords('sidangAkhir').length, 'Peserta dan pembimbing skripsi']];
+      return renderLaporanTable('Ringkasan Modul', ['Modul', 'Jumlah Pengajuan', 'Isi Rekap'], summaryRows);
+    }
+
+    function renderLaporanView() {
+      const kpis = getLaporanKpis();
+      const activeFilters = Object.values(laporanFilters).filter(value => value !== 'ALL').length;
+      const moduleOptions = [['ppl', 'PPL'], ['ujikom', 'Uji Komprehensif'], ['skripsiJudul', 'Pengajuan Judul'], ['sidangAkhir', 'Sidang Akhir'], ['dosen', 'Sebaran Dosen']];
+      const reportWaves = [...new Set([...getUjikomGelombangNumbers(), ...(appData.ujikom || []).map(getUjikomGelombang)])].sort((a, b) => Number(a) - Number(b));
+      const waveOptions = reportWaves.map(wave => [wave, getUjikomGelombangLabel(wave)]);
+      const cohortOptions = getLaporanCohortOptions();
+      const statusOptions = getLaporanStatusOptions().map(([value, label]) => [value, label]);
+      const lecturerOptions = getLaporanDosenOptions().map(name => [name, name]);
+      const select = (key, label, allLabel, options) => `<label class="block text-xs font-semibold text-slate-600">${label}<select id="laporan-filter-${key}" onchange="setLaporanFilter('${key}', this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"><option value="ALL">${allLabel}</option>${options.map(([value, text]) => `<option value="${htmlEscape(value)}" ${laporanFilters[key] === value ? 'selected' : ''}>${htmlEscape(text)}</option>`).join('')}</select></label>`;
+      const tabs = [['ringkasan', 'Ringkasan'], ['ppl', 'PPL'], ['ujikom', 'Uji Komprehensif'], ['judulSidang', 'Judul & Sidang'], ['dosen', 'Sebaran Dosen']];
+      return `<div class="space-y-5"><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">${kpis.map(renderLaporanKpiCard).join('')}</section><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-4 sm:px-5"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-display text-sm font-bold text-slate-900">Filter & Ekspor Laporan</h2><p class="mt-1 text-xs text-slate-500">Rekap diperbarui langsung dari data modul.</p></div><div class="flex items-center gap-2"><button onclick="${activeFilters ? 'resetLaporanFilters()' : 'setLaporanTab(\'ringkasan\')'}" class="btn-press rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">${activeFilters ? 'Reset Filter' : 'Bersihkan'}</button><div class="relative"><button type="button" onclick="toggleLaporanExportDropdown(event)" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export${activeFilters ? `<span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1 text-[10px]">${activeFilters}</span>` : ''}<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></button><div id="laporan-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] z-30 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportLaporanExcel()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Excel (.xlsx)</button><button onclick="exportLaporanWord()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Word (.docx)</button><button onclick="exportLaporanPdf()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export PDF (Cetak / Simpan PDF)</button></div></div></div></div><div class="grid grid-cols-1 gap-3 border-b border-slate-100 bg-[#f9fbfa] px-4 py-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 sm:px-5">${select('modul', 'Modul / Jenis Laporan', 'Semua Modul', moduleOptions)}${select('gelombang', 'Gelombang', 'Semua Gelombang', waveOptions)}${select('status', 'Status', 'Semua Status', statusOptions)}${select('angkatanKelas', 'Angkatan / Kelas', 'Semua Angkatan / Kelas', cohortOptions)}${select('dosen', 'Dosen', 'Semua Dosen', lecturerOptions)}</div><div class="flex gap-1 overflow-x-auto px-3 pt-2" role="tablist">${tabs.map(([tab, label]) => `<button role="tab" aria-selected="${laporanActiveTab === tab}" onclick="setLaporanTab('${tab}')" class="shrink-0 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${laporanActiveTab === tab ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-500 hover:text-emerald-800'}">${label}</button>`).join('')}</div></section><div id="laporan-active-content" class="space-y-4">${renderLaporanActiveContent()}</div></div>`;
+    }
+
+    function toggleLaporanExportDropdown(event) {
+      event?.stopPropagation();
+      document.getElementById('laporan-export-dropdown')?.classList.toggle('hidden');
+    }
+
+    function closeLaporanExportDropdown() {
+      document.getElementById('laporan-export-dropdown')?.classList.add('hidden');
+    }
+
+    function getLaporanExportRows(report) {
+      return report.rows.length ? report.rows : [report.headers.map((_, index) => index === 0 ? '—' : index === 1 ? 'Belum ada data laporan.' : '—')];
+    }
+
+    async function exportLaporanExcel() {
+      closeLaporanExportDropdown();
+      await ensureDocumentSettingsLoaded();
+      const report = getLaporanActiveReport();
+      const rows = getLaporanExportRows(report);
+      const approval = getUjikomExportApproval();
+      const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
+      const logoImage = await normalizeExportImageDataUrl(kopSettings.logo);
+      const signatureImage = await normalizeExportImageDataUrl(approval.signature);
+      if (window.ExcelJS) {
+        try {
+          const workbook = new ExcelJS.Workbook();
+          const worksheet = workbook.addWorksheet('Rekap Laporan', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+          worksheet.columns = report.headers.map((_, index) => ({ width: index === 0 ? 20 : index === 1 ? 9 : 26 }));
+          const addImage = (dataUrl, options) => {
+            const match = String(dataUrl || '').match(/^data:image\/(png|jpe?g);base64,/i);
+            if (!match) return false;
+            const imageId = workbook.addImage({ base64: dataUrl, extension: match[1].toLowerCase().replace('jpg', 'jpeg') });
+            worksheet.addImage(imageId, options);
+            return true;
+          };
+          let cursor = 1;
+          const fullImageAdded = kopSettings.mode === 'image' && kopSettings.fullImage && addImage(fullKopImage, { tl: { col: 0, row: 0 }, ext: { width: 900 * Math.min(100, Number(kopSettings.width) || 100) / 100, height: Math.max(70, (Number(kopSettings.height) || 2.4) * 37.8) } });
+          if (fullImageAdded) {
+            for (let row = 1; row <= 6; row++) worksheet.getRow(row).height = 18;
+            cursor = 7;
+          } else {
+            (kopSettings.rows || defaultKopSettings.rows).forEach((line, index) => {
+              const rowNumber = index + 1;
+              worksheet.mergeCells(rowNumber, 2, rowNumber, report.headers.length);
+              const cell = worksheet.getCell(rowNumber, 2);
+              cell.value = line.text || '';
+              cell.font = { name: line.font || 'Times New Roman', size: Number(line.size) || 10, bold: line.style === 'bold', italic: line.style === 'italic', color: { argb: `FF${/^#[0-9a-f]{6}$/i.test(line.color) ? line.color.slice(1) : '000000'}` } };
+              cell.alignment = { horizontal: 'center', vertical: 'middle' };
+              worksheet.getRow(rowNumber).height = Math.max(18, (Number(line.size) || 10) * 1.6);
+            });
+            if (logoImage) addImage(logoImage, { tl: { col: 0, row: 0 }, ext: { width: 68, height: 68 } });
+            cursor = Math.max(7, (kopSettings.rows || defaultKopSettings.rows).length + 2);
+          }
+          worksheet.mergeCells(cursor, 1, cursor, report.headers.length);
+          const titleCell = worksheet.getCell(cursor++, 1);
+          titleCell.value = report.title;
+          titleCell.font = { name: 'Times New Roman', size: 15, bold: true };
+          titleCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          worksheet.getRow(titleCell.row).height = 30;
+          cursor++;
+          const headerRow = worksheet.getRow(cursor++);
+          report.headers.forEach((header, index) => {
+            const cell = headerRow.getCell(index + 1);
+            cell.value = header;
+            cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF064E3B' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE7F5EF' } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+            cell.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
+          });
+          rows.forEach(row => {
+            const excelRow = worksheet.getRow(cursor++);
+            row.forEach((value, index) => {
+              const cell = excelRow.getCell(index + 1);
+              cell.value = String(value ?? '');
+              cell.font = { name: 'Times New Roman', size: 10 };
+              cell.alignment = { vertical: 'top', wrapText: true };
+              cell.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
+            });
+          });
+          cursor += 2;
+          const placeRow = worksheet.getRow(cursor++);
+          worksheet.mergeCells(placeRow.number, Math.max(1, report.headers.length - 2), placeRow.number, report.headers.length);
+          placeRow.getCell(Math.max(1, report.headers.length - 2)).value = `${approval.place}, ${approval.date}`;
+          placeRow.getCell(Math.max(1, report.headers.length - 2)).alignment = { horizontal: 'center' };
+          const roleRow = worksheet.getRow(cursor++);
+          worksheet.mergeCells(roleRow.number, Math.max(1, report.headers.length - 2), roleRow.number, report.headers.length);
+          roleRow.getCell(Math.max(1, report.headers.length - 2)).value = approval.role;
+          roleRow.getCell(Math.max(1, report.headers.length - 2)).alignment = { horizontal: 'center' };
+          if (signatureImage && report.headers.length >= 3) addImage(signatureImage, { tl: { col: report.headers.length - 2, row: cursor - 1 }, ext: { width: 110, height: 56 } });
+          cursor += 3;
+          const signColumn = Math.max(1, report.headers.length - 2);
+          const nameRow = worksheet.getRow(cursor++);
+          worksheet.mergeCells(nameRow.number, signColumn, nameRow.number, report.headers.length);
+          nameRow.getCell(signColumn).value = approval.name;
+          nameRow.getCell(signColumn).font = { name: 'Times New Roman', size: 10, bold: true, underline: true };
+          nameRow.getCell(signColumn).alignment = { horizontal: 'center' };
+          const identityRow = worksheet.getRow(cursor++);
+          worksheet.mergeCells(identityRow.number, signColumn, identityRow.number, report.headers.length);
+          identityRow.getCell(signColumn).value = `${approval.identityLabel}. ${approval.identity}`;
+          identityRow.getCell(signColumn).alignment = { horizontal: 'center' };
+          worksheet.pageSetup.printArea = `A1:${String.fromCharCode(64 + report.headers.length)}${cursor}`;
+          const buffer = await workbook.xlsx.writeBuffer();
+          const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+          const link = document.createElement('a'); link.href = url; link.download = 'laporan_program_studi.xlsx'; document.body.appendChild(link); link.click(); link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('Laporan berhasil diekspor ke Excel.', 'success');
+          return;
+        } catch (error) {
+          console.error('Gagal membuat laporan XLSX', error);
+          showToast('Excel bergaya gagal dibuat. Mencoba ekspor tabel dasar.', 'warning');
+        }
+      }
+      if (!window.XLSX) { showToast('Generator Excel belum tersedia.', 'error'); return; }
+      const kopRows = (kopSettings.rows || defaultKopSettings.rows).map(row => [row.text || '']);
+      const worksheet = XLSX.utils.aoa_to_sheet([...kopRows, [''], [report.title], [''], [report.headers], ...rows, [], [`${approval.place}, ${approval.date}`], [approval.role], [], [], [], [approval.name], [`${approval.identityLabel}. ${approval.identity}`]]);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Laporan');
+      XLSX.writeFile(workbook, 'laporan_program_studi.xlsx');
+      showToast('Laporan berhasil diekspor ke Excel.', 'success');
+    }
+
+    async function exportLaporanWord() {
+      closeLaporanExportDropdown();
+      await ensureDocumentSettingsLoaded();
+      if (!window.docx) { showToast('Generator Word belum tersedia.', 'error'); return; }
+      try {
+        const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, AlignmentType, WidthType, BorderStyle, Header } = window.docx;
+        const report = getLaporanActiveReport();
+        const rows = getLaporanExportRows(report);
+        const approval = getUjikomExportApproval();
+        const font = 'Times New Roman';
+        const border = { style: BorderStyle.SINGLE, size: 1, color: 'B8C7C0' };
+        const borders = { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border };
+        const invisibleBorders = Object.fromEntries(Object.keys(borders).map(key => [key, { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }]));
+        const paragraph = (value, { run = {}, ...options } = {}) => new Paragraph({ children: [new TextRun({ text: String(value ?? ''), font, size: 20, ...run })], spacing: { after: 100 }, ...options });
+        const imageRun = (dataUrl, width = 64, height = 64) => {
+          const base64 = String(dataUrl || '').split(',')[1];
+          if (!base64) return null;
+          return new ImageRun({ data: Uint8Array.from(atob(base64), character => character.charCodeAt(0)), transformation: { width, height } });
+        };
+        const fullKopImage = await normalizeExportImageDataUrl(kopSettings.fullImage);
+        const logoImage = await normalizeExportImageDataUrl(kopSettings.logo);
+        const signatureImage = await normalizeExportImageDataUrl(approval.signature);
+        const headerChildren = [];
+        if (kopSettings.mode === 'image' && kopSettings.fullImage) {
+          const image = imageRun(fullKopImage, 680 * Math.min(100, Number(kopSettings.width) || 100) / 100, Math.max(50, (Number(kopSettings.height) || 2.4) * 37.8));
+          if (image) headerChildren.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [image] }));
+        } else {
+          const kopRows = (kopSettings.rows || defaultKopSettings.rows).map(row => new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: row.text || '', font: row.font || font, size: (Number(row.size) || 10) * 2, bold: row.style === 'bold', italics: row.style === 'italic', color: /^#[0-9a-f]{6}$/i.test(row.color) ? row.color.slice(1) : '000000' })], spacing: { after: 0 } }));
+          const logo = imageRun(logoImage);
+          headerChildren.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [1300, 9500], borders: invisibleBorders, rows: [new TableRow({ children: [new TableCell({ width: { size: 14, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: logo ? [logo] : [new TextRun('')] })] }), new TableCell({ width: { size: 86, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: kopRows })] })] }));
+        }
+        const tableRows = [new TableRow({ tableHeader: true, children: report.headers.map(header => new TableCell({ borders, children: [paragraph(header, { alignment: AlignmentType.CENTER, run: { bold: true } })] })) }), ...rows.map(row => new TableRow({ children: row.map(value => new TableCell({ borders, children: [paragraph(value)] })) }))];
+        const children = [paragraph(report.title, { alignment: AlignmentType.CENTER, spacing: { before: 240, after: 260 }, run: { bold: true, size: 28 } }), new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: tableRows }), paragraph(`${approval.place}, ${approval.date}`, { alignment: AlignmentType.RIGHT, spacing: { before: 340, after: 80 } }), paragraph(approval.role, { alignment: AlignmentType.RIGHT, spacing: { after: 0 } })];
+        const signature = imageRun(signatureImage, 112, 56);
+        children.push(signature ? new Paragraph({ alignment: AlignmentType.RIGHT, children: [signature] }) : paragraph('\n\n\n', { alignment: AlignmentType.RIGHT, spacing: { after: 0 } }));
+        children.push(paragraph(approval.name, { alignment: AlignmentType.RIGHT, run: { bold: true, underline: {} }, spacing: { after: 0 } }), paragraph(`${approval.identityLabel}. ${approval.identity}`, { alignment: AlignmentType.RIGHT }));
+        const documentFile = new Document({ sections: [{ properties: { page: { size: { width: 16838, height: 11906 }, margin: { top: 1500, bottom: 1300, left: 850, right: 850 } } }, headers: { default: new Header({ children: headerChildren }) }, children }] });
+        const blob = await Packer.toBlob(documentFile);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a'); link.href = url; link.download = 'laporan_program_studi.docx'; document.body.appendChild(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Laporan berhasil diekspor ke Word.', 'success');
+      } catch (error) {
+        console.error('Gagal membuat laporan DOCX', error);
+        showToast('Dokumen Word gagal dibuat. Periksa konfigurasi kop dan coba kembali.', 'error');
+      }
+    }
+
+    async function exportLaporanPdf() {
+      closeLaporanExportDropdown();
+      const printWindow = window.open('', '_blank', 'width=1100,height=800');
+      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
+      await ensureDocumentSettingsLoaded();
+      const report = getLaporanActiveReport();
+      const rows = getLaporanExportRows(report);
+      const approval = getUjikomExportApproval();
+      const header = `<tr>${report.headers.map(label => `<th>${htmlEscape(label)}</th>`).join('')}</tr>`;
+      const body = rows.map(row => `<tr>${row.map(value => `<td>${htmlEscape(value)}</td>`).join('')}</tr>`).join('');
+      const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan pengesahan" style="max-height:20mm;max-width:45mm;object-fit:contain">` : '';
+      const content = `<article class="document-page landscape">${renderKopHtml()}<h1 class="attachment-title">${htmlEscape(report.title)}</h1><table class="doc-table"><thead>${header}</thead><tbody>${body}</tbody></table><div class="sign-block">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
+      openPplPrintDocument(report.title, content, true, printWindow);
     }
 
     // -------------------------------------------------------------------------
@@ -4606,6 +5287,7 @@
       } catch (error) {
         showToast(error.message, 'error');
       }
+      if (currentView === 'laporan') renderCurrentView(false);
     }
 
     function toggleSelectedMahasiswa(nim, checked) {
@@ -6562,22 +7244,6 @@
       showToast(actionDesc, newStatus === 'REVISI' || newStatus === 'DITOLAK' ? 'warning' : 'success');
     }
 
-    function exportLaporanCSV(filename) {
-      const headers = ['ID_Dosen', 'Nama_Dosen', 'Bidang_Keahlian', 'Beban_Bimbingan', 'Kuota_Maksimal'];
-      const rows = daftarDosen.map(d => [d.id, `"${d.nama}"`, `"${d.bidang}"`, d.beban, d.kuota]);
-      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('Rekap beban bimbingan dosen berhasil diunduh.', 'success');
-    }
-
     // =========================================================================
     // 8. TOAST NOTIFICATION SYSTEM
     // =========================================================================
@@ -6668,7 +7334,7 @@
       loadPublicPortalLinks();
       loadUjikomGelombangSettings();
       loadAcademicWorkflows().then(() => {
-        if (['ppl','kkn','ujikom','skripsi-judul','sempro','sidang-akhir'].includes(window.location.pathname.replace(/^\//, ''))) {
+        if (['ppl','kkn','ujikom','skripsi-judul','sempro','sidang-akhir','laporan'].includes(window.location.pathname.replace(/^\//, ''))) {
           renderCurrentView(false);
         }
       });
