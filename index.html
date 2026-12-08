@@ -3682,7 +3682,6 @@
 
       const headers = [...headerRow.children];
       headers.forEach(header => header.classList.remove('text-right'));
-      headers.forEach(header => header.classList.add('text-center', 'align-middle'));
       const nameIndex = headers.findIndex(cell => cell.textContent.trim() === 'Nama');
       const instansiIndex = headers.findIndex(cell => cell.textContent.trim() === 'Instansi & Lokasi PPL');
       if (nameIndex < 0 || instansiIndex < 0) return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
@@ -3696,6 +3695,16 @@
       locationHeader.className = 'py-3.5 px-3';
       locationHeader.textContent = 'Lokasi';
       headers[instansiIndex].after(locationHeader);
+
+      const alignedHeaders = [...headerRow.children];
+      const leftAlignedColumns = new Set(['Nama', 'Instansi', 'Lokasi', 'Dosen Pembimbing', 'Status']);
+      alignedHeaders.forEach(header => {
+        header.classList.add('align-middle', 'text-center');
+        if (leftAlignedColumns.has(header.textContent.trim())) {
+          header.classList.remove('text-center');
+          header.classList.add('text-left');
+        }
+      });
 
       table.classList.replace('min-w-[980px]', 'min-w-[1180px]');
       table.querySelectorAll('tbody tr').forEach(row => {
@@ -3731,9 +3740,20 @@
         }
         institutionCell.after(locationCell);
       });
-      table.querySelectorAll('tbody td').forEach(cell => {
-        cell.classList.remove('align-top', 'text-right');
-        cell.classList.add('align-middle', 'text-center');
+      table.querySelectorAll('tbody tr').forEach(row => {
+        [...row.children].forEach((cell, index) => {
+          const column = alignedHeaders[index]?.textContent.trim();
+          cell.classList.remove('align-top', 'text-right');
+          cell.classList.add('align-middle', 'text-center');
+          if (leftAlignedColumns.has(column)) {
+            cell.classList.remove('text-center');
+            cell.classList.add('text-left');
+          }
+        });
+      });
+      table.querySelectorAll('tbody td:nth-child(8) > div').forEach(group => {
+        group.classList.remove('justify-center');
+        group.classList.add('justify-start');
       });
       table.querySelectorAll('tbody td:last-child > div').forEach(group => {
         group.classList.remove('justify-end');
