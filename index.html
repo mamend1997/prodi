@@ -2270,7 +2270,7 @@
     }
 
     async function syncRouteFromUrl(initial = false) {
-      const publicMatch = window.location.pathname.toLowerCase().match(/^\/portal\/([^/]+)\/([^/]+)\/?$/);
+      const publicMatch = window.location.pathname.match(/^\/portal\/([^/]+)\/([^/]+)\/?$/i);
       if (publicMatch) {
         await loadPublicPortalLinks();
         await loadIdentitiesFromDatabase();
@@ -3512,6 +3512,7 @@
                             item.nim.toLowerCase().includes(q) ||
                             (item.instansi && item.instansi.toLowerCase().includes(q)) ||
                             (item.judul && item.judul.toLowerCase().includes(q)) ||
+                            (dataKey === 'skripsiJudul' && getSkripsiJudulProposals(item).some(value => value.toLowerCase().includes(q))) ||
                             (item.skema && item.skema.toLowerCase().includes(q)) ||
                             (item.lokasiDesa && item.lokasiDesa.toLowerCase().includes(q)) ||
                             (dataKey === 'sidangAkhir' && [item.pembimbing1, item.pembimbing2].some(value => String(value || '').toLowerCase().includes(q))) ||
@@ -3526,6 +3527,7 @@
 
       if (dataKey === 'ppl') return renderPplTableView(filteredList, rawList);
       if (dataKey === 'ujikom') return renderUjikomTableView(filteredList, rawList);
+      if (dataKey === 'skripsiJudul') return renderSkripsiJudulTableView(filteredList, rawList);
       if (dataKey === 'sidangAkhir') return renderSidangAkhirTableView(filteredList, rawList);
 
       const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds[dataKey]?.has(item.id));
@@ -3598,6 +3600,16 @@
         ${filteredList.length ? filteredList.map((item, index) => `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('sidangAkhir', '${item.id}', this.checked)" ${selectedServiceIds.sidangAkhir?.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600 align-top">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</td><td class="py-4 px-4 align-top">${renderStatusBadge(item.status)}</td><td class="py-4 px-4 align-top"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('sidangAkhir', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openSidangAkhirEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button><button onclick="openDeleteSidangAkhirConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus</button></div></td></tr>`).join('') : '<tr><td colspan="8" class="py-10 text-center text-sm text-slate-500">Tidak ada pengajuan Sidang Akhir.</td></tr>'}
         </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan Sidang Akhir', "clearServiceSelection('sidangAkhir')", "openBulkDeleteServiceConfirm('sidangAkhir')")}</div>`;
     }
+
+      function renderSkripsiJudulTableView(filteredList, rawList) {
+        const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds.skripsiJudul?.has(item.id));
+        const selectedCount = [...(selectedServiceIds.skripsiJudul || new Set())].filter(id => rawList.some(item => item.id === id)).length;
+        return `<div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+          <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, atau usulan judul..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><button onclick="openLayananSubmissionModal('skripsiJudul', 'staf')" class="btn-press inline-flex items-center gap-2 self-start px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button></div>
+          <div class="overflow-x-auto"><table class="w-full min-w-[980px] text-left border-collapse"><thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600"><th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('skripsiJudul', this.checked)" ${allVisibleSelected ? 'checked' : ''} id="select-all-skripsiJudul" class="accent-emerald-700"></th><th class="w-16 py-3.5 px-3">No</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Nama Mahasiswa</th><th class="py-3.5 px-4">Usulan Judul Skripsi</th><th class="py-3.5 px-4 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">
+          ${filteredList.length ? filteredList.map((item, index) => { const proposals = getSkripsiJudulProposals(item); return `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('skripsiJudul', '${item.id}', this.checked)" ${selectedServiceIds.skripsiJudul?.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600 align-top">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-4 align-top"><p class="font-semibold text-slate-800">${htmlEscape(proposals[0] || 'Belum ada usulan judul')}</p>${proposals.length > 1 ? `<button onclick="openDetailModal('skripsiJudul', '${item.id}')" class="mt-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900 hover:underline">${proposals.length - 1} judul lainnya</button>` : ''}</td><td class="py-4 px-4 align-top"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('skripsiJudul', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openSkripsiJudulEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button><button onclick="openDeleteSkripsiJudulConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus</button></div></td></tr>`; }).join('') : '<tr><td colspan="6" class="py-10 text-center text-sm text-slate-500">Tidak ada pengajuan judul skripsi.</td></tr>'}
+          </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan judul skripsi', "clearServiceSelection('skripsiJudul')", "openBulkDeleteServiceConfirm('skripsiJudul')")}</div>`;
+      }
 
     function openSidangAkhirEditModal(itemId) {
       const item = appData.sidangAkhir.find(record => record.id === itemId);
@@ -4239,7 +4251,7 @@
       const visible = appData[dataKey].filter(item => {
         const matchStatus = filterStatus === 'ALL' || item.status === filterStatus;
         const q = searchQuery.toLowerCase();
-        const matchSearch = !q || [item.nama, item.nim, item.instansi, item.judul, item.skema, item.lokasiDesa, item.gelombang, item.penguji1, item.penguji2, item.asesor].some(v => String(v || '').toLowerCase().includes(q));
+        const matchSearch = !q || [item.nama, item.nim, item.instansi, item.judul, ...(dataKey === 'skripsiJudul' ? getSkripsiJudulProposals(item) : []), item.skema, item.lokasiDesa, item.gelombang, item.penguji1, item.penguji2, item.asesor].some(v => String(v || '').toLowerCase().includes(q));
         return matchStatus && matchSearch;
       });
       visible.forEach(item => checked ? selectedServiceIds[dataKey].add(item.id) : selectedServiceIds[dataKey].delete(item.id));
@@ -4283,6 +4295,35 @@
     function setFilterStatus(status) {
       filterStatus = status;
       renderCurrentView(false);
+    }
+
+    function getSkripsiJudulProposals(item) {
+      const savedProposals = Array.isArray(item?.judulUsulan) ? item.judulUsulan : [];
+      const source = savedProposals.length ? savedProposals : [item?.judul];
+      return source.map(value => String(value || '').trim()).filter(Boolean);
+    }
+
+    function renderSkripsiJudulProposalFields(prefix, proposals = []) {
+      const values = [...proposals];
+      while (values.length < 3) values.push('');
+      return `<div class="sm:col-span-2 space-y-3"><div id="${prefix}-judul-proposals" class="space-y-3">${values.map((title, index) => `<label class="block text-xs font-semibold text-slate-600">Usulan Judul ${index + 1}<textarea id="${prefix}-judul-${index + 1}" data-skripsi-judul-proposal rows="2" ${index === 0 ? 'required' : ''} class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Masukkan usulan judul skripsi ${index + 1}">${htmlEscape(title)}</textarea></label>`).join('')}</div><button type="button" onclick="addSkripsiJudulProposal('${prefix}')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="plus" class="w-4 h-4"></i>Tambah Usulan Judul</button></div>`;
+    }
+
+    function addSkripsiJudulProposal(prefix) {
+      const container = document.getElementById(`${prefix}-judul-proposals`);
+      if (!container) return;
+      const number = container.querySelectorAll('[data-skripsi-judul-proposal]').length + 1;
+      const label = document.createElement('label');
+      label.className = 'block text-xs font-semibold text-slate-600';
+      label.innerHTML = `Usulan Judul ${number}<textarea id="${prefix}-judul-${number}" data-skripsi-judul-proposal rows="2" class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Masukkan usulan judul skripsi ${number}"></textarea>`;
+      container.appendChild(label);
+      refreshIcons();
+    }
+
+    function readSkripsiJudulProposals(prefix) {
+      return [...(document.getElementById(`${prefix}-judul-proposals`)?.querySelectorAll('[data-skripsi-judul-proposal]') || [])]
+        .map(input => input.value.trim())
+        .filter(Boolean);
     }
 
     function handleSearch(val) {
@@ -5418,9 +5459,11 @@
       if (instansiInput) instansiInput.value = '';
       const mahasiswaNim = document.getElementById('layanan-mahasiswa-nim');
       const mahasiswaNama = document.getElementById('layanan-mahasiswa-nama');
+      const mahasiswaNimDisplay = document.getElementById('layanan-mahasiswa-nim-display');
       const instansi = document.getElementById('layanan-instansi');
       if (mahasiswaNim) mahasiswaNim.value = '';
       if (mahasiswaNama) mahasiswaNama.value = '';
+      if (mahasiswaNimDisplay) mahasiswaNimDisplay.value = '';
       if (instansi) instansi.value = '';
       const lokasi = document.getElementById('layanan-lokasi');
       if (lokasi) lokasi.value = '';
@@ -5438,6 +5481,8 @@
       if (!input || !list) return;
       document.getElementById('layanan-mahasiswa-nim').value = '';
       document.getElementById('layanan-mahasiswa-nama').value = '';
+      const nimDisplay = document.getElementById('layanan-mahasiswa-nim-display');
+      if (nimDisplay) nimDisplay.value = '';
       pplMahasiswaIndex = -1;
       const q = String(value || '').trim().toLowerCase();
       pplMahasiswaMatches = appData.mahasiswaAktif.filter(m => !q || String(m.nama || '').toLowerCase().includes(q) || String(m.nim || '').toLowerCase().includes(q)).slice(0, 8);
@@ -5450,6 +5495,8 @@
       document.getElementById('layanan-mahasiswa-nim').value = nim;
       document.getElementById('layanan-mahasiswa-nama').value = nama;
       document.getElementById('layanan-mahasiswa-input').value = `${nama} — ${nim}`;
+      const mahasiswaNimDisplay = document.getElementById('layanan-mahasiswa-nim-display');
+      if (mahasiswaNimDisplay) mahasiswaNimDisplay.value = nim;
       const ujikomNim = document.getElementById('ujikom-form-nim');
       const ujikomNama = document.getElementById('ujikom-form-nama');
       if (ujikomNim) ujikomNim.value = nim;
@@ -5622,7 +5669,7 @@
       if (dataKey === 'ujikom') await loadUjikomGelombangSettings();
       const categoryNames = {
         ppl: 'PPL', kkn: 'KKN', ujikom: 'Uji Komprehensif',
-        skripsiJudul: 'Pengajuan Judul', skripsiSempro: 'Sempro', sidangAkhir: 'Sidang Akhir'
+        skripsiJudul: 'Judul Skripsi', skripsiSempro: 'Sempro', sidangAkhir: 'Sidang Akhir'
       };
       const firstStudent = appData.mahasiswaAktif[0];
       const lecturerOptions = (lecturers.length ? lecturers : daftarDosen.map(d => ({ id: d.id, name: d.nama })))
@@ -5649,11 +5696,7 @@
         layananUjikomIjazah = null;
         specificFields = renderUjikomFields(null, 'layanan');
       } else if (dataKey === 'skripsiJudul') {
-        specificFields = `
-          <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Usulan Judul</label><input id="layanan-judul" placeholder="Judul penelitian" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
-          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Bidang Kajian</label><input id="layanan-bidang" placeholder="Bidang kajian" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
-          <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Ringkasan</label><input id="layanan-ringkasan" placeholder="Ringkasan singkat" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
-          <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Usulan Pembimbing 1</label><select id="layanan-pembimbing" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Belum Ditentukan</option>${lecturerOptions}</select></div>`;
+        specificFields = renderSkripsiJudulProposalFields('layanan');
       } else if (dataKey === 'skripsiSempro') {
         specificFields = `
           <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Judul Proposal</label><input id="layanan-judul" placeholder="Judul proposal skripsi" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
@@ -5672,9 +5715,9 @@
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-plus" class="w-5 h-5"></i>';
       document.getElementById('modal-body').innerHTML = `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>
+          <div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>${dataKey === 'skripsiJudul' ? '<div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>' : ''}
           ${specificFields}
-          ${dataKey !== 'ujikom' ? '<div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Catatan / Keterangan</label><textarea id="layanan-catatan" rows="3" placeholder="Catatan pengajuan atau kelengkapan berkas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div>' : ''}
+          ${dataKey !== 'ujikom' && dataKey !== 'skripsiJudul' ? '<div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Catatan / Keterangan</label><textarea id="layanan-catatan" rows="3" placeholder="Catatan pengajuan atau kelengkapan berkas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div>' : ''}
         </div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveLayananSubmission('${dataKey}', '${source}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Pengajuan</button>`;
       showModalElement();
@@ -5688,7 +5731,7 @@
       };
       let nim = '';
       let nama = '';
-      if (dataKey === 'ppl' || dataKey === 'ujikom') {
+      if (dataKey === 'ppl' || dataKey === 'ujikom' || dataKey === 'skripsiJudul') {
         nim = document.getElementById('layanan-mahasiswa-nim')?.value || '';
         nama = document.getElementById('layanan-mahasiswa-nama')?.value || '';
       } else {
@@ -5696,6 +5739,8 @@
         [nim, nama] = selected.split('|');
       }
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
+      const proposedTitles = dataKey === 'skripsiJudul' ? readSkripsiJudulProposals('layanan') : [];
+      if (dataKey === 'skripsiJudul' && !proposedTitles.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
       const prefix = { ppl: 'PPL', kkn: 'KKN', ujikom: 'UJK', skripsiJudul: 'JDL', skripsiSempro: 'SMP', sidangAkhir: 'SDG' }[dataKey];
       const item = {
         id: `${prefix}-${Date.now()}`,
@@ -5722,7 +5767,7 @@
       }
       else if (dataKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('layanan-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('layanan-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('layanan-periode', 'Belum Ditentukan'), dpl: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
       else if (dataKey === 'ujikom') Object.assign(item, { gelombang: document.getElementById('layanan-ujikom-gelombang')?.value || '1', penguji1: document.getElementById('layanan-ujikom-penguji1')?.value || 'Belum Ditentukan', penguji2: document.getElementById('layanan-ujikom-penguji2')?.value || 'Belum Ditentukan', status: document.getElementById('layanan-ujikom-status')?.value || 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: layananUjikomIjazah } });
-      else if (dataKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: valueOrDefault('layanan-judul', 'Belum Diisi'), bidangKajian: valueOrDefault('layanan-bidang', 'Belum Ditentukan'), abstrak: valueOrDefault('layanan-ringkasan', 'Belum Diisi'), kemiripanTopik: 'Belum Dicek', pembimbing1: valueOrDefault('layanan-pembimbing', ''), pembimbing2: '' });
+      else if (dataKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (dataKey === 'skripsiSempro') Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', jumlahBimbingan: 'Belum Dicek', jadwalSempro: valueOrDefault('layanan-periode', ''), ruangan: '', penguji1: valueOrDefault('layanan-penguji', ''), penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
       else Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('layanan-periode', ''), ruangan: '', ketuaPenguji: valueOrDefault('layanan-penguji', ''), anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
 
@@ -5736,6 +5781,46 @@
       } catch (error) {
         showToast(error.message, 'error');
       }
+    }
+
+    function openSkripsiJudulEditModal(itemId) {
+      const item = appData.skripsiJudul.find(record => record.id === itemId);
+      if (!item) return;
+      document.getElementById('modal-title').textContent = 'Edit Pengajuan Judul';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="layanan-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>${renderSkripsiJudulProposalFields('layanan', getSkripsiJudulProposals(item))}</div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveSkripsiJudulEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan</button>`;
+      showModalElement();
+    }
+
+    async function saveSkripsiJudulEdit(itemId) {
+      const item = appData.skripsiJudul.find(record => record.id === itemId);
+      if (!item) return;
+      const nim = document.getElementById('layanan-mahasiswa-nim')?.value || '';
+      const nama = document.getElementById('layanan-mahasiswa-nama')?.value || '';
+      const proposals = readSkripsiJudulProposals('layanan');
+      if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
+      if (!proposals.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
+      Object.assign(item, { nim, nama, judul: proposals[0], judulUsulan: proposals });
+      try {
+        await saveAcademicWorkflows();
+        closeModal();
+        renderCurrentView(false);
+        showToast('Pengajuan Judul berhasil diperbarui.', 'success');
+      } catch (error) { showToast(error.message, 'error'); }
+    }
+
+    function openDeleteSkripsiJudulConfirm(itemId) {
+      const item = appData.skripsiJudul.find(record => record.id === itemId);
+      if (!item) return;
+      openConfirmModal('Hapus Pengajuan Judul', `Hapus pengajuan judul milik ${item.nama} (${item.nim})?`, 'Hapus', async () => {
+        appData.skripsiJudul = appData.skripsiJudul.filter(record => record.id !== itemId);
+        try {
+          await saveAcademicWorkflows();
+          renderCurrentView(false);
+          showToast('Pengajuan Judul berhasil dihapus.', 'success');
+        } catch (error) { showToast(error.message, 'error'); }
+      });
     }
 
     function valueOrDefault(id, fallback) {
@@ -6000,19 +6085,21 @@
           </div>
         `;
       } else if (dataKey === 'skripsiJudul') {
+        const proposals = getSkripsiJudulProposals(item);
         specificHtml = `
           <div class="bg-[#f7faf8] p-4 rounded-xl border border-slate-200/80 space-y-2.5 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><span class="text-slate-500 block">NIM</span><strong class="text-slate-900">${htmlEscape(item.nim || '-')}</strong></div><div><span class="text-slate-500 block">Nama Mahasiswa</span><strong class="text-slate-900">${htmlEscape(item.nama || '-')}</strong></div></div>
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-900 font-semibold">${item.bidangKajian}</span>
-              <span class="px-2.5 py-1 rounded-md bg-teal-100 text-teal-900 font-semibold">Kemiripan Judul: ${item.kemiripanTopik}</span>
+              <span class="px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-900 font-semibold">${htmlEscape(item.bidangKajian || 'Bidang kajian belum ditentukan')}</span>
+              <span class="px-2.5 py-1 rounded-md bg-teal-100 text-teal-900 font-semibold">Kemiripan Judul: ${htmlEscape(item.kemiripanTopik || 'Belum Dicek')}</span>
             </div>
             <div>
-              <span class="text-slate-500 block">Usulan Judul Penelitian:</span>
-              <p class="font-bold text-slate-900 text-sm mt-0.5 leading-snug">${item.judul}</p>
+              <span class="text-slate-500 block">Daftar Usulan Judul Skripsi:</span>
+              <ol class="mt-1.5 list-decimal space-y-1 pl-5 text-sm font-semibold text-slate-900">${proposals.length ? proposals.map((proposal, index) => `<li><span class="text-xs font-medium text-slate-500">Usulan Judul ${index + 1}:</span> ${htmlEscape(proposal)}</li>`).join('') : '<li>Belum ada usulan judul</li>'}</ol>
             </div>
             <div>
               <span class="text-slate-500 block">Ringkasan Penelitian:</span>
-              <p class="text-slate-700 mt-0.5 leading-relaxed">${item.abstrak}</p>
+              <p class="text-slate-700 mt-0.5 leading-relaxed">${htmlEscape(item.abstrak || 'Belum diisi')}</p>
             </div>
           </div>
 
@@ -6733,6 +6820,10 @@
       return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-ujikom-nim" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="public-ujikom-nama" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div></div><div><label class="block text-xs font-semibold text-slate-700">Gelombang</label><select id="public-ujikom-gelombang" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">${renderUjikomGelombangOptions('1')}</select></div><div><label class="block text-xs font-semibold text-slate-700">Upload Ijazah (PDF, maks. 1 MB)</label><input id="public-ujikom-ijazah" type="file" accept=".pdf,application/pdf" required onchange="handleUjikomIjazahUpload(this,'public')" class="mt-1.5 block w-full text-xs"><p id="public-ujikom-ijazah-name" class="mt-1.5 text-xs text-slate-500">Belum ada file dipilih</p><p id="public-ujikom-ijazah-error" role="alert" class="mt-1.5 hidden text-xs font-semibold text-rose-700">File ijazah harus berformat PDF dan berukuran maksimal 1 MB.</p></div>`;
     }
 
+    function renderPublicSkripsiJudulFields() {
+      return `<div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="public-nim-display" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div>${renderSkripsiJudulProposalFields('public')}`;
+    }
+
     function renderPublicPortalPage(serviceKey, slug) {
       document.documentElement.classList.add('public-portal-route');
       const sidebar = document.getElementById('sidebar');
@@ -6759,22 +6850,23 @@
       }
 
       const title = publicServiceNames[serviceKey];
-      publicMahasiswaSearchNameOnly = serviceKey === 'ujikom';
+      publicMahasiswaSearchNameOnly = serviceKey === 'ujikom' || serviceKey === 'skripsiJudul';
       if (serviceKey === 'ujikom') publicUjikomIjazah = null;
       let fields = '';
       if (serviceKey === 'ppl') fields = `<div class="sm:col-span-2"><div class="text-xs font-bold text-slate-700 mb-2">Tempat Tinggal Saat Ini</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="text-xs font-semibold text-slate-700">Alamat</label><input id="public-alamat" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Alamat jalan / RT-RW / nomor rumah"></div><div><label class="text-xs font-semibold text-slate-700">Desa/Kelurahan</label><input id="public-desa-kelurahan" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Desa atau kelurahan"></div><div><label class="text-xs font-semibold text-slate-700">Kecamatan</label><input id="public-kecamatan" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Kecamatan"></div><div><label class="text-xs font-semibold text-slate-700">Kota/Kabupaten</label><input id="public-kota-kabupaten" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Kota atau kabupaten"></div></div></div><div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4"><div><label class="text-xs font-semibold text-slate-700">Status Kerja</label><select id="public-status-kerja" onchange="togglePplStatusKerja(this.value, 'public-tempat-bekerja-wrap')" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="Belum Bekerja">Belum Bekerja</option><option value="Sudah Bekerja">Sudah Bekerja</option></select></div><div id="public-tempat-bekerja-wrap" class="hidden"><label class="text-xs font-semibold text-slate-700">Tempat Bekerja</label><input id="public-tempat-bekerja" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Nama/tempat bekerja"></div></div>`;
       else if (serviceKey === 'kkn') fields = `<div><label class="text-xs font-semibold text-slate-700">Jenis / Skema KKN</label><input id="public-instansi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Lokasi Desa / Posko</label><input id="public-lokasi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Kelompok / Periode</label><input id="public-periode" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
       else if (serviceKey === 'ujikom') fields = renderPublicUjikomFields();
+      else if (serviceKey === 'skripsiJudul') fields = renderPublicSkripsiJudulFields();
       else fields = `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Judul / Usulan</label><textarea id="public-judul" required rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div><div><label class="text-xs font-semibold text-slate-700">Bidang Kajian</label><input id="public-bidang" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Jadwal / Ruang (opsional)</label><input id="public-periode" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
 
       const campusDisplayName = String(campusIdentity.name || campusIdentity.abbreviation || 'PUNDAKPRODI').trim();
       const rawProdiName = String(prodiIdentity.name || prodiIdentity.faculty || '').trim();
       const prodiDisplayName = rawProdiName ? (/^prodi\b/i.test(rawProdiName) ? rawProdiName : `Prodi ${rawProdiName}`) : 'Prodi Program Studi';
-      const publicStudentField = ['ppl', 'ujikom'].includes(serviceKey)
-        ? `<div class="sm:col-span-2 relative" id="public-mahasiswa-combobox"><label for="public-mahasiswa-input" class="text-xs font-semibold text-slate-700">${serviceKey === 'ujikom' ? 'Nama Mahasiswa' : 'Pilih Mahasiswa'}</label><input id="public-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-mahasiswa-list" placeholder="${serviceKey === 'ujikom' ? 'Ketik nama mahasiswa' : 'Ketik nama atau NIM mahasiswa'}" oninput="filterPublicMahasiswa(this.value)" onkeydown="handlePublicMahasiswaKeydown(event)" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="public-nim" type="hidden"><input id="public-nama" type="hidden"><div id="public-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>`
+      const publicStudentField = ['ppl', 'ujikom', 'skripsiJudul'].includes(serviceKey)
+        ? `<div class="sm:col-span-2 relative" id="public-mahasiswa-combobox"><label for="public-mahasiswa-input" class="text-xs font-semibold text-slate-700">${['ujikom', 'skripsiJudul'].includes(serviceKey) ? 'Nama Mahasiswa' : 'Pilih Mahasiswa'}</label><input id="public-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-mahasiswa-list" placeholder="${['ujikom', 'skripsiJudul'].includes(serviceKey) ? 'Ketik nama mahasiswa' : 'Ketik nama atau NIM mahasiswa'}" oninput="filterPublicMahasiswa(this.value)" onkeydown="handlePublicMahasiswaKeydown(event)" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="public-nim" type="hidden"><input id="public-nama" type="hidden"><div id="public-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>`
         : `<div><label class="text-xs font-semibold text-slate-700">Pilih Mahasiswa</label><select id="public-nim" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white">${appData.mahasiswaAktif.map(m => `<option value="${m.nim}|${m.nama}">${m.nim} — ${m.nama}</option>`).join('')}</select></div>`;
-      const publicContactField = serviceKey === 'ujikom' ? '' : `<div><label class="text-xs font-semibold text-slate-700">${serviceKey === 'ppl' ? 'No. WA' : 'Email / Kontak'}</label><input id="public-email" ${serviceKey === 'ppl' ? 'type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="20" onkeydown="if(event.key.length===1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) event.preventDefault()" oninput="this.value=this.value.replace(/\\D/g, \'\')" onpaste="event.preventDefault(); this.value=(event.clipboardData?.getData(\'text\') || \'\').replace(/\\D/g, \'\').slice(0,20)"' : 'type="email"'} required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="${serviceKey === 'ppl' ? 'Contoh: 081234567890' : 'nama@example.com'}"></div>`;
-      const publicFormTitle = serviceKey === 'ppl' ? 'FORM PENDATAAN PPL MAHASISWA' : `Pengajuan ${title}`;
+      const publicContactField = ['ujikom', 'skripsiJudul'].includes(serviceKey) ? '' : `<div><label class="text-xs font-semibold text-slate-700">${serviceKey === 'ppl' ? 'No. WA' : 'Email / Kontak'}</label><input id="public-email" ${serviceKey === 'ppl' ? 'type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="20" onkeydown="if(event.key.length===1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) event.preventDefault()" oninput="this.value=this.value.replace(/\\D/g, \'\')" onpaste="event.preventDefault(); this.value=(event.clipboardData?.getData(\'text\') || \'\').replace(/\\D/g, \'\').slice(0,20)"' : 'type="email"'} required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="${serviceKey === 'ppl' ? 'Contoh: 081234567890' : 'nama@example.com'}"></div>`;
+      const publicFormTitle = serviceKey === 'ppl' ? 'FORM PENDATAAN PPL MAHASISWA' : serviceKey === 'skripsiJudul' ? 'Pengajuan Judul Skripsi' : `Pengajuan ${title}`;
 
       if (mainContent) mainContent.innerHTML = `
         <div class="min-h-[80vh] py-4 sm:py-8"><div class="max-w-3xl mx-auto">
@@ -6784,7 +6876,7 @@
               ${publicStudentField}
               ${publicContactField}
               ${fields}
-              ${serviceKey !== 'ppl' && serviceKey !== 'ujikom' ? `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Catatan Tambahan</label><textarea id="public-catatan" rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Informasi atau berkas pendukung"></textarea></div>` : ''}
+              ${!['ppl', 'ujikom', 'skripsiJudul'].includes(serviceKey) ? `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Catatan Tambahan</label><textarea id="public-catatan" rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200" placeholder="Informasi atau berkas pendukung"></textarea></div>` : ''}
               <div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-press inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="send" class="w-4 h-4"></i>Kirim Pengajuan</button></div>
             </div>
           </form>
@@ -6802,6 +6894,8 @@
       if (!input || !list) return;
       document.getElementById('public-nim').value = '';
       document.getElementById('public-nama').value = '';
+      const nimDisplay = document.getElementById('public-nim-display');
+      if (nimDisplay) nimDisplay.value = '';
       publicMahasiswaIndex = -1;
       const q = String(value || '').trim().toLowerCase();
       publicMahasiswaMatches = appData.mahasiswaAktif.filter(m => !q || String(m.nama || '').toLowerCase().includes(q) || (!publicMahasiswaSearchNameOnly && String(m.nim || '').toLowerCase().includes(q))).slice(0, 8);
@@ -6815,6 +6909,8 @@
       document.getElementById('public-nama').value = nama;
       const input = document.getElementById('public-mahasiswa-input');
       if (input) input.value = `${nama} — ${nim}`;
+      const nimDisplay = document.getElementById('public-nim-display');
+      if (nimDisplay) nimDisplay.value = nim;
       const ujikomNim = document.getElementById('public-ujikom-nim');
       const ujikomNama = document.getElementById('public-ujikom-nama');
       if (ujikomNim) ujikomNim.value = nim;
@@ -6857,13 +6953,15 @@
       event.preventDefault();
       let nim = '';
       let nama = '';
-      if (serviceKey === 'ppl' || serviceKey === 'ujikom') {
+      if (serviceKey === 'ppl' || serviceKey === 'ujikom' || serviceKey === 'skripsiJudul') {
         nim = document.getElementById('public-nim')?.value || '';
         nama = document.getElementById('public-nama')?.value || '';
       } else {
         [nim, nama] = (document.getElementById('public-nim')?.value || '').split('|');
       }
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
+      const proposedTitles = serviceKey === 'skripsiJudul' ? readSkripsiJudulProposals('public') : [];
+      if (serviceKey === 'skripsiJudul' && !proposedTitles.length) { showToast('Usulan Judul 1 wajib diisi.', 'error'); return; }
       if (serviceKey === 'ujikom') {
         const file = publicUjikomIjazah;
         const isPdf = file?.type === 'application/pdf' || (!file?.type && /\.pdf$/i.test(file?.name || ''));
@@ -6897,7 +6995,7 @@
       }
       else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-periode', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false } });
       else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: document.getElementById('public-ujikom-gelombang')?.value || '1', penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ijazah: publicUjikomIjazah } });
-      else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: valueOrDefault('public-judul', 'Belum Diisi'), bidangKajian: valueOrDefault('public-bidang', 'Belum Ditentukan'), abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
+      else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedTitles, bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', jumlahBimbingan: 'Belum Dicek', jadwalSempro: valueOrDefault('public-periode', ''), ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false } });
       else Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('public-periode', ''), ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
       appData[serviceKey].unshift(item);
@@ -6906,6 +7004,12 @@
         activityLog.unshift({ time: 'Baru saja', actor: 'Mahasiswa', text: `Mengirim pengajuan mandiri ${publicServiceNames[serviceKey]} atas nama ${nama}`, type: 'success' });
         const mainContent = document.getElementById('main-content');
         if (mainContent) mainContent.innerHTML = `<div class="min-h-[80vh] flex items-center justify-center p-5"><div class="max-w-md w-full bg-white border border-emerald-200 rounded-2xl shadow-soft p-8 text-center"><div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="circle-check-big" class="w-7 h-7"></i></div><h1 class="font-display text-xl font-bold text-slate-900 mt-4">Pengajuan Berhasil Dikirim</h1><p class="text-sm text-slate-500 mt-2">Pengajuan telah masuk antrean dengan status <strong class="text-emerald-700">Verifikasi Staf</strong>.</p></div></div>`;
+        if (serviceKey === 'skripsiJudul') {
+          const confirmationTitle = mainContent?.querySelector('h1');
+          const confirmationMessage = mainContent?.querySelector('p');
+          if (confirmationTitle) confirmationTitle.textContent = 'Pengajuan Judul Berhasil Dikirim';
+          if (confirmationMessage) confirmationMessage.textContent = 'Usulan judul telah masuk ke daftar Pengajuan Judul dengan status Verifikasi Staf.';
+        }
         refreshIcons();
       } catch (error) { showToast(error.message, 'error'); }
     }
