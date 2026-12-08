@@ -3530,7 +3530,7 @@
       const countKaprodi = rawList.filter(i => i.status === 'MENUNGGU_KAPRODI').length;
       const countDone = rawList.filter(i => i.status === 'DISETUJUI').length;
 
-      if (dataKey === 'ppl') return renderIconOnlyActionButtons(renderPplTableView(filteredList, rawList));
+      if (dataKey === 'ppl') return renderPplTableViewOrdered(filteredList, rawList);
       if (dataKey === 'kkn') return renderIconOnlyActionButtons(renderKknTableView(filteredList, rawList));
       if (dataKey === 'ujikom') return renderIconOnlyActionButtons(renderUjikomTableView(filteredList, rawList));
       if (dataKey === 'skripsiJudul') return renderIconOnlyActionButtons(renderSkripsiJudulTableView(filteredList, rawList));
@@ -3641,6 +3641,65 @@
           });
           actionCell.replaceChildren(actionGroup);
         });
+      });
+      return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
+    }
+
+    function renderPplTableViewOrdered(filteredList, rawList) {
+      const template = document.createElement('template');
+      template.innerHTML = renderIconOnlyActionButtons(renderPplTableView(filteredList, rawList));
+      const table = template.content.querySelector('table');
+      const headerRow = table?.querySelector('thead tr');
+      if (!table || !headerRow) return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
+
+      const headers = [...headerRow.children];
+      const nameIndex = headers.findIndex(cell => cell.textContent.trim() === 'Nama');
+      const instansiIndex = headers.findIndex(cell => cell.textContent.trim() === 'Instansi & Lokasi PPL');
+      if (nameIndex < 0 || instansiIndex < 0) return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
+
+      const nimHeader = document.createElement('th');
+      nimHeader.className = 'py-3.5 px-3';
+      nimHeader.textContent = 'NIM';
+      headers[nameIndex].before(nimHeader);
+      headers[instansiIndex].textContent = 'Instansi';
+      const locationHeader = document.createElement('th');
+      locationHeader.className = 'py-3.5 px-3';
+      locationHeader.textContent = 'Lokasi';
+      headers[instansiIndex].after(locationHeader);
+
+      table.classList.replace('min-w-[980px]', 'min-w-[1180px]');
+      table.querySelectorAll('tbody tr').forEach(row => {
+        const emptyCell = row.querySelector('td[colspan]');
+        if (emptyCell) {
+          emptyCell.colSpan = 9;
+          return;
+        }
+        const nameCell = row.children[nameIndex];
+        const institutionCell = row.children[instansiIndex];
+        if (!nameCell || !institutionCell) return;
+        const nameParagraphs = [...nameCell.querySelectorAll('p')];
+        const nimValue = nameParagraphs[1]?.textContent.trim() || '-';
+        nameParagraphs[1]?.remove();
+        const nimCell = document.createElement('td');
+        nimCell.className = 'py-4 px-3 align-top font-mono text-slate-700 whitespace-nowrap';
+        nimCell.textContent = nimValue;
+        nameCell.before(nimCell);
+
+        const institutionParagraphs = [...institutionCell.querySelectorAll('p')];
+        const locationParagraph = institutionParagraphs[1];
+        const institutionValue = institutionParagraphs[0]?.textContent.trim() || '';
+        if (!institutionValue || institutionValue === 'undefined' || institutionValue === 'null') institutionParagraphs[0]?.replaceChildren(document.createTextNode('Belum Diisi'));
+        const locationCell = document.createElement('td');
+        locationCell.className = 'py-4 px-3 align-top text-slate-700';
+        if (locationParagraph) {
+          locationParagraph.classList.remove('text-xs', 'text-slate-500', 'mt-0.5');
+          locationParagraph.classList.add('leading-relaxed');
+          if (!locationParagraph.textContent.trim() || ['undefined', 'null'].includes(locationParagraph.textContent.trim().toLowerCase())) locationParagraph.textContent = 'Belum Ditentukan';
+          locationCell.append(locationParagraph);
+        } else {
+          locationCell.textContent = 'Belum Ditentukan';
+        }
+        institutionCell.after(locationCell);
       });
       return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
     }
