@@ -711,7 +711,8 @@
     let lecturers = [];
     let campusIdentity = { name: '', abbreviation: '', address: '', website: '', phone: '', email: '' };
     let prodiIdentity = { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '' };
-    let settingsTab = 'account';
+    let settingsTab = 'campus';
+    let pendingBackupRestore = null;
     let printTemplateTab = 'sk-ppl';
     let selectedLecturerIds = new Set();
     let selectedMahasiswaIds = new Set();
@@ -2412,7 +2413,8 @@
         openConfirmModal('Akumulasi Sesi Aktif', 'Akun yang sedang digunakan tidak dapat dinonaktifkan.', 'Mengerti', () => {});
         return;
       }
-      const activating = account.status !== 'Sesi aktif' && account.status !== 'Aktif';
+      const isActive = account.status === 'Aktif' || account.status === 'Sesi aktif';
+      const activating = !isActive;
       openConfirmModal(activating ? 'Aktifkan Akun' : 'Nonaktifkan Akun', `${activating ? 'Aktifkan' : 'Nonaktifkan'} akun ${account.name}?`, activating ? 'Aktifkan' : 'Nonaktifkan', () => toggleAccountStatus(username));
     }
 
@@ -3304,7 +3306,7 @@
                 <div class="flex items-center justify-end flex-wrap gap-2 shrink-0">
                   <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${account.status === 'Sesi aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">${account.status}</span>
                   <button onclick="openEditAccountModal('${account.username}')" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button>
-                  <button onclick="openAccountStatusConfirm('${account.username}')" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border ${account.status === 'Sesi aktif' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'} text-xs font-semibold"><i data-lucide="${account.status === 'Sesi aktif' ? 'circle-pause' : 'circle-play'}" class="w-3.5 h-3.5"></i>${account.status === 'Sesi aktif' ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                  ${(() => { const isActive = account.status === 'Aktif' || account.status === 'Sesi aktif'; return `<button onclick="openAccountStatusConfirm('${account.username}')" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border ${isActive ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'} text-xs font-semibold"><i data-lucide="${isActive ? 'circle-pause' : 'circle-play'}" class="w-3.5 h-3.5"></i>${isActive ? 'Nonaktifkan' : 'Aktifkan'}</button>`; })()}
                   <button onclick="openDeleteAccountConfirm('${account.username}')" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus</button>
                 </div>
               </div>
@@ -3341,6 +3343,22 @@
           <div class="flex justify-end mt-5"><button onclick="saveProdiIdentity()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="save" class="w-4 h-4"></i>Simpan Identitas Prodi</button></div>
         </section>`;
 
+      const backupRestoreTab = `
+        <section class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
+            <div class="flex items-start gap-3"><div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><i data-lucide="database-backup" class="h-5 w-5"></i></div><div><h3 class="text-sm font-bold text-slate-900">Backup Data</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Unduh seluruh key dan value <code>localStorage</code> PundakProdi beserta metadata cadangan.</p></div></div>
+            <div id="backup-summary" class="mt-4 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3 text-xs text-slate-600">Belum ada backup yang dibuat pada sesi ini.</div>
+            <button type="button" onclick="backupLocalStorageData()" class="btn-press mt-4 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Backup Data</button>
+          </div>
+          <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
+            <div class="flex items-start gap-3"><div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><i data-lucide="upload" class="h-5 w-5"></i></div><div><h3 class="text-sm font-bold text-slate-900">Restore Data</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Unggah file JSON hasil backup, periksa ringkasan, lalu konfirmasi sebelum diterapkan.</p></div></div>
+            <label for="backup-restore-file" class="mt-4 block rounded-xl border-2 border-dashed border-emerald-200 bg-[#f9fbfa] p-4 text-center cursor-pointer"><span class="block text-xs font-semibold text-slate-700">Pilih file backup .json</span><span id="backup-restore-file-name" class="mt-1 block text-xs text-slate-500">Belum ada file dipilih</span><input id="backup-restore-file" type="file" accept=".json,application/json" onchange="previewBackupRestoreFile(this)" class="hidden"></label>
+            <div id="backup-restore-preview" class="mt-3 hidden rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600"></div>
+            <div id="backup-restore-error" role="alert" class="mt-3 hidden rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700"></div>
+            <button type="button" id="backup-restore-apply" onclick="confirmBackupRestore()" disabled class="btn-press mt-4 inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>Terapkan Restore</button>
+          </div>
+        </section>`;
+
       const printTemplateSection = `
         <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
           <div class="px-5 py-4 border-b border-slate-100"><h2 class="font-display text-base font-bold text-slate-900">Template Cetak</h2></div>
@@ -3351,13 +3369,14 @@
       return `
         <div class="space-y-6">
           <div class="flex gap-2 p-1.5 rounded-2xl bg-white border border-slate-200/90 w-full sm:w-fit overflow-x-auto">
-            <button onclick="switchSettingsTab('account')" class="${tabClass('account')} whitespace-nowrap">Manajemen Akun</button>
             <button onclick="switchSettingsTab('campus')" class="${tabClass('campus')} whitespace-nowrap">Identitas Kampus</button>
             <button onclick="switchSettingsTab('prodi')" class="${tabClass('prodi')} whitespace-nowrap">Identitas Prodi</button>
+            <button onclick="switchSettingsTab('account')" class="${tabClass('account')} whitespace-nowrap">Manajemen Akun</button>
             <button onclick="switchSettingsTab('print')" class="${tabClass('print')} whitespace-nowrap">Template Cetak</button>
             <button onclick="switchSettingsTab('activity')" class="${tabClass('activity')} whitespace-nowrap">Log Aktivitas</button>
+            <button onclick="switchSettingsTab('backup')" class="${tabClass('backup')} whitespace-nowrap">Backup dan Restore</button>
           </div>
-          ${settingsTab === 'account' ? accountTab : settingsTab === 'campus' ? campusTab : settingsTab === 'prodi' ? prodiTab : settingsTab === 'print' ? printTemplateSection : activityLogTab}
+          ${settingsTab === 'account' ? accountTab : settingsTab === 'campus' ? campusTab : settingsTab === 'prodi' ? prodiTab : settingsTab === 'print' ? printTemplateSection : settingsTab === 'activity' ? activityLogTab : backupRestoreTab}
         </div>`;
     }
 
@@ -3591,6 +3610,90 @@
         renderCurrentView(false);
       } catch (error) {
         showToast(error.message, 'error');
+      }
+    }
+
+    function backupLocalStorageData() {
+      const payload = {};
+      for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index);
+        if (key) payload[key] = localStorage.getItem(key);
+      }
+      const backup = {
+        app: 'PundakProdi',
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        keyCount: Object.keys(payload).length,
+        payload
+      };
+      const json = JSON.stringify(backup, null, 2);
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const prodiName = String(prodiIdentity.name || prodiIdentity.faculty || 'PundakProdi').trim().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'PundakProdi';
+      const stamp = backup.exportedAt.replace(/[:.]/g, '-');
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `PundakProdi-${prodiName}-backup-${stamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const summary = document.getElementById('backup-summary');
+      if (summary) {
+        const estimatedSize = new Blob([json]).size;
+        summary.innerHTML = `<strong>${Object.keys(payload).length} key tersimpan</strong> • sekitar ${formatUjikomFileSize(estimatedSize)} • backup terakhir ${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date())}`;
+      }
+      showToast('Backup seluruh localStorage berhasil diunduh.', 'success');
+    }
+
+    async function previewBackupRestoreFile(input) {
+      pendingBackupRestore = null;
+      const file = input.files?.[0];
+      const fileName = document.getElementById('backup-restore-file-name');
+      const preview = document.getElementById('backup-restore-preview');
+      const error = document.getElementById('backup-restore-error');
+      const applyButton = document.getElementById('backup-restore-apply');
+      if (fileName) fileName.textContent = file ? file.name : 'Belum ada file dipilih';
+      if (preview) preview.classList.add('hidden');
+      if (error) error.classList.add('hidden');
+      if (applyButton) applyButton.disabled = true;
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!parsed || parsed.app !== 'PundakProdi' || parsed.schemaVersion !== 1 || !parsed.payload || typeof parsed.payload !== 'object' || Array.isArray(parsed.payload)) throw new Error('File bukan backup PundakProdi yang valid.');
+        const keyCount = Object.keys(parsed.payload).length;
+        if (!keyCount) throw new Error('Backup tidak memiliki data localStorage.');
+        pendingBackupRestore = parsed;
+        if (preview) {
+          preview.innerHTML = `<strong>Backup PundakProdi</strong><br>Waktu backup: ${htmlEscape(parsed.exportedAt ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(parsed.exportedAt)) : 'Tidak tersedia')}<br>Jumlah key: ${keyCount}`;
+          preview.classList.remove('hidden');
+        }
+        if (applyButton) applyButton.disabled = false;
+      } catch (err) {
+        if (error) { error.textContent = err instanceof SyntaxError ? 'File rusak atau bukan JSON yang valid.' : err.message; error.classList.remove('hidden'); }
+        input.value = '';
+      }
+    }
+
+    function confirmBackupRestore() {
+      if (!pendingBackupRestore) return;
+      const keyCount = Object.keys(pendingBackupRestore.payload).length;
+      openConfirmModal('Konfirmasi Restore Data', `Pulihkan ${keyCount} key localStorage dari backup ini? Data aplikasi saat ini akan ditimpa dan halaman akan dimuat ulang.`, 'Pulihkan Data', applyBackupRestore); 
+    }
+
+    async function applyBackupRestore() {
+      if (!pendingBackupRestore) return;
+      try {
+        localStorage.clear();
+        for (const [key, value] of Object.entries(pendingBackupRestore.payload)) {
+          if (typeof value === 'string') localStorage.setItem(key, value);
+          else localStorage.setItem(key, JSON.stringify(value));
+        }
+        closeModal();
+        showToast('Restore seluruh localStorage berhasil diterapkan.', 'success');
+        setTimeout(() => window.location.reload(), 350);
+      } catch (error) {
+        showToast(`Restore gagal diterapkan: ${error.message}`, 'error');
       }
     }
 
