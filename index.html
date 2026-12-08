@@ -7323,7 +7323,7 @@
       while (details.length < 3) details.push({ judul: '', masalah: '', alasan: '' });
       return `<div class="sm:col-span-2 space-y-3"><div id="${prefix}-judul-proposals" class="space-y-3">${details.map((proposal, index) => {
         const number = index + 1;
-        return `<fieldset class="rounded-xl border border-slate-200 bg-[#f9fbfa] p-3 sm:p-4"><legend class="px-2 text-xs font-bold text-emerald-800">Usulan Judul ${number}</legend><div class="space-y-3"><label class="block text-xs font-semibold text-slate-600">Usulan Judul ${number}<textarea id="${prefix}-judul-${number}" data-skripsi-judul-proposal rows="2" ${number === 1 ? 'required' : ''} class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Masukkan usulan judul skripsi ${number}">${htmlEscape(proposal.judul)}</textarea></label><label class="block text-xs font-semibold text-slate-600">Masalah Utama (Gap Analysys)<textarea id="${prefix}-judul-${number}-masalah" data-skripsi-judul-masalah rows="3" class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Tulis masalah utama atau gap penelitian">${htmlEscape(proposal.masalah)}</textarea></label><label class="block text-xs font-semibold text-slate-600">Alasan Memilih Judul<textarea id="${prefix}-judul-${number}-alasan" data-skripsi-judul-alasan rows="3" class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Tulis alasan memilih judul ini">${htmlEscape(proposal.alasan)}</textarea></label></div></fieldset>`;
+        return `<fieldset class="rounded-xl border border-slate-200 bg-[#f9fbfa] p-3 sm:p-4"><div class="space-y-3"><label class="block text-xs font-semibold text-slate-600">Usulan Judul ${number}<textarea id="${prefix}-judul-${number}" data-skripsi-judul-proposal rows="2" ${number === 1 ? 'required' : ''} class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Masukkan usulan judul skripsi ${number}">${htmlEscape(proposal.judul)}</textarea></label><label class="block text-xs font-semibold text-slate-600">Masalah Utama (Gap Analysys)<textarea id="${prefix}-judul-${number}-masalah" data-skripsi-judul-masalah rows="3" class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Tulis masalah utama atau gap penelitian">${htmlEscape(proposal.masalah)}</textarea></label><label class="block text-xs font-semibold text-slate-600">Alasan Memilih Judul<textarea id="${prefix}-judul-${number}-alasan" data-skripsi-judul-alasan rows="3" class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Tulis alasan memilih judul ini">${htmlEscape(proposal.alasan)}</textarea></label></div></fieldset>`;
       }).join('')}</div></div>`;
     }
 
@@ -10082,6 +10082,54 @@
     // =========================================================================
     // 7. PROSES AKSI WORKFLOW
     // =========================================================================
+    function isMissingAcademicValue(value) {
+      const normalized = String(value || '').trim().toLowerCase();
+      return !normalized || ['belum ditentukan', 'belum diisi', 'belum dipilih', '-', '0'].includes(normalized);
+    }
+
+    function validateAcademicForwardCompleteness(dataKey, item, newStatus) {
+      if (dataKey === 'skripsiJudul' || !['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) return [];
+      const missing = [];
+      const proof = item.berkas?.buktiPembayaran;
+      if (dataKey !== 'skripsiJudul' && (!proof?.data)) missing.push('Bukti Pembayaran');
+
+      if (dataKey === 'ppl') {
+        if (isMissingAcademicValue(item.instansi)) missing.push('Instansi Tujuan');
+        if (isMissingAcademicValue(item.lokasi)) missing.push('Lokasi Instansi');
+        if (isMissingAcademicValue(item.pembimbingLapangan)) missing.push('Dosen Pembimbing');
+        if (isMissingAcademicValue(item.statusKerja || item.keteranganKerja) || isMissingAcademicValue(item.periode)) missing.push('Periode atau Status Kerja');
+        if (normalizeStatusKerja(item.statusKerja || item.keteranganKerja) === 'Sudah Bekerja' && isMissingAcademicValue(item.tempatBekerja)) missing.push('Tempat Bekerja');
+      } else if (dataKey === 'kkn') {
+        if (isMissingAcademicValue(item.jenisKKN)) missing.push('Jenis/Skema KKN');
+        if (isMissingAcademicValue(item.lokasiDesa)) missing.push('Lokasi Desa');
+        if (isMissingAcademicValue(item.kelompok)) missing.push('Kelompok KKN');
+        if (isMissingAcademicValue(item.periode)) missing.push('Periode KKN');
+        if (isMissingAcademicValue(item.dpl)) missing.push('Dosen Pembimbing Lapangan');
+      } else if (dataKey === 'ujikom') {
+        if (isMissingAcademicValue(getUjikomGelombang(item))) missing.push('Gelombang');
+        if (isMissingAcademicValue(item.penguji1)) missing.push('Penguji 1');
+        if (isMissingAcademicValue(item.penguji2)) missing.push('Penguji 2');
+      } else if (dataKey === 'skripsiSempro') {
+        if (isMissingAcademicValue(item.judul)) missing.push('Judul Proposal');
+        if (isMissingAcademicValue(getSemproGelombang(item))) missing.push('Gelombang');
+        if (isMissingAcademicValue(item.pembimbing1)) missing.push('Dosen Pembimbing 1');
+        if (isMissingAcademicValue(item.pembimbing2)) missing.push('Dosen Pembimbing 2');
+        if (isMissingAcademicValue(item.penguji1)) missing.push('Penguji 1');
+        if (isMissingAcademicValue(item.penguji2)) missing.push('Penguji 2');
+        if (isMissingAcademicValue(item.jadwalSempro)) missing.push('Jadwal Sempro');
+        if (isMissingAcademicValue(item.ruangan)) missing.push('Ruangan Sempro');
+      } else if (dataKey === 'sidangAkhir') {
+        if (isMissingAcademicValue(item.judul)) missing.push('Judul Skripsi');
+        if (isMissingAcademicValue(item.pembimbing1)) missing.push('Dosen Pembimbing 1');
+        if (isMissingAcademicValue(item.pembimbing2)) missing.push('Dosen Pembimbing 2');
+        if (isMissingAcademicValue(item.jadwalSidang)) missing.push('Jadwal Sidang');
+        if (isMissingAcademicValue(item.ruangan)) missing.push('Ruangan Sidang');
+        if (isMissingAcademicValue(item.ketuaPenguji)) missing.push('Ketua Dewan Penguji');
+        if (isMissingAcademicValue(item.anggotaPenguji)) missing.push('Anggota Penguji');
+      }
+      return [...new Set(missing)];
+    }
+
     async function processItemAction(dataKey, itemId, newStatus, explicitNote = '') {
       const item = appData[dataKey].find(i => i.id === itemId);
       if (!item) return;
@@ -10099,6 +10147,36 @@
       if (['REVISI', 'DITOLAK'].includes(normalizePortalStatus(newStatus)) && !catatanVal) {
         showToast('Catatan wajib diisi sebelum status Revisi atau Ditolak disimpan.', 'warning');
         return;
+      }
+
+      if (dataKey === 'sidangAkhir' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) {
+        const jadwal = document.getElementById('input-jadwal-sidang')?.value.trim();
+        const ruangan = document.getElementById('input-ruang-sidang')?.value.trim();
+        const ketua = document.getElementById('select-ketua-penguji')?.value.trim();
+        const anggota = document.getElementById('select-anggota-penguji')?.value.trim();
+        if (jadwal) item.jadwalSidang = jadwal;
+        if (ruangan) item.ruangan = ruangan;
+        if (ketua) item.ketuaPenguji = ketua;
+        if (anggota) item.anggotaPenguji = anggota;
+      }
+
+      if (dataKey === 'skripsiSempro' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) {
+        const penguji1 = document.getElementById('select-penguji-1')?.value.trim();
+        const penguji2 = document.getElementById('select-penguji-2')?.value.trim();
+        const jadwal = document.getElementById('input-jadwal-sempro')?.value.trim();
+        const ruangan = document.getElementById('input-ruang-sempro')?.value.trim();
+        if (penguji1) item.penguji1 = penguji1;
+        if (penguji2) item.penguji2 = penguji2;
+        if (jadwal) item.jadwalSempro = jadwal;
+        if (ruangan) item.ruangan = ruangan;
+      }
+
+      if (dataKey !== 'skripsiJudul' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizePortalStatus(newStatus))) {
+        const missing = validateAcademicForwardCompleteness(dataKey, item, newStatus);
+        if (missing.length) {
+          showToast(`Verifikasi valid dibatalkan. Lengkapi: ${missing.join(', ')}.`, 'error');
+          return;
+        }
       }
 
       if (dataKey === 'skripsiJudul' && newStatus === 'DISETUJUI') {
