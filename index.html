@@ -6183,6 +6183,7 @@
     }
 
     let publicStatusSearchCache = new WeakMap();
+    let publicStatusVerifiedResults = {};
     let approvedUjikomStudentsCache = null;
     let approvedJudulStudentsCache = null;
 
@@ -7026,14 +7027,12 @@
       const nim = String(item?.nim || '').trim();
       const nama = String(item?.nama || '').trim();
       const query = [nama, nim].filter(Boolean).join(' — ');
-      const birthDate = getPublicStatusBirthDate(nim, nama);
-      const recordId = String(item?.id || '');
-      const handoff = { dataKey, query, nama, nim, birthDate, recordId, submittedAt: Date.now(), expiresAt: Date.now() + 10 * 60 * 1000 };
-      const [queryKey, resultKey] = getPublicStatusStorageKeys(dataKey);
+      const handoff = { dataKey, query, nama, nim, submittedAt: Date.now(), expiresAt: Date.now() + 10 * 60 * 1000 };
+      const [queryKey] = getPublicStatusStorageKeys(dataKey);
       try {
         sessionStorage.setItem('pundakprodi-public-status-handoff', JSON.stringify(handoff));
         localStorage.setItem(queryKey, query);
-        localStorage.setItem(resultKey, JSON.stringify({ query, ids: recordId ? [recordId] : [] }));
+        localStorage.removeItem(getPublicStatusStorageKeys(dataKey)[1]);
       } catch {}
       return `/portal-status/${getPublicPortalSlugs(dataKey).status}`;
     }
@@ -8181,11 +8180,10 @@
       let query = '';
       try { query = localStorage.getItem('pundakprodi-kkn-status-query') || ''; } catch {}
       let result = null;
-      try { result = JSON.parse(localStorage.getItem('pundakprodi-kkn-status-result') || 'null'); } catch {}
-      const matches = query ? (appData.kkn || []).filter(item => [item.nim, item.nama].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(query.toLocaleLowerCase('id-ID')))) : [];
+      const matches = [];
       const resultMarkup = matches.map(item => `<article class="border-t border-slate-100 px-4 py-4 first:border-t-0 sm:px-5"><div class="flex flex-wrap items-start justify-between gap-3"><div><h2 class="text-sm font-bold text-slate-900">${htmlEscape(item.nama || 'Mahasiswa')}</h2><p class="mt-1 font-mono text-xs text-slate-500">${htmlEscape(item.nim || '-')}</p></div><span class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">${htmlEscape(getPortalStatusLabel(item.status))}</span></div><dl class="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2"><div><dt class="font-semibold text-slate-500">Lokasi / Posko</dt><dd class="mt-0.5 text-slate-800">${htmlEscape(item.lokasiDesa || 'Belum ditentukan')}</dd></div><div><dt class="font-semibold text-slate-500">Kelompok</dt><dd class="mt-0.5 text-slate-800">${htmlEscape(item.kelompok || 'Belum ditentukan')}</dd></div><div class="sm:col-span-2"><dt class="font-semibold text-slate-500">Dosen Pembimbing Lapangan (DPL)</dt><dd class="mt-0.5 text-slate-800">${htmlEscape(item.dpl || item.pembimbingLapangan || 'Belum ditentukan')}</dd></div></dl>${item.catatan ? `<p class="mt-3 whitespace-pre-wrap border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-600">${htmlEscape(item.catatan)}</p>` : ''}</article>`).join('');
-      const hadSearch = result?.query === query;
-      const birthDate = result?.birthDate || '';
+      const hadSearch = false;
+      const birthDate = '';
       document.body.dataset.publicStatusDataKey = 'kkn';
       mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${renderKknPortalHeader('Cek Status KKN')}<form onsubmit="searchKknPublicStatus(event)" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2"><label for="kkn-status-query" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa atau NIM</label><input id="kkn-status-query" data-public-status-name-input="true" value="${htmlEscape(query)}" required autocomplete="off" role="combobox" aria-expanded="false" aria-controls="kkn-status-name-list" oninput="filterPublicStatusStudent(this.value)" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('kkn-status-name-list')" onblur="window.setTimeout(() => hideAutocompleteDropdown('kkn-status-name-list'), 140)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Ketik nama atau NIM"><div id="kkn-status-name-list" data-public-status-name-list="true" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label for="kkn-status-birthdate" class="block text-xs font-semibold text-slate-600 sm:col-span-2">Tanggal Lahir<input id="kkn-status-birthdate" data-public-status-birth-input="true" type="date" value="${htmlEscape(birthDate)}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"></label></div><div class="mt-4 flex justify-center sm:justify-end"><button type="submit" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"><i data-lucide="search" class="h-4 w-4"></i>Cari</button></div></form><section class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">${hadSearch ? resultMarkup || '<p class="px-5 py-8 text-center text-sm text-slate-500">Tidak ditemukan pengajuan KKN untuk pencarian tersebut.</p>' : '<p class="px-5 py-8 text-center text-sm text-slate-500">Masukkan nama/NIM dan tanggal lahir untuk melihat status pengajuan.</p>'}</section><div class="mt-5 flex justify-center"><a href="/portal/kkn/${htmlEscape(getKknPortalSlugs().form)}" class="public-secondary-action inline-flex items-center gap-2 rounded-xl px-4 py-3 text-xs font-bold shadow-lg"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan KKN</a></div></div></div>`;
       refreshIcons();
@@ -8262,16 +8260,13 @@
       return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
 
-    function getPublicStatusBirthDate(nim, nama = '') {
-      const student = getPublicStatusStudent(nim, nama);
-      return normalizeStudentBirthDate(student?.tanggalLahir);
-    }
-
     function filterPublicStatusStudent(query) {
       const normalizedQuery = String(query || '').trim().toLocaleLowerCase('id-ID');
       const input = document.querySelector('[data-public-status-name-input="true"]');
       const list = document.querySelector('[data-public-status-name-list="true"]');
       if (!input || !list) return;
+      delete input.dataset.nim;
+      delete input.dataset.nama;
       if (normalizedQuery.length < 3) {
         list.replaceChildren();
         hideAutocompleteDropdown(list);
@@ -8290,7 +8285,6 @@
     function selectPublicStatusStudent(index, dataKey) {
       const input = document.querySelector('[data-public-status-name-input="true"]');
       const list = document.querySelector('[data-public-status-name-list="true"]');
-      const birthInput = document.querySelector('[data-public-status-birth-input="true"]');
       const normalizedQuery = String(input?.value || '').trim().toLocaleLowerCase('id-ID');
       const matches = getMasterStudentRecords().filter(student => {
         if (normalizeMahasiswaStatus(student.status) === 'Nonaktif') return false;
@@ -8301,38 +8295,58 @@
       input.value = `${student.nama} — ${student.nim}`;
       input.dataset.nim = String(student.nim || '');
       input.dataset.nama = String(student.nama || '');
-      if (birthInput) birthInput.value = normalizeStudentBirthDate(student.tanggalLahir);
+      const birthInput = document.querySelector('[data-public-status-birth-input="true"]');
+      if (birthInput) birthInput.value = '';
+      clearPublicStatusResults(dataKey);
       hideAutocompleteDropdown(list);
     }
 
-    function renderPublicStatusPage(dataKey) {
+    function clearPublicStatusResults(dataKey) {
+      delete publicStatusVerifiedResults[dataKey];
+      clearPublicStatusHandoff(dataKey);
+      const [, resultKey] = getPublicStatusStorageKeys(dataKey);
+      try { localStorage.removeItem(resultKey); } catch {}
+      const results = document.querySelector(`[data-public-status-results="${dataKey}"]`);
+      if (results) results.innerHTML = '<div class="px-4 py-8 text-center text-sm text-slate-500">Belum ada hasil pencarian.</div>';
+    }
+
+    function renderPublicStatusPage(dataKey, preserveVerifiedResult = false) {
       if (!publicServiceNames[dataKey]) return;
+      if (!preserveVerifiedResult) delete publicStatusVerifiedResults[dataKey];
       preparePublicPortalLayout();
       const mainContent = document.getElementById('main-content');
       const [queryKey, resultKey] = getPublicStatusStorageKeys(dataKey);
       const handoff = getPublicStatusHandoff(dataKey);
       let query = handoff?.query || '';
-      let result = handoff ? { query: handoff.query, ids: handoff.recordId ? [handoff.recordId] : [] } : null;
       try {
         if (!handoff) {
           query = localStorage.getItem(queryKey) || '';
-          result = JSON.parse(localStorage.getItem(resultKey) || 'null');
         }
+        localStorage.removeItem(resultKey);
       } catch {}
+      let result = publicStatusVerifiedResults[dataKey]?.query === query ? publicStatusVerifiedResults[dataKey] : null;
+      if (!result) delete publicStatusVerifiedResults[dataKey];
       const records = Array.isArray(appData[dataKey]) ? appData[dataKey] : [];
-      const matches = getPublicStatusMatches(records, query).filter(item => {
-        if (handoff?.recordId) return String(item.id) === String(handoff.recordId);
-        return !Array.isArray(result?.ids) || !result.ids.length || result.ids.some(id => String(id) === String(item.id));
-      });
+      const matches = result?.verified
+        ? getPublicStatusMatches(records, query).filter(item => result.ids.some(id => String(id) === String(item.id)))
+        : [];
       const resultMarkup = matches.map(item => `<article class="border-t border-slate-100 px-4 py-4 first:border-t-0 sm:px-5"><div class="flex flex-wrap items-start justify-between gap-3"><div><h2 class="text-sm font-bold text-slate-900">${htmlEscape(item.nama || 'Mahasiswa')}</h2><p class="mt-1 font-mono text-xs text-slate-500">${htmlEscape(item.nim || '-')}</p></div><span class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">${htmlEscape(getPortalStatusLabel(getPortalRecordStatus(dataKey, item)))}</span></div>${getPublicStatusDetails(dataKey, item)}${item.catatan ? `<p class="mt-3 whitespace-pre-wrap border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-600">${htmlEscape(item.catatan)}</p>` : ''}</article>`).join('');
-      const hasSearch = result?.query === query;
-      const birthDate = handoff?.birthDate || result?.birthDate || '';
+      const hasSearch = Boolean(result?.verified && result.query === query);
+      const birthDate = result?.birthDate || '';
       const portalName = { ppl: 'PPL', kkn: 'KKN', ujikom: 'Uji Komprehensif', skripsiJudul: 'Pengajuan Judul', skripsiSempro: 'Sempro', sidangAkhir: 'Sidang Akhir', surveiKepuasan: 'Survei Kepuasan' }[dataKey] || publicServiceNames[dataKey];
       const slugs = getPublicPortalSlugs(dataKey);
       document.body.dataset.publicStatusDataKey = dataKey;
       mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${PublicPortalHeader(dataKey, 'status')}<form onsubmit="searchPublicStatus(event, '${htmlEscape(dataKey)}')" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2"><label for="public-status-query" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa atau NIM</label><input id="public-status-query" data-public-status-name-input="true" value="${htmlEscape(query)}" required autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-status-name-list" oninput="filterPublicStatusStudent(this.value)" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('public-status-name-list')" onblur="window.setTimeout(() => hideAutocompleteDropdown('public-status-name-list'), 140)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Ketik nama atau NIM"><div id="public-status-name-list" data-public-status-name-list="true" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label for="public-status-birthdate" class="block text-xs font-semibold text-slate-600 sm:col-span-2">Tanggal Lahir<input id="public-status-birthdate" data-public-status-birth-input="true" type="date" value="${htmlEscape(birthDate)}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"></label></div><div class="mt-4 flex justify-center sm:justify-end"><button type="submit" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"><i data-lucide="search" class="h-4 w-4"></i>Lihat Status</button></div></form><section class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">${hasSearch ? resultMarkup || '<p class="px-5 py-8 text-center text-sm text-slate-500">Tidak ditemukan pengajuan untuk pencarian tersebut.</p>' : '<p class="px-5 py-8 text-center text-sm text-slate-500">Masukkan nama/NIM dan tanggal lahir untuk melihat status pengajuan.</p>'}</section>${hasSearch ? `<div class="mt-3 flex justify-center"><button type="button" onclick="resetPublicStatusSearch('${htmlEscape(dataKey)}')" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Cari Mahasiswa Lain</button></div>` : ''}<div class="mt-5 flex justify-center"><a href="/portal/${htmlEscape(dataKey)}/${htmlEscape(slugs.form)}" class="public-secondary-action inline-flex items-center gap-2 rounded-xl px-4 py-3 text-xs font-bold shadow-lg"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan ${htmlEscape(portalName)}</a></div></div></div>`;
-      mainContent.querySelector('[data-public-status-name-input="true"]')?.addEventListener('input', () => clearPublicStatusHandoff(dataKey));
-      mainContent.querySelector('[data-public-status-birth-input="true"]')?.addEventListener('input', () => clearPublicStatusHandoff(dataKey));
+      const statusForm = mainContent.querySelector('form');
+      if (statusForm) statusForm.noValidate = true;
+      const resultsPanel = statusForm?.nextElementSibling;
+      resultsPanel?.setAttribute('data-public-status-results', dataKey);
+      mainContent.querySelector('[data-public-status-name-input="true"]')?.addEventListener('input', () => {
+        const birthInput = mainContent.querySelector('[data-public-status-birth-input="true"]');
+        if (birthInput) birthInput.value = '';
+        clearPublicStatusResults(dataKey);
+      });
+      mainContent.querySelector('[data-public-status-birth-input="true"]')?.addEventListener('input', () => clearPublicStatusResults(dataKey));
       const submissionLink = [...mainContent.querySelectorAll('a[href^="/portal/"]')].find(link => /Portal Pengajuan/.test(link.textContent || ''));
       if (submissionLink) {
         const icon = submissionLink.querySelector('[data-lucide]')?.outerHTML || '';
@@ -8347,37 +8361,42 @@
 
     function searchPublicStatus(event, dataKey) {
       event.preventDefault();
-      const query = document.querySelector('[data-public-status-name-input="true"]')?.value.trim() || '';
+      clearPublicStatusResults(dataKey);
+      const nameInput = document.querySelector('[data-public-status-name-input="true"]');
+      const query = nameInput?.value.trim() || '';
       const birthDate = document.querySelector('[data-public-status-birth-input="true"]')?.value.trim() || '';
       if (!query || !birthDate) {
         showToast('Nama/NIM dan Tanggal Lahir wajib diisi.', 'warning');
         return;
       }
       const nimMatch = query.match(/—\s*([^—]+)$/);
-      const nim = nimMatch ? nimMatch[1].trim() : query;
-      const student = getPublicStatusStudent(nim, query.includes('—') ? query.split('—')[0].trim() : query);
-      if (student && String(student.tanggalLahir || '') !== birthDate) {
+      const nim = String(nameInput?.dataset.nim || (nimMatch ? nimMatch[1].trim() : query)).trim();
+      const nama = String(nameInput?.dataset.nama || (query.includes('—') ? query.split('—')[0].trim() : query)).trim();
+      const student = getPublicStatusStudent(nim, nama);
+      if (!student) {
+        showToast('Mahasiswa tidak ditemukan pada Data Mahasiswa.', 'error');
+        return;
+      }
+      const normalizedBirthDate = normalizeStudentBirthDate(birthDate);
+      const masterBirthDate = normalizeStudentBirthDate(student.tanggalLahir);
+      if (!normalizedBirthDate || !masterBirthDate || masterBirthDate !== normalizedBirthDate) {
         showToast('Tanggal lahir tidak sesuai dengan data mahasiswa.', 'error');
         return;
       }
-      if (!student) {
-        showToast('Mahasiswa tidak ditemukan pada data aktif.', 'error');
-        return;
-      }
       const records = Array.isArray(appData[dataKey]) ? appData[dataKey] : [];
-      const matches = getPublicStatusMatches(records, String(student.nim || nim)).filter(item => {
-        const recordBirthDate = getPublicStatusBirthDate(item.nim, item.nama);
-        return !recordBirthDate || recordBirthDate === birthDate;
-      });
+      const matches = records.filter(item => String(item.nim || '').trim() === String(student.nim || '').trim());
       const [queryKey, resultKey] = getPublicStatusStorageKeys(dataKey);
       clearPublicStatusHandoff(dataKey);
-      try { localStorage.setItem(queryKey, `${student.nama} — ${student.nim}`); localStorage.setItem(resultKey, JSON.stringify({ query: `${student.nama} — ${student.nim}`, birthDate, ids: matches.map(item => item.id) })); } catch {}
-      renderPublicStatusPage(dataKey);
+      const verifiedQuery = `${student.nama} — ${student.nim}`;
+      publicStatusVerifiedResults[dataKey] = { verified: true, query: verifiedQuery, birthDate: normalizedBirthDate, ids: matches.map(item => item.id) };
+      try { localStorage.setItem(queryKey, verifiedQuery); localStorage.removeItem(resultKey); } catch {}
+      renderPublicStatusPage(dataKey, true);
     }
 
     function resetPublicStatusSearch(dataKey) {
       const [queryKey, resultKey] = getPublicStatusStorageKeys(dataKey);
       clearPublicStatusHandoff(dataKey);
+      delete publicStatusVerifiedResults[dataKey];
       try { localStorage.removeItem(queryKey); localStorage.removeItem(resultKey); } catch {}
       renderPublicStatusPage(dataKey);
     }
@@ -8389,6 +8408,10 @@
       if (birthInput) birthInput.id = 'public-status-birthdate';
       searchPublicStatus(event, 'kkn');
     }
+
+    renderKknPublicStatusPageLegacy = function (dataKey) {
+      renderPublicStatusPage(dataKey);
+    };
 
     function openDeleteKknConfirm(itemId) {
       const item = (appData.kkn || []).find(record => record.id === itemId);
