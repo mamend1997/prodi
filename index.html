@@ -703,6 +703,13 @@
           </div>
         </button>
 
+        <button onclick="navigate('tahun-akademik')" id="nav-tahun-akademik" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
+          <div class="flex items-center gap-3">
+            <i data-lucide="calendar-range" class="w-4 h-4"></i>
+            <span class="sidebar-label">Tahun Akademik</span>
+          </div>
+        </button>
+
         <!-- 11. Pengaturan -->
         <button onclick="navigate('pengaturan')" id="nav-pengaturan" class="nav-item btn-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/90 hover:bg-white/10 hover:text-white transition-all duration-200">
           <div class="flex items-center gap-3">
@@ -748,6 +755,15 @@
                 <p class="mt-3 text-sm font-medium text-slate-500">Tidak ada notifikasi</p>
               </div>
             </div>
+          </div>
+
+          <div id="academic-year-switcher" class="relative">
+            <button id="academic-year-trigger" onclick="toggleAcademicYearDropdown(event)" class="btn-press inline-flex h-10 max-w-[190px] items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100" aria-label="Pilih tahun akademik" aria-expanded="false">
+              <i data-lucide="calendar-range" class="h-4 w-4 shrink-0"></i>
+              <span id="academic-year-current-label" class="truncate">Memuat...</span>
+              <i data-lucide="chevron-down" class="h-3.5 w-3.5 shrink-0"></i>
+            </button>
+            <div id="academic-year-dropdown" class="hidden absolute right-0 top-[calc(100%+10px)] z-40 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-elevated"></div>
           </div>
 
           <div class="relative">
@@ -877,6 +893,7 @@
         '/laporan': 'laporan',
         '/data-mahasiswa': 'mahasiswa',
         '/data-dosen': 'dosen',
+        '/tahun-akademik': 'tahun-akademik',
         '/pengaturan': 'pengaturan'
       };
       if (pathnameViews[pathname]) return pathnameViews[pathname];
@@ -907,6 +924,8 @@
         : 'Staf Prodi / Admin';
     }
     let currentView = getInitialViewFromUrl();
+    let academicYears = [];
+    let activeAcademicYear = null;
     let isSidebarMinimized = localStorage.getItem('pundakprodi-sidebar-minimized') === 'true';
     let isAuthenticated = false;
     let lecturers = [];
@@ -1088,6 +1107,7 @@
       laporan: '/laporan',
       mahasiswa: '/data-mahasiswa',
       dosen: '/data-dosen',
+      'tahun-akademik': '/tahun-akademik',
       pengaturan: '/pengaturan'
     };
 
@@ -1597,7 +1617,21 @@
 
     let accountProfiles = [];
 
+    function addAcademicYearQuery(url) {
+      if (!activeAcademicYear?.id) return url;
+      const scopedStateKeys = ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'trash-bin'];
+      const isScopedState = scopedStateKeys.some(key => url.startsWith(`/api/app-state/${key}`));
+      const isStudentRequest = /^\/api\/students(?:\/|$)/.test(url);
+      if (!isScopedState && !isStudentRequest) return url;
+      const separator = url.includes('?') ? '&' : '?';
+      return `${url}${separator}yearId=${encodeURIComponent(activeAcademicYear.id)}`;
+    }
+
     async function apiRequest(url, options = {}) {
+      const needsAcademicYear = /^\/api\/students(?:\/|$)/.test(url)
+        || ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'trash-bin'].some(key => url.startsWith(`/api/app-state/${key}`));
+      if (needsAcademicYear && !activeAcademicYear?.id) await loadAcademicYears();
+      url = addAcademicYearQuery(url);
       const response = await fetch(url, {
         ...options,
         headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
@@ -2165,15 +2199,27 @@
       return !duplicate;
     }
 
-    function validateWorkflowLecturerPairs(dataKey, item, anchorId = 'modal-body') {
+    function validateWorkflowLecturerPairs(dataKey, item, anchorId = 'modal-body', validationOptions = {}) {
       const pairs = dataKey === 'skripsiSempro'
         ? [['pembimbing1', 'pembimbing2', 'Dosen Pembimbing 1', 'Dosen Pembimbing 2'], ['penguji1', 'penguji2', 'Penguji 1', 'Penguji 2']]
         : dataKey === 'sidangAkhir'
           ? [['pembimbing1', 'pembimbing2', 'Pembimbing 1', 'Pembimbing 2'], ['penguji1', 'penguji2', 'Penguji 1', 'Penguji 2']]
           : dataKey === 'ujikom' ? [['penguji1', 'penguji2', 'Penguji 1', 'Penguji 2']]
             : dataKey === 'skripsiJudul' ? [['pembimbing1', 'pembimbing2', 'Pembimbing 1', 'Pembimbing 2']] : [];
+      const scope = document.querySelector('#action-modal:not(.hidden) #modal-body') || document.getElementById('main-content') || document;
+      const findField = labelText => {
+        const label = [...scope.querySelectorAll('label')].find(candidate => candidate.textContent.toLocaleLowerCase('id-ID').includes(labelText.toLocaleLowerCase('id-ID')));
+        const input = label?.querySelector('input, select, textarea') || label?.control;
+        if (input && !input.id) input.id = `lecturer-pair-${dataKey}-${labelText.toLowerCase().replace(/\W+/g, '-')}`;
+        return input;
+      };
       for (const [firstKey, secondKey, firstLabel, secondLabel] of pairs) {
-        if (!validateDistinctLecturerPair(item?.[firstKey], item?.[secondKey], firstLabel, secondLabel, { warningId: `${dataKey}-${item?.id || 'form'}-${secondKey}-duplicate-warning`, anchorId })) return false;
+        const firstInput = findField(firstLabel);
+        const secondInput = findField(secondLabel);
+        if (!validateDistinctLecturerPair(item?.[firstKey], item?.[secondKey], firstLabel, secondLabel, {
+          warningId: `${dataKey}-${item?.id || 'form'}-${secondKey}-duplicate-warning`, anchorId,
+          firstInputId: firstInput?.id, secondInputId: secondInput?.id, ...validationOptions
+        })) return false;
       }
       return true;
     }
@@ -2194,24 +2240,24 @@
         const anchor = secondInput?.closest('label') || secondInput?.parentElement || document.getElementById(options.anchorId || '');
         if (anchor && warning.parentElement !== anchor.parentElement) anchor.after(warning);
         else if (anchor && warning.previousElementSibling !== anchor) anchor.after(warning);
-        showToast(warning.textContent, 'warning');
-        [options.firstInputId, options.secondInputId].filter(Boolean).forEach(id => {
-          const input = document.getElementById(id);
-          if (!input || input.dataset.distinctPairWarning === warningId) return;
-          input.dataset.distinctPairWarning = warningId;
-          const refresh = () => validateDistinctLecturerPair(
-            document.getElementById(options.firstInputId)?.value,
-            document.getElementById(options.secondInputId)?.value,
-            firstLabel,
-            secondLabel,
-            options
-          );
-          input.addEventListener('input', refresh);
-          input.addEventListener('change', refresh);
-        });
+        if (!options.silent) showToast(warning.textContent, 'warning');
       } else {
         warning?.remove();
       }
+      [options.firstInputId, options.secondInputId].filter(Boolean).forEach(id => {
+        const input = document.getElementById(id);
+        if (!input || input.dataset.distinctPairWarning === warningId) return;
+        input.dataset.distinctPairWarning = warningId;
+        const refresh = () => validateDistinctLecturerPair(
+          document.getElementById(options.firstInputId)?.value,
+          document.getElementById(options.secondInputId)?.value,
+          firstLabel,
+          secondLabel,
+          { ...options, silent: true }
+        );
+        input.addEventListener('input', refresh);
+        input.addEventListener('change', refresh);
+      });
       return !duplicate;
     }
 
@@ -2383,6 +2429,21 @@
     }
 
     async function saveAcademicWorkflows() {
+      const workflows = [
+        ['ujikom', appData.ujikom], ['skripsiJudul', appData.skripsiJudul],
+        ['skripsiSempro', appData.skripsiSempro], ['sidangAkhir', appData.sidangAkhir]
+      ];
+      for (const [dataKey, records] of workflows) {
+        for (const item of records || []) {
+          if (!validateWorkflowLecturerPairs(dataKey, item, 'modal-body', { silent: true })) {
+            const pairLabel = dataKey === 'ujikom' ? 'Penguji 1 dan Penguji 2'
+              : dataKey === 'skripsiJudul' ? 'Pembimbing 1 dan Pembimbing 2'
+                : 'Pembimbing 1 dan 2 atau Penguji 1 dan 2';
+            await loadAcademicWorkflows();
+            throw new Error(`${pairLabel} harus menggunakan dosen yang berbeda.`);
+          }
+        }
+      }
       await apiRequest('/api/app-state/academic-workflows', {
         method: 'PUT',
         body: JSON.stringify({
@@ -2427,7 +2488,7 @@
       }
     }
 
-    const roleMenuNames = ['Dashboard', 'PPL', 'KKN', 'Uji Komprehensif', 'Pengajuan Judul', 'Sempro', 'Sidang Akhir', 'Survei Kepuasan Mahasiswa', 'Persuratan', 'Formulir Ijazah', 'Laporan', 'Data Mahasiswa', 'Data Dosen', 'Pengaturan'];
+    const roleMenuNames = ['Dashboard', 'PPL', 'KKN', 'Uji Komprehensif', 'Pengajuan Judul', 'Sempro', 'Sidang Akhir', 'Survei Kepuasan Mahasiswa', 'Persuratan', 'Formulir Ijazah', 'Laporan', 'Data Mahasiswa', 'Data Dosen', 'Tahun Akademik', 'Pengaturan'];
     let currentAccessRole = 'Kaprodi';
     let roleAccessState = {
       'Kaprodi': {},
@@ -2514,7 +2575,7 @@
     }
 
     function closeTopDropdowns(exceptId = '') {
-      ['notification-dropdown', 'profile-dropdown'].forEach(id => {
+      ['notification-dropdown', 'profile-dropdown', 'academic-year-dropdown'].forEach(id => {
         if (id === exceptId) return;
         const dropdown = document.getElementById(id);
         if (!dropdown) return;
@@ -2523,8 +2584,10 @@
       });
       const notificationTrigger = document.getElementById('notification-trigger');
       const profileTrigger = document.getElementById('profile-trigger');
+      const academicYearTrigger = document.getElementById('academic-year-trigger');
       if (notificationTrigger && exceptId !== 'notification-dropdown') notificationTrigger.setAttribute('aria-expanded', 'false');
       if (profileTrigger && exceptId !== 'profile-dropdown') profileTrigger.setAttribute('aria-expanded', 'false');
+      if (academicYearTrigger && exceptId !== 'academic-year-dropdown') academicYearTrigger.setAttribute('aria-expanded', 'false');
     }
 
     function toggleNotificationDropdown(event) {
@@ -2543,6 +2606,18 @@
       closeTopDropdowns('profile-dropdown');
       const dropdown = document.getElementById('profile-dropdown');
       const trigger = document.getElementById('profile-trigger');
+      const isHidden = dropdown.classList.contains('hidden');
+      dropdown.classList.toggle('hidden', !isHidden);
+      dropdown.classList.toggle('top-dropdown-enter', isHidden);
+      trigger.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+    }
+
+    function toggleAcademicYearDropdown(event) {
+      event.stopPropagation();
+      closeTopDropdowns('academic-year-dropdown');
+      const dropdown = document.getElementById('academic-year-dropdown');
+      const trigger = document.getElementById('academic-year-trigger');
+      if (!dropdown || !trigger) return;
       const isHidden = dropdown.classList.contains('hidden');
       dropdown.classList.toggle('hidden', !isHidden);
       dropdown.classList.toggle('top-dropdown-enter', isHidden);
@@ -3358,6 +3433,7 @@
     }
 
     async function syncRouteFromUrl(initial = false) {
+      await loadAcademicYears();
       const statusMatch = window.location.pathname.match(/^\/portal-status\/([^/]+)\/?$/i);
       if (statusMatch) {
         startPublicPortalProgress();
@@ -3728,6 +3804,9 @@
           if (currentView === 'dosen') container.innerHTML = renderDataDosenView();
           refreshIcons();
         });
+      } else if (currentView === 'tahun-akademik') {
+        headerTitle.textContent = 'Tahun Akademik';
+        container.innerHTML = renderAcademicYearsView();
       } else if (currentView === 'pengaturan') {
         headerTitle.textContent = 'Pengaturan';
         container.innerHTML = renderPengaturanView();
@@ -3743,6 +3822,7 @@
 
       applyApprovedWorkflowActionLocks(container);
       refreshIcons();
+      showAcademicYearExpiryWarning();
     }
 
     // -------------------------------------------------------------------------
@@ -4562,6 +4642,150 @@
           ${renderTablePagination('dosen', pagination)}
           ${renderFloatingSelectionBar(selectedLecturerIds.size, 'dosen', 'clearLecturerSelection()', 'openBulkDeleteLecturerConfirm()')}
         </div>`;
+    }
+
+    async function loadAcademicYears(preferredId = '') {
+      try {
+        const stored = await apiRequest('/api/academic-years');
+        academicYears = Array.isArray(stored) ? stored : [];
+        const savedId = localStorage.getItem('pundakprodi-active-academic-year') || '';
+        activeAcademicYear = academicYears.find(year => year.id === preferredId)
+          || academicYears.find(year => year.id === activeAcademicYear?.id)
+          || academicYears.find(year => year.id === savedId)
+          || academicYears.find(year => year.status === 'Aktif')
+          || academicYears[0]
+          || null;
+        if (activeAcademicYear) localStorage.setItem('pundakprodi-active-academic-year', activeAcademicYear.id);
+        renderAcademicYearSwitcher();
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    function renderAcademicYearSwitcher() {
+      const label = document.getElementById('academic-year-current-label');
+      const dropdown = document.getElementById('academic-year-dropdown');
+      const trigger = document.getElementById('academic-year-trigger');
+      if (!label || !dropdown) return;
+      label.textContent = activeAcademicYear ? `TA ${activeAcademicYear.id}${activeAcademicYear.status === 'Arsip' ? ' · Arsip' : ''}` : 'Pilih tahun';
+      if (trigger) trigger.title = activeAcademicYear ? `Tahun Akademik ${activeAcademicYear.id} · ${activeAcademicYear.status}` : 'Pilih tahun akademik';
+      dropdown.innerHTML = academicYears.length
+        ? `<div class="border-b border-slate-100 px-3.5 py-3"><p class="text-xs font-bold text-slate-900">Tahun Akademik</p><p class="mt-0.5 text-[11px] text-slate-500">Tahun terbaru ditampilkan lebih dahulu</p></div><div class="max-h-72 overflow-y-auto p-1.5">${academicYears.map(year => `<button type="button" onclick="switchAcademicYear('${htmlEscape(year.id)}')" class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-emerald-50 ${activeAcademicYear?.id === year.id ? 'bg-emerald-50' : ''}"><span class="text-sm font-semibold text-slate-800">${htmlEscape(year.id)}</span><span class="rounded-full px-2 py-0.5 text-[10px] font-semibold ${year.status === 'Aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">${htmlEscape(year.status)}</span></button>`).join('')}</div>`
+        : '<p class="px-4 py-5 text-sm text-slate-500">Belum ada tahun akademik.</p>';
+      refreshIcons();
+    }
+
+    async function switchAcademicYear(id, forceReload = false) {
+      const selected = academicYears.find(year => year.id === id);
+      if (!selected) return;
+      closeTopDropdowns();
+      if (activeAcademicYear?.id === selected.id && !forceReload) return;
+      activeAcademicYear = selected;
+      localStorage.setItem('pundakprodi-active-academic-year', selected.id);
+      appData = { ...appData, ppl: [], kkn: [], ujikom: [], skripsiJudul: [], skripsiSempro: [], sidangAkhir: [], mahasiswaAktif: [] };
+      kknStudentsCache = [];
+      satisfactionSurveyResponses = [];
+      suratMonitoring = [];
+      renderAcademicYearSwitcher();
+      await Promise.all([
+        loadAcademicWorkflows(), loadMahasiswaFromDatabase(), loadStudentSatisfactionSurveyData(),
+        loadSuratMonitoring(), loadUjikomGelombangSettings(), loadSemproGelombangSettings(), loadSidangAkhirGelombangSettings()
+      ]);
+      renderCurrentView(false);
+      showToast(`Konteks data ${selected.id} (${selected.status}) aktif.`, 'success');
+    }
+
+    function formatAcademicYearDate(value) {
+      if (!value) return '—';
+      const date = new Date(`${value}T00:00:00`);
+      return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(date);
+    }
+
+    function renderAcademicYearsView() {
+      return `<div class="space-y-5"><section class="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-soft"><div class="flex flex-col gap-3 border-b border-slate-200/80 bg-[#f9fbfa] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div><h2 class="text-sm font-bold text-slate-900">Daftar Tahun Akademik</h2><p class="mt-1 text-xs text-slate-500">Periode akademik dan status penyimpanan data.</p></div><button type="button" onclick="openAcademicYearFormModal()" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="plus" class="h-4 w-4"></i>Tambah Tahun Akademik</button></div><div class="overflow-x-auto"><table class="w-full min-w-[680px] text-left text-xs"><thead class="border-b border-slate-200 bg-slate-50/70 text-slate-600"><tr><th class="px-4 py-3 font-semibold">Tahun Akademik</th><th class="px-4 py-3 font-semibold">Rentang Tanggal</th><th class="px-4 py-3 font-semibold">Status</th><th class="px-4 py-3 text-right font-semibold">Aksi</th></tr></thead><tbody>${academicYears.map(year => `<tr class="border-b border-slate-100 last:border-0"><td class="px-4 py-3.5 font-semibold text-slate-900">${htmlEscape(year.id)}</td><td class="px-4 py-3.5 text-slate-600">${formatAcademicYearDate(year.startDate)} – ${formatAcademicYearDate(year.endDate)}</td><td class="px-4 py-3.5"><span class="rounded-full px-2.5 py-1 text-[10px] font-semibold ${year.status === 'Aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">${htmlEscape(year.status)}</span></td><td class="px-4 py-3.5"><div class="flex justify-end gap-1.5"><button type="button" onclick="openAcademicYearFormModal('${htmlEscape(year.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit ${htmlEscape(year.id)}" aria-label="Edit ${htmlEscape(year.id)}"><i data-lucide="pencil" class="h-4 w-4"></i></button><button type="button" onclick="openAcademicYearDeleteConfirm('${htmlEscape(year.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus ${htmlEscape(year.id)}" aria-label="Hapus ${htmlEscape(year.id)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button></div></td></tr>`).join('') || '<tr><td colspan="4" class="px-4 py-10 text-center text-slate-400">Belum ada tahun akademik.</td></tr>'}</tbody></table></div></section></div>`;
+    }
+
+    function openAcademicYearFormModal(id = '') {
+      const year = academicYears.find(item => item.id === id);
+      document.getElementById('modal-title').textContent = year ? `Edit Tahun Akademik ${year.id}` : 'Tambah Tahun Akademik';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="calendar-range" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<form id="academic-year-form" class="space-y-4" onsubmit="event.preventDefault();saveAcademicYear('${htmlEscape(id)}')"><label class="block text-xs font-semibold text-slate-600">Tahun Akademik<input id="academic-year-id" type="text" inputmode="numeric" pattern="\\d{4}/\\d{4}" value="${htmlEscape(year?.id || '')}" ${year ? 'readonly' : ''} placeholder="2026/2027" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm outline-none focus:border-emerald-500 ${year ? 'bg-slate-50 text-slate-500' : ''}"><span class="mt-1 block text-[11px] text-slate-500">Format tahun ajaran, contoh 2026/2027.</span></label><div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><label class="block text-xs font-semibold text-slate-600">Tanggal Awal<input id="academic-year-start" type="date" value="${htmlEscape(year?.startDate || '')}" oninput="validateAcademicYearDates()" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm outline-none focus:border-emerald-500"></label><label class="block text-xs font-semibold text-slate-600">Tanggal Akhir<input id="academic-year-end" type="date" value="${htmlEscape(year?.endDate || '')}" oninput="validateAcademicYearDates()" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm outline-none focus:border-emerald-500"></label></div><p id="academic-year-date-warning" class="hidden text-xs font-medium text-rose-700" role="alert"></p>${year ? `<label class="block text-xs font-semibold text-slate-600">Status<select id="academic-year-status" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm outline-none focus:border-emerald-500"><option value="Aktif" ${year.status === 'Aktif' ? 'selected' : ''}>Aktif</option><option value="Arsip" ${year.status === 'Arsip' ? 'selected' : ''}>Arsip</option></select></label>` : '<p class="rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-900">Tahun baru akan menjadi aktif dan tahun sebelumnya diarsipkan.</p>'}</form>`;
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveAcademicYear('${htmlEscape(id)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2 text-xs font-semibold text-white">${year ? 'Simpan Perubahan' : 'Tambah Tahun Akademik'}</button>`;
+      showModalElement();
+    }
+
+    function validateAcademicYearDates() {
+      const start = document.getElementById('academic-year-start')?.value || '';
+      const end = document.getElementById('academic-year-end')?.value || '';
+      const warning = document.getElementById('academic-year-date-warning');
+      if (!warning) return !start || !end || end >= start;
+      const invalid = Boolean(start && end && end < start);
+      warning.textContent = invalid ? 'Tanggal Akhir tidak boleh lebih awal dari Tanggal Awal.' : '';
+      warning.classList.toggle('hidden', !invalid);
+      return !invalid;
+    }
+
+    async function saveAcademicYear(id = '') {
+      const yearId = String(document.getElementById('academic-year-id')?.value || '').trim();
+      const startDate = document.getElementById('academic-year-start')?.value || '';
+      const endDate = document.getElementById('academic-year-end')?.value || '';
+      if (!/^\d{4}\/\d{4}$/.test(yearId)) { showToast('Format tahun akademik harus YYYY/YYYY, contoh 2026/2027.', 'warning'); return; }
+      if (!startDate || !endDate) { showToast('Tanggal Awal dan Tanggal Akhir wajib diisi.', 'warning'); return; }
+      if (!validateAcademicYearDates()) { showToast('Tanggal Akhir tidak boleh lebih awal dari Tanggal Awal.', 'warning'); return; }
+      const payload = { id: yearId, startDate, endDate, status: document.getElementById('academic-year-status')?.value || 'Aktif' };
+      try {
+        await apiRequest(id ? `/api/academic-years/${encodeURIComponent(id)}` : '/api/academic-years', { method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+        const previousYear = academicYears.find(year => year.id === id);
+        if (previousYear && previousYear.endDate !== endDate) {
+          const warningPrefix = `pundakprodi-expired-year-warning:${id}:`;
+          for (let index = sessionStorage.length - 1; index >= 0; index--) {
+            const key = sessionStorage.key(index);
+            if (key?.startsWith(warningPrefix)) sessionStorage.removeItem(key);
+          }
+        }
+        closeModal();
+        await loadAcademicYears();
+        if (!id) await switchAcademicYear(yearId);
+        else renderCurrentView(false);
+        showToast(`Tahun Akademik ${yearId} berhasil disimpan.`, 'success');
+      } catch (error) { showToast(error.message, 'error'); }
+    }
+
+    function openAcademicYearDeleteConfirm(id) {
+      const year = academicYears.find(item => item.id === id);
+      if (!year) return;
+      document.getElementById('modal-title').textContent = `Hapus Tahun Akademik ${year.id}?`;
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="triangle-alert" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<p class="text-sm leading-relaxed text-slate-600">Menghapus <strong>${htmlEscape(year.id)}</strong> akan menghapus data mahasiswa dan transaksi yang tersimpan pada tahun ini. Data dosen serta template persuratan tidak terpengaruh. Tindakan ini tidak dapat dibatalkan.</p>`;
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="deleteAcademicYear('${htmlEscape(id)}')" class="btn-press rounded-xl bg-rose-700 px-4 py-2 text-xs font-semibold text-white">Hapus Tahun Akademik</button>`;
+      showModalElement();
+    }
+
+    async function deleteAcademicYear(id) {
+      try {
+        await apiRequest(`/api/academic-years/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        closeModal();
+        await loadAcademicYears();
+        await switchAcademicYear(activeAcademicYear?.id || '', true);
+        renderCurrentView(false);
+        showToast(`Tahun Akademik ${id} berhasil dihapus.`, 'success');
+      } catch (error) { showToast(error.message, 'error'); }
+    }
+
+    function showAcademicYearExpiryWarning() {
+      const year = activeAcademicYear;
+      if (currentView !== 'dashboard' || !year?.endDate) return;
+      const currentDate = new Date();
+      const today = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
+      if (today <= year.endDate) return;
+      const noticeKey = `pundakprodi-expired-year-warning:${year.id}:${year.status}:${year.endDate}`;
+      if (sessionStorage.getItem(noticeKey)) return;
+      sessionStorage.setItem(noticeKey, 'shown');
+      document.getElementById('modal-title').textContent = 'Tahun Akademik Telah Berakhir';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="calendar-clock" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-3"><p class="text-sm leading-relaxed text-slate-700">Tahun Akademik <strong>${htmlEscape(year.id)}</strong> berstatus <strong>${htmlEscape(year.status)}</strong> dan masa berlakunya telah terlewat.</p><p class="rounded-lg bg-amber-50 px-3.5 py-3 text-xs text-amber-900">Rentang: ${formatAcademicYearDate(year.startDate)} – ${formatAcademicYearDate(year.endDate)}. Tambahkan tahun akademik baru untuk memulai konteks data berikutnya.</p></div>`;
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Nanti Saja</button><button type="button" onclick="closeModal();openAcademicYearFormModal()" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2 text-xs font-semibold text-white">Tambah Tahun Akademik Baru</button>`;
+      showModalElement();
     }
 
     // -------------------------------------------------------------------------
@@ -10927,7 +11151,13 @@
     }
 
     const renderPplTableViewLegacy = renderPplTableView;
-    renderPplTableView = function (...args) { return normalizePplExportMarkup(renderPplTableViewLegacy(...args)); };
+    renderPplTableView = function (...args) {
+      const template = document.createElement('template');
+      template.innerHTML = renderPplTableViewLegacy(...args);
+      const legacyDropdown = template.content.querySelector('#ppl-export-dropdown');
+      if (legacyDropdown?.parentElement) legacyDropdown.parentElement.outerHTML = renderServiceExportDropdownMarkup('ppl');
+      return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
+    };
 
     const renderPplExportDropdownMarkupLegacy = renderPplExportDropdownMarkup;
     renderPplExportDropdownMarkup = function () { return normalizePplExportMarkup(renderPplExportDropdownMarkupLegacy()); };

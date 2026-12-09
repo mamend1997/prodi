@@ -138,10 +138,62 @@ async function initializeDatabase() {
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
 
+  await run(`CREATE TABLE IF NOT EXISTS academic_years (
+    id TEXT PRIMARY KEY,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('Aktif', 'Arsip')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+  await run(`CREATE TABLE IF NOT EXISTS students_by_year (
+    academic_year_id TEXT NOT NULL,
+    nim TEXT NOT NULL,
+    name TEXT,
+    data_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (academic_year_id, nim),
+    FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE CASCADE
+  )`);
+
   await run(`INSERT OR IGNORE INTO campus_identity (id, name, abbreviation, address, website, phone, email)
     VALUES (1, '', '', '', '', '', '')`);
   await run(`INSERT OR IGNORE INTO prodi_identity (id, name, degree, faculty, code, address, phone, email, logo_url)
     VALUES (1, '', '', '', '', '', '', '', '')`);
+
+  let activeYear = await get("SELECT id FROM academic_years WHERE status = 'Aktif' ORDER BY id DESC LIMIT 1");
+  if (!activeYear) {
+    const newestYear = await get('SELECT id FROM academic_years ORDER BY CAST(substr(id, 1, 4) AS INTEGER) DESC LIMIT 1');
+    if (newestYear) {
+      await run("UPDATE academic_years SET status = 'Aktif', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [newestYear.id]);
+      activeYear = newestYear;
+    } else {
+      const now = new Date();
+      const startYear = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+      const endYear = startYear + 1;
+      const id = `${startYear}/${endYear}`;
+      const startDate = `${startYear}-07-01`;
+      const endDate = `${endYear}-06-30`;
+      await run('INSERT OR IGNORE INTO academic_years (id, start_date, end_date, status) VALUES (?, ?, ?, ?)', [id, startDate, endDate, 'Aktif']);
+      activeYear = { id };
+    }
+  }
+  await run("UPDATE academic_years SET status = 'Arsip', updated_at = CURRENT_TIMESTAMP WHERE status = 'Aktif' AND id != ?", [activeYear.id]);
+  const legacyStudents = await all('SELECT nim, name, data_json FROM mahasiswa');
+  for (const student of legacyStudents) {
+    await run(`INSERT OR IGNORE INTO students_by_year (academic_year_id, nim, name, data_json)
+      VALUES (?, ?, ?, ?)`, [activeYear.id, student.nim, student.name, student.data_json]);
+  }
+  const scopedStateKeys = ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'trash-bin'];
+  for (const key of scopedStateKeys) {
+    const legacy = await get('SELECT value FROM app_state WHERE key = ?', [key]);
+    const scoped = await get('SELECT value FROM app_state WHERE key = ?', [`${key}:${activeYear.id}`]);
+    if (legacy && !scoped) {
+      await run('INSERT OR IGNORE INTO app_state (key, value) VALUES (?, ?)', [`${key}:${activeYear.id}`, legacy.value]);
+    }
+  }
+
   if (!initialized) {
     await run("UPDATE campus_identity SET name = '', abbreviation = '' WHERE name = 'Universitas Pundak Prodi' AND abbreviation = 'UPP'");
     await run("UPDATE prodi_identity SET name = '', degree = '', faculty = '' WHERE name = 'Teknik Informatika' AND faculty = 'Fakultas Teknik'");
@@ -386,9 +438,90 @@ app.delete('/api/accounts/:id', async (req, res) => {
 
 const mahasiswaStatuses = ['Aktif', 'Nonaktif'];
 
+function requestedAcademicYearId(req) {
+  const yearId = String(req.query.yearId || '').trim();
+  return /^\d{4}\/\d{4}$/.test(yearId) ? yearId : '';
+}
+
+function isValidAcademicDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+app.get('/api/academic-years', async (req, res) => {
+  try {
+    const years = await all(`SELECT id, start_date AS startDate, end_date AS endDate, status
+      FROM academic_years ORDER BY CAST(substr(id, 1, 4) AS INTEGER) DESC, id DESC`);
+    res.json(years);
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memuat tahun akademik.', error: error.message });
+  }
+});
+
+app.post('/api/academic-years', async (req, res) => {
+  const id = String(req.body.id || '').trim();
+  const startDate = String(req.body.startDate || '').trim();
+  const endDate = String(req.body.endDate || '').trim();
+  if (!/^\d{4}\/\d{4}$/.test(id)) return res.status(400).json({ message: 'Format tahun akademik harus YYYY/YYYY.' });
+  if (!isValidAcademicDate(startDate) || !isValidAcademicDate(endDate)) return res.status(400).json({ message: 'Tanggal awal dan tanggal akhir wajib diisi dengan tanggal yang valid.' });
+  if (endDate < startDate) return res.status(400).json({ message: 'Tanggal akhir tidak boleh lebih awal dari tanggal awal.' });
+  try {
+    const existing = await get('SELECT id FROM academic_years WHERE id = ?', [id]);
+    if (existing) return res.status(409).json({ message: 'Tahun akademik tersebut sudah terdaftar.' });
+    await run("UPDATE academic_years SET status = 'Arsip', updated_at = CURRENT_TIMESTAMP WHERE status = 'Aktif'");
+    await run('INSERT INTO academic_years (id, start_date, end_date, status) VALUES (?, ?, ?, ?)', [id, startDate, endDate, 'Aktif']);
+    res.status(201).json({ id, startDate, endDate, status: 'Aktif' });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal menambah tahun akademik.', error: error.message });
+  }
+});
+
+app.put('/api/academic-years/:id', async (req, res) => {
+  const id = String(req.params.id || '').trim();
+  const startDate = String(req.body.startDate || '').trim();
+  const endDate = String(req.body.endDate || '').trim();
+  const status = req.body.status === 'Arsip' ? 'Arsip' : 'Aktif';
+  if (!/^\d{4}\/\d{4}$/.test(id)) return res.status(400).json({ message: 'Format tahun akademik tidak valid.' });
+  if (!isValidAcademicDate(startDate) || !isValidAcademicDate(endDate)) return res.status(400).json({ message: 'Tanggal awal dan tanggal akhir wajib diisi dengan tanggal yang valid.' });
+  if (endDate < startDate) return res.status(400).json({ message: 'Tanggal akhir tidak boleh lebih awal dari tanggal awal.' });
+  try {
+    const existing = await get('SELECT id FROM academic_years WHERE id = ?', [id]);
+    if (!existing) return res.status(404).json({ message: 'Tahun akademik tidak ditemukan.' });
+    if (status === 'Aktif') await run("UPDATE academic_years SET status = 'Arsip', updated_at = CURRENT_TIMESTAMP WHERE status = 'Aktif' AND id != ?", [id]);
+    await run('UPDATE academic_years SET start_date = ?, end_date = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [startDate, endDate, status, id]);
+    const active = await get("SELECT id FROM academic_years WHERE status = 'Aktif'");
+    if (!active) await run("UPDATE academic_years SET status = 'Aktif', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [id]);
+    res.json({ id, startDate, endDate, status: status === 'Arsip' && !active ? 'Aktif' : status });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memperbarui tahun akademik.', error: error.message });
+  }
+});
+
+app.delete('/api/academic-years/:id', async (req, res) => {
+  const id = String(req.params.id || '').trim();
+  try {
+    const total = await get('SELECT COUNT(*) AS count FROM academic_years');
+    if (total.count <= 1) return res.status(409).json({ message: 'Tahun akademik terakhir tidak dapat dihapus.' });
+    const existing = await get('SELECT id, status FROM academic_years WHERE id = ?', [id]);
+    if (!existing) return res.status(404).json({ message: 'Tahun akademik tidak ditemukan.' });
+    await run('DELETE FROM students_by_year WHERE academic_year_id = ?', [id]);
+    await run('DELETE FROM app_state WHERE key LIKE ?', [`%:${id}`]);
+    await run('DELETE FROM academic_years WHERE id = ?', [id]);
+    if (existing.status === 'Aktif') {
+      await run("UPDATE academic_years SET status = 'Aktif', updated_at = CURRENT_TIMESTAMP WHERE id = (SELECT id FROM academic_years ORDER BY CAST(substr(id, 1, 4) AS INTEGER) DESC LIMIT 1)");
+    }
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal menghapus tahun akademik.', error: error.message });
+  }
+});
+
 app.get('/api/students', async (req, res) => {
   try {
-    const rows = await all('SELECT nim, name, data_json FROM mahasiswa ORDER BY name ASC, nim ASC');
+    const yearId = requestedAcademicYearId(req);
+    if (!yearId) return res.status(400).json({ message: 'Tahun akademik wajib dipilih.' });
+    const rows = await all('SELECT nim, name, data_json FROM students_by_year WHERE academic_year_id = ? ORDER BY name ASC, nim ASC', [yearId]);
     const students = rows.map(row => {
       let data = {};
       try { data = JSON.parse(row.data_json || '{}'); } catch {}
@@ -401,15 +534,17 @@ app.get('/api/students', async (req, res) => {
 });
 
 app.post('/api/students', async (req, res) => {
+  const yearId = requestedAcademicYearId(req);
   const nim = String(req.body.nim || '').trim();
   const nama = String(req.body.nama || '').trim();
   const status = String(req.body.status || 'Aktif').trim();
+  if (!yearId) return res.status(400).json({ message: 'Tahun akademik wajib dipilih.' });
   if (!nim || !nama) return res.status(400).json({ message: 'NIM dan Nama wajib diisi.' });
   if (!mahasiswaStatuses.includes(status)) return res.status(400).json({ message: 'Status mahasiswa tidak valid.' });
   try {
-    const existing = await get('SELECT nim FROM mahasiswa WHERE nim = ?', [nim]);
+    const existing = await get('SELECT nim FROM students_by_year WHERE academic_year_id = ? AND nim = ?', [yearId, nim]);
     if (existing) return res.status(409).json({ message: 'NIM tersebut sudah terdaftar.' });
-    await run('INSERT INTO mahasiswa (nim, name, data_json) VALUES (?, ?, ?)', [nim, nama, JSON.stringify({ ...req.body, nim, nama, status })]);
+    await run('INSERT INTO students_by_year (academic_year_id, nim, name, data_json) VALUES (?, ?, ?, ?)', [yearId, nim, nama, JSON.stringify({ ...req.body, nim, nama, status })]);
     res.status(201).json({ nim, nama, status, ...req.body });
   } catch (error) {
     res.status(500).json({ message: 'Gagal menambah mahasiswa.', error: error.message });
@@ -417,15 +552,17 @@ app.post('/api/students', async (req, res) => {
 });
 
 app.put('/api/students/:nim', async (req, res) => {
+  const yearId = requestedAcademicYearId(req);
   const nim = String(req.params.nim || '').trim();
   const nama = String(req.body.nama || '').trim();
   const status = String(req.body.status || 'Aktif').trim();
+  if (!yearId) return res.status(400).json({ message: 'Tahun akademik wajib dipilih.' });
   if (!nama) return res.status(400).json({ message: 'Nama wajib diisi.' });
   if (!mahasiswaStatuses.includes(status)) return res.status(400).json({ message: 'Status mahasiswa tidak valid.' });
   try {
-    const current = await get('SELECT nim FROM mahasiswa WHERE nim = ?', [nim]);
+    const current = await get('SELECT nim FROM students_by_year WHERE academic_year_id = ? AND nim = ?', [yearId, nim]);
     if (!current) return res.status(404).json({ message: 'Mahasiswa tidak ditemukan.' });
-    await run('UPDATE mahasiswa SET name=?, data_json=?, updated_at=CURRENT_TIMESTAMP WHERE nim=?', [nama, JSON.stringify({ ...req.body, nim, nama, status }), nim]);
+    await run('UPDATE students_by_year SET name=?, data_json=?, updated_at=CURRENT_TIMESTAMP WHERE academic_year_id=? AND nim=?', [nama, JSON.stringify({ ...req.body, nim, nama, status }), yearId, nim]);
     res.json({ nim, nama, status, ...req.body });
   } catch (error) {
     res.status(500).json({ message: 'Gagal memperbarui mahasiswa.', error: error.message });
@@ -433,16 +570,18 @@ app.put('/api/students/:nim', async (req, res) => {
 });
 
 app.patch('/api/students/:nim/status', async (req, res) => {
+  const yearId = requestedAcademicYearId(req);
   const nim = String(req.params.nim || '').trim();
   const status = String(req.body.status || '').trim();
+  if (!yearId) return res.status(400).json({ message: 'Tahun akademik wajib dipilih.' });
   if (!mahasiswaStatuses.includes(status)) return res.status(400).json({ message: 'Status mahasiswa tidak valid.' });
   try {
-    const row = await get('SELECT nim, name, data_json FROM mahasiswa WHERE nim = ?', [nim]);
+    const row = await get('SELECT nim, name, data_json FROM students_by_year WHERE academic_year_id = ? AND nim = ?', [yearId, nim]);
     if (!row) return res.status(404).json({ message: 'Mahasiswa tidak ditemukan.' });
     let data = {};
     try { data = JSON.parse(row.data_json || '{}'); } catch {}
     data = { ...data, nim, nama: row.name, status };
-    await run('UPDATE mahasiswa SET data_json=?, updated_at=CURRENT_TIMESTAMP WHERE nim=?', [JSON.stringify(data), nim]);
+    await run('UPDATE students_by_year SET data_json=?, updated_at=CURRENT_TIMESTAMP WHERE academic_year_id=? AND nim=?', [JSON.stringify(data), yearId, nim]);
     res.json({ nim, nama: row.name, status });
   } catch (error) {
     res.status(500).json({ message: 'Gagal memperbarui status mahasiswa.', error: error.message });
@@ -450,10 +589,12 @@ app.patch('/api/students/:nim/status', async (req, res) => {
 });
 
 app.delete('/api/students/:nim', async (req, res) => {
+  const yearId = requestedAcademicYearId(req);
   const nim = String(req.params.nim || '').trim();
-  const current = await get('SELECT nim FROM mahasiswa WHERE nim = ?', [nim]);
+  if (!yearId) return res.status(400).json({ message: 'Tahun akademik wajib dipilih.' });
+  const current = await get('SELECT nim FROM students_by_year WHERE academic_year_id = ? AND nim = ?', [yearId, nim]);
   if (!current) return res.status(404).json({ message: 'Mahasiswa tidak ditemukan.' });
-  await run('DELETE FROM mahasiswa WHERE nim=?', [nim]);
+  await run('DELETE FROM students_by_year WHERE academic_year_id=? AND nim=?', [yearId, nim]);
   res.json({ ok: true });
 });
 
@@ -744,7 +885,9 @@ app.post('/api/lecturers/import', async (req, res) => {
 
 app.get('/api/app-state/:key', async (req, res) => {
   try {
-    const row = await get('SELECT value FROM app_state WHERE key = ?', [req.params.key]);
+    const key = resolveAppStateKey(req);
+    if (!key) return res.status(400).json({ message: 'Tahun akademik untuk state ini tidak valid.' });
+    const row = await get('SELECT value FROM app_state WHERE key = ?', [key]);
     const value = row ? JSON.parse(row.value) : null;
     const allowedWorkflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir'];
     const requestedKeys = String(req.query.keys || '').split(',').filter(key => allowedWorkflowKeys.includes(key));
@@ -758,13 +901,27 @@ app.get('/api/app-state/:key', async (req, res) => {
 
 app.put('/api/app-state/:key', async (req, res) => {
   try {
+    const key = resolveAppStateKey(req);
+    if (!key) return res.status(400).json({ message: 'Tahun akademik untuk state ini tidak valid.' });
     await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
-      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [req.params.key, JSON.stringify(req.body)]);
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [key, JSON.stringify(req.body)]);
     res.json({ ok: true });
   } catch (error) {
     res.status(500).json({ message: 'Gagal menyimpan state.', error: error.message });
   }
 });
+
+const yearScopedAppStateKeys = new Set([
+  'academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring',
+  'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'trash-bin'
+]);
+
+function resolveAppStateKey(req) {
+  const key = String(req.params.key || '');
+  if (!yearScopedAppStateKeys.has(key)) return key;
+  const yearId = requestedAcademicYearId(req);
+  return yearId ? `${key}:${yearId}` : '';
+}
 
 app.use(express.static(__dirname, { extensions: ['html'] }));
 app.use((req, res) => {
