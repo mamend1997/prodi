@@ -79,6 +79,14 @@ async function initializeDatabase() {
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
 
+  await run(`CREATE TABLE IF NOT EXISTS dpa_sessions (
+    token_hash TEXT PRIMARY KEY,
+    lecturer_id TEXT NOT NULL,
+    academic_year_id TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+
   const initialized = await get("SELECT value FROM app_state WHERE key = 'bootstrap-initialized'");
 
   await run(`CREATE TABLE IF NOT EXISTS campus_identity (
@@ -609,21 +617,31 @@ function normalizeLecturerStatus(status) {
 }
 
 
-const dpaSessions = new Map();
-const dpaSessionLifetimeMs = 30 * 60 * 1000;
+const dpaSessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
 
 function normalizeDpaIdentity(value) {
   return String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('id-ID');
 }
 
-function getDpaSession(req) {
+function getDpaTokenHash(req) {
   const token = String(req.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
-  const session = dpaSessions.get(token);
-  if (!session || session.expiresAt <= Date.now()) {
-    if (token) dpaSessions.delete(token);
+  return token ? crypto.createHash('sha256').update(token).digest('hex') : '';
+}
+
+async function getDpaSession(req) {
+  const tokenHash = getDpaTokenHash(req);
+  if (!tokenHash) return null;
+  const session = await get(`SELECT s.lecturer_id AS lecturerId, s.academic_year_id AS academicYearId,
+      s.expires_at AS expiresAt, l.name, l.nidn, l.status_code AS statusCode
+    FROM dpa_sessions s JOIN lecturers l ON CAST(l.id AS TEXT) = s.lecturer_id
+    WHERE s.token_hash = ?`, [tokenHash]);
+  if (!session || Number(session.expiresAt) <= Date.now() || normalizeLecturerStatus(session.statusCode) !== 'Aktif') {
+    await run('DELETE FROM dpa_sessions WHERE token_hash = ?', [tokenHash]);
     return null;
   }
-  return session;
+  const expiresAt = Date.now() + dpaSessionLifetimeMs;
+  await run('UPDATE dpa_sessions SET expires_at = ? WHERE token_hash = ?', [expiresAt, tokenHash]);
+  return { ...session, lecturerId: String(session.lecturerId), nidn: String(session.nidn || '').trim(), expiresAt };
 }
 
 function publicDpaRequest(item) {
@@ -635,6 +653,9 @@ function publicDpaRequest(item) {
     dpaName: String(item.dpaName || ''),
     dpaNidn: String(item.dpaNidn || ''),
     proposals: Array.isArray(item.proposals) ? item.proposals : Array.isArray(item.judulUsulan) ? item.judulUsulan : [],
+    proposalStatuses: Array.isArray(item.statusJudul) ? item.statusJudul : [],
+    proposalNotes: Array.isArray(item.proposalNotes) ? item.proposalNotes : [],
+    approvedProposalIndex: Number.isInteger(Number(item.approvedProposalIndex)) ? Number(item.approvedProposalIndex) : -1,
     dpaStatus: String(item.dpaStatus || 'MENUNGGU_DPA'),
     dpaNote: String(item.dpaNote || ''),
     dpaUpdatedAt: String(item.dpaUpdatedAt || ''),
@@ -650,32 +671,55 @@ function isDpaRequestAssigned(item, session) {
   return String(item.dpaNidn || '').trim() === session.nidn;
 }
 
+app.get('/api/public/dpa/lecturers', async (req, res) => {
+  try {
+    const lecturers = await all(`SELECT name, nidn FROM lecturers
+      WHERE LOWER(TRIM(status_code)) IN ('aktif', 'aa') AND TRIM(COALESCE(nidn, '')) != ''
+      ORDER BY name COLLATE NOCASE`);
+    res.json(lecturers.map(item => ({ name: item.name, nidn: String(item.nidn || '').trim() })));
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memuat daftar dosen.', error: error.message });
+  }
+});
+
 app.post('/api/public/dpa/login', async (req, res) => {
   const name = normalizeDpaIdentity(req.body.name);
   const nidn = String(req.body.nidn || '').trim();
   if (!name || !nidn) return res.status(400).json({ message: 'Nama Dosen dan NIDN wajib diisi.' });
   try {
+    const requestedYearId = String(req.body.yearId || '').trim();
+    const year = requestedYearId
+      ? await get('SELECT id FROM academic_years WHERE id = ?', [requestedYearId])
+      : await get("SELECT id FROM academic_years WHERE status = 'Aktif' ORDER BY id DESC LIMIT 1");
+    if (!year) return res.status(400).json({ message: 'Tahun Akademik yang dipilih tidak tersedia.' });
     const candidates = await all("SELECT id, name, nidn, status_code FROM lecturers WHERE trim(nidn) = ? AND lower(trim(status_code)) = 'aktif'", [nidn]);
     const lecturer = candidates.find(row => normalizeDpaIdentity(row.name) === name);
     if (!lecturer) return res.status(401).json({ message: 'Nama Dosen atau NIDN tidak cocok dengan Data Dosen.' });
     const token = crypto.randomBytes(32).toString('base64url');
-    dpaSessions.set(token, {
-      lecturerId: String(lecturer.id),
-      name: lecturer.name,
-      nidn: String(lecturer.nidn || '').trim(),
-      expiresAt: Date.now() + dpaSessionLifetimeMs
-    });
-    res.json({ token, name: lecturer.name, nidn: String(lecturer.nidn || '').trim(), expiresAt: Date.now() + dpaSessionLifetimeMs });
+    const expiresAt = Date.now() + dpaSessionLifetimeMs;
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    await run('INSERT INTO dpa_sessions (token_hash, lecturer_id, academic_year_id, expires_at) VALUES (?, ?, ?, ?)', [tokenHash, String(lecturer.id), year.id, expiresAt]);
+    res.json({ token, name: lecturer.name, nidn: String(lecturer.nidn || '').trim(), academicYearId: year.id, expiresAt });
   } catch (error) {
     res.status(500).json({ message: 'Verifikasi DPA gagal.', error: error.message });
   }
 });
 
+app.post('/api/public/dpa/logout', async (req, res) => {
+  try {
+    const tokenHash = getDpaTokenHash(req);
+    if (tokenHash) await run('DELETE FROM dpa_sessions WHERE token_hash = ?', [tokenHash]);
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal mengakhiri sesi DPA.', error: error.message });
+  }
+});
+
 app.get('/api/public/dpa/requests', async (req, res) => {
-  const session = getDpaSession(req);
+  const session = await getDpaSession(req);
   if (!session) return res.status(401).json({ message: 'Sesi DPA tidak berlaku. Silakan masuk kembali.' });
   try {
-    const state = await get("SELECT value FROM app_state WHERE key = 'academic-workflows'");
+    const state = await get('SELECT value FROM app_state WHERE key = ?', [`academic-workflows:${session.academicYearId}`]);
     const workflows = state ? JSON.parse(state.value) : {};
     const requests = (Array.isArray(workflows.skripsiJudul) ? workflows.skripsiJudul : [])
       .filter(item => isDpaRequestAssigned(item, session))
@@ -687,19 +731,48 @@ app.get('/api/public/dpa/requests', async (req, res) => {
 });
 
 app.post('/api/public/dpa/requests/:id/decision', async (req, res) => {
-  const session = getDpaSession(req);
+  const session = await getDpaSession(req);
   if (!session) return res.status(401).json({ message: 'Sesi DPA tidak berlaku. Silakan masuk kembali.' });
   const action = String(req.body.action || '').trim();
   const note = String(req.body.note || '').trim();
+  const proposalIndex = Number(req.body.proposalIndex);
   if (!['approve', 'revision'].includes(action)) return res.status(400).json({ message: 'Aksi DPA tidak valid.' });
+  if (!Number.isInteger(proposalIndex) || proposalIndex < 0) return res.status(400).json({ message: 'Pilih usulan judul yang akan diproses.' });
   if (action === 'revision' && !note) return res.status(400).json({ message: 'Catatan revisi wajib diisi.' });
   try {
-    const state = await get("SELECT value FROM app_state WHERE key = 'academic-workflows'");
+    const stateKey = `academic-workflows:${session.academicYearId}`;
+    const state = await get('SELECT value FROM app_state WHERE key = ?', [stateKey]);
     if (!state) return res.status(404).json({ message: 'Pengajuan tidak ditemukan.' });
     const workflows = JSON.parse(state.value);
     const requests = Array.isArray(workflows.skripsiJudul) ? workflows.skripsiJudul : [];
     const item = requests.find(record => String(record.id) === String(req.params.id));
     if (!item || !isDpaRequestAssigned(item, session)) return res.status(404).json({ message: 'Pengajuan tidak ditemukan untuk DPA ini.' });
+    const proposals = Array.isArray(item.proposals) ? item.proposals : Array.isArray(item.judulUsulan) ? item.judulUsulan : [];
+    if (proposalIndex >= proposals.length) return res.status(400).json({ message: 'Usulan judul tidak ditemukan.' });
+    const statuses = proposals.map((_, index) => String(item.statusJudul?.[index] || 'PROSES_PENINJAUAN').toLocaleUpperCase('id-ID'));
+    if (item.dpaStatus === 'DISETUJUI' && !statuses.includes('DISETUJUI') && statuses.length) {
+      statuses.fill('DITOLAK');
+      statuses[0] = 'DISETUJUI';
+    }
+    const approvedIndex = statuses.indexOf('DISETUJUI');
+    if (approvedIndex >= 0) return res.status(409).json({ message: 'Salah satu judul telah disetujui. Judul lain tidak dapat diubah.' });
+    if (statuses[proposalIndex] === 'DITOLAK') return res.status(409).json({ message: 'Usulan judul ini telah ditolak dan tidak dapat diproses kembali.' });
+    item.proposalNotes = Array.isArray(item.proposalNotes) ? item.proposalNotes : [];
+    if (action === 'approve') {
+      statuses.fill('DITOLAK');
+      statuses[proposalIndex] = 'DISETUJUI';
+      item.approvedProposalIndex = proposalIndex;
+      const selectedProposal = proposals[proposalIndex];
+      item.approvedTitle = String(selectedProposal?.judul || selectedProposal || '').trim();
+      item.judul = item.approvedTitle;
+      item.status = 'DISETUJUI';
+      item.proposalNotes = item.proposalNotes.map((value, index) => index === proposalIndex ? '' : value || 'Judul lain ditolak karena judul ini disetujui.');
+    } else {
+      statuses[proposalIndex] = 'REVISI';
+      item.proposalNotes[proposalIndex] = note;
+      item.status = 'REVISI';
+    }
+    item.statusJudul = statuses;
     item.dpaStatus = action === 'approve' ? 'DISETUJUI' : 'REVISI';
     item.dpaNote = action === 'revision' ? note : '';
     item.dpaUpdatedAt = new Date().toISOString();
@@ -710,9 +783,10 @@ app.post('/api/public/dpa/requests/:id/decision', async (req, res) => {
       actor: session.name,
       source: 'DPA',
       note: item.dpaNote,
+      proposalIndex,
       timestamp: item.dpaUpdatedAt
     });
-    await run(`UPDATE app_state SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = 'academic-workflows'`, [JSON.stringify(workflows)]);
+    await run(`UPDATE app_state SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`, [JSON.stringify(workflows), stateKey]);
     res.json({ request: publicDpaRequest(item) });
   } catch (error) {
     res.status(500).json({ message: 'Gagal menyimpan keputusan DPA.', error: error.message });

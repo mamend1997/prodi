@@ -1276,6 +1276,9 @@
     let dpaPortalLecturer = null;
     let dpaPortalRequests = [];
     let dpaRevisionOpenId = '';
+    let dpaDetailRequestId = '';
+    let dpaLoginLecturers = [];
+    let dpaLoginMatches = [];
 
     async function loadStudentSatisfactionSurveyData() {
       if (satisfactionSurveyLoaded) return satisfactionSurveyResponses;
@@ -3478,7 +3481,7 @@
           ]);
           preparePublicPortalLayout();
           if (normalizePortalSlug(publicMatch[2]) !== getDpaPortalSlug() || publicPortalLinks.dpa?.enabled === false) {
-            document.getElementById('main-content').innerHTML = '<div class="flex min-h-screen items-center justify-center bg-[#f6faf7] px-4"><section class="max-w-md rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-soft"><h1 class="font-display text-lg font-bold text-emerald-950">Tautan Portal DPA Tidak Berlaku</h1><p class="mt-2 text-sm text-slate-600">Periksa kembali tautan Portal Publik DPA yang diberikan.</p></section></div>';
+            document.getElementById('main-content').innerHTML = '<div class="flex min-h-screen items-center justify-center bg-[#f6faf7] px-4"><section class="max-w-md rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-soft"><h1 class="font-display text-lg font-bold text-emerald-950">Portal Dosen Pembimbing Akademik (DPA) tidak tersedia</h1><p class="mt-2 text-sm text-slate-600">Periksa kembali tautan Portal DPA yang diberikan.</p></section></div>';
           } else {
             renderDpaPortalPage();
           }
@@ -6300,7 +6303,11 @@
       const currentStatus = rawStatus === 'MENUNGGUSTAF' && overallStatus.value === 'PROSES_PENINJAUAN' ? 'MENUNGGU_STAF' : overallStatus.value;
       const proposals = getSkripsiJudulProposalDetails(item);
       const proposalStatuses = getSkripsiJudulStatuses(item);
-      const proposalMarkup = proposals.map((proposal, index) => `<article class="rounded-xl border border-slate-200 bg-white p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0 flex-1"><p class="text-[11px] font-semibold text-slate-500">Usulan Judul ${index + 1}</p><h4 class="mt-1 break-words text-sm font-bold leading-relaxed text-slate-900">${htmlEscape(proposal.judul)}</h4></div><span class="shrink-0">${renderSkripsiJudulDetailStatusBadge(proposalStatuses[index])}</span></div><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Masalah Utama (Gap Analysys)</p><p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.masalah || 'Belum diisi')}</p></div><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Alasan Memilih Judul</p><p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></div></div></article>`).join('');
+      const proposalNotes = Array.isArray(item.proposalNotes) ? item.proposalNotes : [];
+      const proposalMarkup = proposals.map((proposal, index) => {
+        const note = proposalNotes[index] || (proposalStatuses[index] === 'REVISI' ? item.dpaNote || item.catatan : '');
+        return `<article class="rounded-xl border border-slate-200 bg-white p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0 flex-1"><p class="text-[11px] font-semibold text-slate-500">Usulan Judul ${index + 1}</p><h4 class="mt-1 break-words text-sm font-bold leading-relaxed text-slate-900">${htmlEscape(proposal.judul)}</h4></div><span class="shrink-0">${renderSkripsiJudulDetailStatusBadge(proposalStatuses[index])}</span></div><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Masalah Utama (Gap Analysis)</p><p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.masalah || 'Belum diisi')}</p></div><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Alasan Memilih Judul</p><p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></div></div>${note ? `<p class="mt-3 whitespace-pre-wrap rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950"><strong>Catatan:</strong> ${htmlEscape(note)}</p>` : ''}</article>`;
+      }).join('');
       const supportingFields = [
         ['Bidang Kajian', item.bidangKajian], ['IPK', item.ipk], ['SKS Lulus', item.sksLulus],
         ['Kemiripan Topik', item.kemiripanTopik], ['Tanggal Pengajuan', item.tanggalAjuan],
@@ -6312,8 +6319,9 @@
       document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><p class="mt-1 text-sm font-bold text-slate-900">${htmlEscape(getPortalStatusLabel(currentStatus))}</p></div>${renderSkripsiJudulDetailStatusBadge(currentStatus)}</div><dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><div><dt class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(item.nama || 'Belum diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-900">${htmlEscape(item.nim || 'Belum diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Dosen Pembimbing Akademik (DPA)</dt><dd class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(item.dpaName || 'Belum ditentukan')}</dd><dd class="mt-0.5 font-mono text-xs text-slate-600">NIDN ${htmlEscape(item.dpaNidn || '-')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Status Persetujuan DPA</dt><dd class="mt-1">${renderDpaStatusBadge(item.dpaStatus)}</dd>${item.dpaNote ? `<dd class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-amber-900">${htmlEscape(item.dpaNote)}</dd>` : ''}</div>${supportingMarkup}</dl></section><section><h4 class="mb-2 font-display text-sm font-bold text-slate-900">Seluruh Usulan Judul</h4><div class="space-y-3">${proposalMarkup || '<p class="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500">Belum ada usulan judul.</p>'}</div></section>${item.abstrak ? `<section class="rounded-xl border border-slate-200 p-4"><h4 class="text-xs font-bold text-slate-700">Ringkasan Penelitian</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">${htmlEscape(item.abstrak)}</p></section>` : ''}${item.catatan ? `<section class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-amber-950">${htmlEscape(item.catatan)}</p></section>` : ''}${renderWorkflowStatusHistory(item, 'skripsiJudul')}</div>`;
       const verified = hasPassedVerificationValid('skripsiJudul', item);
       const approved = overallStatus.value === 'DISETUJUI';
+      const dpaFallbackAvailable = item.dpaStatus !== 'DISETUJUI';
       const missingVerification = getMissingVerificationFields('skripsiJudul', item, 'MENUNGGU_KAPRODI');
-      if (canApproveWorkflow() && verified && !approved) {
+      if (canApproveWorkflow() && !approved && (verified || dpaFallbackAvailable)) {
         const proposalOptions = proposals.map((proposal, index) => `<option value="${index}">Usulan Judul ${index + 1} — ${htmlEscape(proposal.judul)}</option>`).join('');
         document.getElementById('modal-body').innerHTML += `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h4 class="text-xs font-bold text-slate-800">Penetapan Persetujuan</h4><label for="skripsi-judul-approval-proposal" class="mt-3 block text-xs font-semibold text-slate-600">Usulan yang disetujui<select id="skripsi-judul-approval-proposal" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${proposalOptions}</select></label></section>`;
       }
@@ -6321,12 +6329,12 @@
         ? `<button type="button" onclick="processItemAction('skripsiJudul','${htmlEscape(item.id)}','MENUNGGU_KAPRODI')" ${missingVerification.length ? 'disabled' : ''} class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><i data-lucide="badge-check" class="mr-1 inline h-4 w-4"></i>Verifikasi Valid</button>`
         : '';
       const approvalButton = canApproveWorkflow() && !approved
-        ? verified
+        ? verified || dpaFallbackAvailable
           ? `<button type="button" onclick="processItemAction('skripsiJudul','${htmlEscape(item.id)}','DISETUJUI')" class="btn-press rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="stamp" class="mr-1 inline h-4 w-4"></i>Setujui</button>`
           : `<button type="button" disabled title="Verifikasi Valid terlebih dahulu" class="btn-press rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-xs font-semibold text-slate-500 disabled:cursor-not-allowed">Setujui</button>`
         : '';
       const verificationHint = canApproveWorkflow() && !approved
-        ? `<p class="mr-auto basis-full text-left text-[11px] ${verified ? 'text-emerald-800' : 'text-amber-800'}">${verified ? 'Verifikasi Valid selesai. Pilih usulan yang disetujui, lalu tekan Setujui.' : missingVerification.length ? `Lengkapi sebelum verifikasi: ${htmlEscape(missingVerification.join(', '))}.` : 'Lakukan Verifikasi Valid sebelum menyetujui.'}</p>`
+        ? `<p class="mr-auto basis-full text-left text-[11px] ${verified ? 'text-emerald-800' : 'text-amber-800'}">${verified ? 'Verifikasi Valid selesai. Pilih usulan yang disetujui, lalu tekan Setujui.' : dpaFallbackAvailable ? 'DPA belum menetapkan judul. Operator/Admin atau Kaprodi dapat memilih satu judul untuk disetujui.' : missingVerification.length ? `Lengkapi sebelum verifikasi: ${htmlEscape(missingVerification.join(', '))}.` : 'Lakukan Verifikasi Valid sebelum menyetujui.'}</p>`
         : '';
       document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${verificationButton}${approvalButton}${verificationHint}`;
       showModalElement();
@@ -7078,7 +7086,7 @@
       await loadPublicPortalLinks();
       const slug = getDpaPortalSlug();
       const url = getDpaPortalUrl(slug);
-      document.getElementById('modal-title').textContent = 'Portal Publik DPA';
+      document.getElementById('modal-title').textContent = 'Portal Dosen Pembimbing Akademik (DPA)';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="contact-round" class="h-5 w-5"></i>';
       document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_180px]"><section class="space-y-4"><div><label for="dpa-portal-slug" class="block text-xs font-semibold text-slate-600">Custom Link / Slug</label><div class="mt-1.5 flex gap-2"><span class="inline-flex shrink-0 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-500">/portal/dpa/</span><input id="dpa-portal-slug" value="${htmlEscape(slug)}" oninput="updateDpaPortalLinkPreview()" class="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"></div></div><label class="block text-xs font-semibold text-slate-600">Tautan Portal DPA<input id="dpa-portal-url" readonly value="${htmlEscape(url)}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-emerald-900"></label><div class="flex flex-wrap gap-2"><button type="button" onclick="generateDpaPortalSlug()" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="wand-sparkles" class="h-4 w-4"></i>Generate Link</button><button type="button" onclick="copyDpaPortalLink()" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="copy" class="h-4 w-4"></i>Salin</button><button type="button" onclick="openDpaPortalLink()" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800"><i data-lucide="external-link" class="h-4 w-4"></i>Buka Portal</button></div><button type="button" onclick="saveDpaPortalLink()" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="save" class="h-4 w-4"></i>Simpan Custom Link</button></section><div class="flex flex-col items-center justify-start rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><p class="mb-2 text-xs font-semibold text-emerald-900">QR Code Portal DPA</p><img id="dpa-portal-qr" src="/api/portal-qr?text=${encodeURIComponent(url)}" alt="QR Code portal publik DPA" class="aspect-square w-full max-w-[150px] rounded-lg bg-white p-2"><a id="dpa-portal-direct-link" href="${htmlEscape(url)}" target="_blank" rel="noopener" class="mt-2 break-all text-center text-[11px] font-semibold text-emerald-800 underline">Buka tautan portal</a></div></div>`;
       document.getElementById('modal-footer').innerHTML = '<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600">Tutup</button>';
@@ -7251,26 +7259,100 @@
     }
 
     function renderDpaPortalHeader() {
-      return PublicPortalHeader('skripsiJudul', 'submission').replace('Pengajuan Judul', 'Portal Publik DPA');
+      return PublicPortalHeader('skripsiJudul', 'submission').replace('Pengajuan Judul', 'Portal Dosen Pembimbing Akademik (DPA)');
     }
 
     function renderDpaPortalPage() {
       preparePublicPortalLayout();
       const mainContent = document.getElementById('main-content');
-      if (sessionStorage.getItem('pundakprodi-dpa-token')) {
+      bindDpaSessionRefresh();
+      if (localStorage.getItem('pundakprodi-dpa-token')) {
         mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-6xl">${renderDpaPortalHeader()}<section class="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">Memuat data bimbingan...</section></div></div>`;
         loadDpaPortalRequests().then(renderDpaPortalDashboard).catch(error => renderDpaPortalLogin(error.message));
         return;
       }
       renderDpaPortalLogin();
+      loadDpaLoginLecturers();
     }
 
-    function renderDpaPortalLogin(errorMessage = '') {
+    function renderDpaPortalLogin(errorMessage = '', name = '', nidn = '') {
       preparePublicPortalLayout();
       const mainContent = document.getElementById('main-content');
-      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${renderDpaPortalHeader()}<section class="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:p-7"><div class="mb-5"><h2 class="font-display text-base font-bold text-emerald-950">Verifikasi Dosen Pembimbing Akademik</h2><p class="mt-1 text-xs leading-relaxed text-slate-600">Masukkan nama dan NIDN yang terdaftar pada Data Dosen.</p></div><form onsubmit="loginDpaPortal(event)" class="space-y-4"><label class="block text-xs font-semibold text-slate-600">Nama Dosen<input id="dpa-login-name" autocomplete="name" required class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"></label><label class="block text-xs font-semibold text-slate-600">NIDN<input id="dpa-login-nidn" inputmode="numeric" autocomplete="off" required class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-emerald-500"></label>${errorMessage ? `<p role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">${htmlEscape(errorMessage)}</p>` : ''}<button type="submit" class="btn-press inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-600 px-4 py-3 text-sm font-semibold text-white"><i data-lucide="log-in" class="h-4 w-4"></i>Masuk</button></form></section></div></div>`;
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto w-full max-w-3xl">${renderDpaPortalHeader()}<section class="w-full rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:p-7"><div class="mb-5"><h2 class="font-display text-base font-bold text-emerald-950">Verifikasi Dosen Pembimbing Akademik</h2><p class="mt-1 text-xs leading-relaxed text-slate-600">Masukkan nama dan NIDN yang terdaftar pada Data Dosen.</p></div><form onsubmit="loginDpaPortal(event)" class="space-y-4"><div class="relative"><label for="dpa-login-name" class="block text-xs font-semibold text-slate-600">Nama Dosen</label><input id="dpa-login-name" value="${htmlEscape(name)}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="dpa-login-list" oninput="filterDpaLoginLecturers(this.value)" onkeydown="handleDpaLoginKeydown(event)" class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Ketik minimal 3 huruf nama dosen"><div id="dpa-login-list" role="listbox" class="absolute left-0 right-0 z-[60] mt-1 hidden max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label for="dpa-login-nidn" class="block text-xs font-semibold text-slate-600">NIDN<input id="dpa-login-nidn" value="${htmlEscape(nidn)}" inputmode="numeric" autocomplete="off" required class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-emerald-500"></label>${errorMessage ? `<p role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">${htmlEscape(errorMessage)}</p>` : ''}<button type="submit" class="btn-press inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-600 px-4 py-3 text-sm font-semibold text-white"><i data-lucide="log-in" class="h-4 w-4"></i>Masuk</button></form></section></div></div>`;
       stylePublicPortalActions(mainContent);
       refreshIcons();
+      if (!dpaLoginLecturers.length) loadDpaLoginLecturers();
+    }
+
+    async function loadDpaLoginLecturers() {
+      try {
+        const lecturers = await apiRequest('/api/public/dpa/lecturers');
+        dpaLoginLecturers = Array.isArray(lecturers) ? lecturers : [];
+        const input = document.getElementById('dpa-login-name');
+        if (input && input.value.trim().length >= 3) filterDpaLoginLecturers(input.value);
+      } catch {}
+    }
+
+    function filterDpaLoginLecturers(query) {
+      const input = document.getElementById('dpa-login-name');
+      const list = document.getElementById('dpa-login-list');
+      if (!input || !list) return;
+      const normalizedQuery = String(query || '').trim().toLocaleLowerCase('id-ID');
+      input.value = query;
+      const nidn = document.getElementById('dpa-login-nidn');
+      if (nidn) nidn.value = '';
+      if (normalizedQuery.length < 3) {
+        dpaLoginMatches = [];
+        list.innerHTML = '';
+        list.classList.add('hidden');
+        input.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      dpaLoginMatches = dpaLoginLecturers.filter(lecturer => String(lecturer.name || '').toLocaleLowerCase('id-ID').includes(normalizedQuery)).slice(0, 10);
+      list.innerHTML = dpaLoginMatches.length
+        ? dpaLoginMatches.map((lecturer, index) => `<button type="button" role="option" onmousedown="event.preventDefault()" onclick="selectDpaLoginLecturer(${index})" class="block w-full px-3.5 py-2.5 text-left hover:bg-emerald-50"><span class="block text-sm font-semibold text-slate-800">${htmlEscape(lecturer.name)}</span><span class="mt-0.5 block text-xs text-slate-500">NIDN ${htmlEscape(lecturer.nidn)}</span></button>`).join('')
+        : '<p class="px-3.5 py-3 text-xs text-slate-500">Tidak ada dosen yang cocok.</p>';
+      list.classList.remove('hidden');
+      input.setAttribute('aria-expanded', 'true');
+    }
+
+    function selectDpaLoginLecturer(index) {
+      const lecturer = dpaLoginMatches[index];
+      if (!lecturer) return;
+      const name = document.getElementById('dpa-login-name');
+      const nidn = document.getElementById('dpa-login-nidn');
+      if (name) name.value = lecturer.name;
+      if (nidn) nidn.value = lecturer.nidn;
+      document.getElementById('dpa-login-list')?.classList.add('hidden');
+      name?.setAttribute('aria-expanded', 'false');
+      dpaLoginMatches = [];
+    }
+
+    function handleDpaLoginKeydown(event) {
+      if (event.key === 'Escape') {
+        document.getElementById('dpa-login-list')?.classList.add('hidden');
+        event.currentTarget.setAttribute('aria-expanded', 'false');
+      }
+      if (event.key === 'Enter' && dpaLoginMatches.length) {
+        event.preventDefault();
+        selectDpaLoginLecturer(0);
+      }
+    }
+
+    function bindDpaSessionRefresh() {
+      if (document.documentElement.dataset.dpaSessionRefreshBound) return;
+      document.documentElement.dataset.dpaSessionRefreshBound = 'true';
+      document.addEventListener('visibilitychange', async () => {
+        if (document.hidden || !/^\/portal\/dpa\//i.test(window.location.pathname) || !localStorage.getItem('pundakprodi-dpa-token')) return;
+        try {
+          await loadDpaPortalRequests();
+        } catch (error) {
+          if (error.status === 401) {
+            localStorage.removeItem('pundakprodi-dpa-token');
+            renderDpaPortalLogin(error.message);
+          }
+        }
+      });
     }
 
     async function loginDpaPortal(event) {
@@ -7278,46 +7360,106 @@
       const name = document.getElementById('dpa-login-name')?.value.trim() || '';
       const nidn = document.getElementById('dpa-login-nidn')?.value.trim() || '';
       try {
-        const session = await apiRequest('/api/public/dpa/login', { method: 'POST', body: JSON.stringify({ name, nidn }) });
-        sessionStorage.setItem('pundakprodi-dpa-token', session.token);
+        const session = await apiRequest('/api/public/dpa/login', { method: 'POST', body: JSON.stringify({ name, nidn, yearId: activeAcademicYear?.id || '' }) });
+        localStorage.setItem('pundakprodi-dpa-token', session.token);
         dpaPortalLecturer = { name: session.name, nidn: session.nidn };
+        dpaLoginMatches = [];
         await loadDpaPortalRequests();
         renderDpaPortalDashboard();
       } catch (error) {
-        renderDpaPortalLogin(error.message);
+        renderDpaPortalLogin(error.message, name, nidn);
       }
     }
 
     async function loadDpaPortalRequests() {
-      const token = sessionStorage.getItem('pundakprodi-dpa-token') || '';
+      const token = localStorage.getItem('pundakprodi-dpa-token') || '';
       if (!token) throw new Error('Silakan masuk dengan Nama Dosen dan NIDN.');
       try {
         const data = await apiRequest('/api/public/dpa/requests', { headers: { Authorization: `Bearer ${token}` } });
         dpaPortalLecturer = data.lecturer;
         dpaPortalRequests = Array.isArray(data.requests) ? data.requests : [];
       } catch (error) {
-        if (error.status === 401) sessionStorage.removeItem('pundakprodi-dpa-token');
+        if (error.status === 401) localStorage.removeItem('pundakprodi-dpa-token');
         throw error;
       }
     }
 
+    function getDpaProposalStatuses(request) {
+      const proposals = Array.isArray(request?.proposals) ? request.proposals : [];
+      const saved = Array.isArray(request?.proposalStatuses) ? request.proposalStatuses : [];
+      const statuses = proposals.map((_, index) => String(saved[index] || 'PROSES_PENINJAUAN').toLocaleUpperCase('id-ID'));
+      const approvedIndex = Number(request?.approvedProposalIndex);
+      if (approvedIndex >= 0 && approvedIndex < statuses.length) {
+        statuses.fill('DITOLAK');
+        statuses[approvedIndex] = 'DISETUJUI';
+      } else if (request?.dpaStatus === 'DISETUJUI' && statuses.length) {
+        statuses.fill('DITOLAK');
+        statuses[0] = 'DISETUJUI';
+      }
+      return statuses;
+    }
+
+    function renderDpaProposalBadge(status) {
+      const normalized = String(status || '').toUpperCase();
+      const label = normalized === 'DISETUJUI' ? 'Disetujui'
+        : normalized === 'DITOLAK' ? 'Ditolak'
+          : normalized === 'REVISI' ? 'Revisi' : 'Belum Diproses';
+      const style = normalized === 'DISETUJUI' ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+        : normalized === 'DITOLAK' ? 'border-rose-200 bg-rose-50 text-rose-800'
+          : normalized === 'REVISI' ? 'border-amber-200 bg-amber-50 text-amber-900'
+            : 'border-slate-200 bg-white text-slate-600';
+      return `<span class="inline-flex rounded-lg border px-2 py-1 text-[10px] font-semibold ${style}">${label}</span>`;
+    }
+
     function renderDpaPortalDashboard() {
       const mainContent = document.getElementById('main-content');
-      const rows = dpaPortalRequests.map(request => {
-        const proposals = (request.proposals || []).map((proposal, index) => `<article class="rounded-xl border border-slate-200 bg-[#f7fcf9] p-3"><h4 class="text-xs font-bold text-slate-900">Usulan Judul ${index + 1}: ${htmlEscape(proposal.judul || '-')}</h4><p class="mt-2 text-[11px] font-semibold text-slate-600">Masalah Utama (Gap Analysis)</p><p class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.masalah || 'Belum diisi')}</p><p class="mt-2 text-[11px] font-semibold text-slate-600">Alasan Memilih Judul</p><p class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></article>`).join('');
-        const revisionForm = dpaRevisionOpenId === request.id ? `<div class="mt-3 space-y-2"><label for="dpa-revision-${htmlEscape(request.id)}" class="block text-xs font-semibold text-slate-600">Catatan Revisi <span class="text-rose-600">Wajib</span><textarea id="dpa-revision-${htmlEscape(request.id)}" rows="3" required class="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Tuliskan bagian yang perlu diperbaiki"></textarea></label><div class="flex justify-end gap-2"><button type="button" onclick="cancelDpaRevision()" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Batal</button><button type="button" onclick="submitDpaRevision('${htmlEscape(request.id)}')" class="rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white">Kirim Revisi</button></div></div>` : '';
-        const actions = request.dpaStatus === 'DISETUJUI'
-          ? '<span class="text-xs font-semibold text-emerald-800">Keputusan tersimpan</span>'
-          : `<div class="flex flex-wrap gap-2"><button type="button" onclick="submitDpaApproval('${htmlEscape(request.id)}')" class="btn-press inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white"><i data-lucide="check" class="h-3.5 w-3.5"></i>Setujui</button><button type="button" onclick="openDpaRevision('${htmlEscape(request.id)}')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"><i data-lucide="message-square-warning" class="h-3.5 w-3.5"></i>Revisi</button></div>${revisionForm}`;
-        return `<tr class="align-top"><td class="px-3 py-4"><p class="font-semibold text-slate-900">${htmlEscape(request.nama || '-')}</p><p class="mt-1 font-mono text-xs text-slate-500">${htmlEscape(request.nim || '-')}</p></td><td class="px-3 py-4"><div class="space-y-2">${proposals || '<p class="text-xs text-slate-500">Belum ada rincian usulan.</p>'}</div></td><td class="px-3 py-4">${renderDpaStatusBadge(request.dpaStatus)}${request.dpaNote ? `<p class="mt-2 max-w-xs whitespace-pre-wrap text-xs leading-relaxed text-amber-900">${htmlEscape(request.dpaNote)}</p>` : ''}</td><td class="px-3 py-4">${actions}</td></tr>`;
+      const rows = dpaPortalRequests.map((request, rowIndex) => {
+        const proposals = Array.isArray(request.proposals) ? request.proposals : [];
+        const statuses = getDpaProposalStatuses(request);
+        const untouched = statuses.length > 0 && statuses.every(status => status === 'PROSES_PENINJAUAN') && request.dpaStatus !== 'REVISI';
+        const titleList = proposals.map((proposal, index) => `<li class="flex flex-wrap items-center gap-2 py-1"><span class="break-words text-xs font-medium text-slate-800">${htmlEscape(proposal.judul || proposal || '-')}</span>${renderDpaProposalBadge(statuses[index])}</li>`).join('');
+        return `<tr class="align-top ${untouched ? 'bg-amber-50/70' : ''}"><td class="px-3 py-3.5 text-center text-xs text-slate-500">${rowIndex + 1}</td><td class="px-3 py-3.5 font-mono text-xs text-slate-700">${htmlEscape(request.nim || '-')}</td><td class="px-3 py-3.5"><p class="text-sm font-semibold text-slate-900">${htmlEscape(request.nama || '-')}</p>${untouched ? '<span class="mt-1 inline-flex rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">Belum Ditinjau</span>' : ''}</td><td class="px-3 py-3.5"><ul class="divide-y divide-slate-100">${titleList || '<li class="text-xs text-slate-500">Belum ada usulan.</li>'}</ul></td><td class="px-3 py-3.5 text-right"><button type="button" onclick="openDpaDetail('${htmlEscape(request.id)}')" class="btn-press inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"><i data-lucide="eye" class="h-4 w-4"></i>Detail</button></td></tr>`;
       }).join('');
-      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-6xl">${renderDpaPortalHeader()}<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="text-sm font-bold text-slate-900">Persetujuan Judul Skripsi</h2><p class="mt-1 text-xs text-slate-600">${htmlEscape(dpaPortalLecturer?.name || '')} · NIDN ${htmlEscape(dpaPortalLecturer?.nidn || '')}</p></div><button type="button" onclick="logoutDpaPortal()" class="btn-press inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="log-out" class="h-3.5 w-3.5"></i>Keluar</button></div><div class="overflow-x-auto"><table class="w-full min-w-[980px] text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="px-3 py-3">Mahasiswa</th><th class="px-3 py-3">Rincian Usulan</th><th class="px-3 py-3">Status DPA</th><th class="px-3 py-3">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100">${rows || '<tr><td colspan="4" class="px-4 py-12 text-center text-sm text-slate-500">Belum ada pengajuan judul yang ditugaskan kepada Anda.</td></tr>'}</tbody></table></div></section></div></div>`;
+      const selectedRequest = dpaPortalRequests.find(request => request.id === dpaDetailRequestId);
+      const detailModal = selectedRequest ? renderDpaDetailModal(selectedRequest) : '';
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto w-full max-w-6xl">${renderDpaPortalHeader()}<section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft"><div class="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"><div><h2 class="text-sm font-bold text-slate-900">Mahasiswa Bimbingan</h2><p class="mt-1 text-xs text-slate-600">${htmlEscape(dpaPortalLecturer?.name || '')} · NIDN ${htmlEscape(dpaPortalLecturer?.nidn || '')}</p></div><button type="button" onclick="logoutDpaPortal()" class="btn-press inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="log-out" class="h-3.5 w-3.5"></i>Keluar</button></div><div class="overflow-x-auto"><table class="w-full min-w-[820px] text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-14 px-3 py-3 text-center">No</th><th class="px-3 py-3">NIM</th><th class="px-3 py-3">Nama Mahasiswa</th><th class="px-3 py-3">Usulan Judul Skripsi</th><th class="w-28 px-3 py-3 text-right">Detail</th></tr></thead><tbody class="divide-y divide-slate-100">${rows || '<tr><td colspan="5" class="px-4 py-12 text-center text-sm text-slate-500">Belum ada pengajuan judul yang ditugaskan kepada Anda.</td></tr>'}</tbody></table></div></section></div>${detailModal}</div>`;
       stylePublicPortalActions(mainContent);
       refreshIcons();
     }
 
-    function openDpaRevision(id) {
-      dpaRevisionOpenId = id;
+    function renderDpaDetailModal(request) {
+      const proposals = Array.isArray(request.proposals) ? request.proposals : [];
+      const statuses = getDpaProposalStatuses(request);
+      const notes = Array.isArray(request.proposalNotes) ? request.proposalNotes : [];
+      const hasApproval = statuses.includes('DISETUJUI');
+      const proposalMarkup = proposals.map((proposal, index) => {
+        const revisionKey = `${request.id}:${index}`;
+        const status = statuses[index] || 'PROSES_PENINJAUAN';
+        const note = notes[index] || (status === 'REVISI' ? request.dpaNote : '');
+        const showRevision = dpaRevisionOpenId === revisionKey;
+        const actions = !hasApproval && status !== 'DITOLAK'
+          ? `<div class="mt-4 flex flex-wrap gap-2"><button type="button" onclick="saveDpaDecision('${htmlEscape(request.id)}','approve','',${index})" class="btn-press inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white"><i data-lucide="check" class="h-3.5 w-3.5"></i>Setujui Usulan ${index + 1}</button><button type="button" onclick="openDpaRevision('${htmlEscape(request.id)}',${index})" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"><i data-lucide="message-square-warning" class="h-3.5 w-3.5"></i>Revisi</button></div>${showRevision ? `<div class="mt-3 space-y-2"><label for="dpa-revision-${index}" class="block text-xs font-semibold text-slate-600">Catatan Revisi <span class="text-rose-600">Wajib</span><textarea id="dpa-revision-${index}" rows="3" required class="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Tuliskan bagian yang perlu diperbaiki">${htmlEscape(note)}</textarea></label><div class="flex justify-end gap-2"><button type="button" onclick="cancelDpaRevision()" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Batal</button><button type="button" onclick="submitDpaRevision('${htmlEscape(request.id)}',${index})" class="rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white">Kirim Revisi</button></div></div>` : ''}`
+          : '';
+        return `<article class="rounded-xl border ${status === 'PROSES_PENINJAUAN' ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200 bg-white'} p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0 flex-1"><p class="text-[11px] font-semibold text-slate-500">Usulan Judul ${index + 1}</p><h3 class="mt-1 break-words text-sm font-bold leading-relaxed text-slate-900">${htmlEscape(proposal.judul || proposal || '-')}</h3></div>${renderDpaProposalBadge(status)}</div><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Masalah Utama (Gap Analysis)</p><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.masalah || 'Belum diisi')}</p></div><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Alasan Memilih Judul</p><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></div></div>${note ? `<p class="mt-3 whitespace-pre-wrap rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950"><strong>Catatan:</strong> ${htmlEscape(note)}</p>` : ''}${actions}</article>`;
+      }).join('');
+      return `<div class="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-emerald-950/45 p-3 sm:p-6"><section role="dialog" aria-modal="true" aria-labelledby="dpa-detail-title" class="my-auto w-full max-w-4xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-elevated"><header class="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4"><div><p class="text-xs font-semibold text-emerald-800">${htmlEscape(request.nim || '-')} · ${htmlEscape(request.nama || '-')}</p><h2 id="dpa-detail-title" class="mt-1 font-display text-base font-bold text-slate-900">Detail Pengajuan Judul</h2></div><button type="button" onclick="closeDpaDetail()" class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50" aria-label="Tutup detail"><i data-lucide="x" class="h-4 w-4"></i></button></header><div class="max-h-[72vh] space-y-3 overflow-y-auto p-4 sm:p-5">${proposalMarkup || '<p class="text-sm text-slate-500">Belum ada usulan judul.</p>'}</div><footer class="flex justify-end border-t border-slate-100 px-5 py-3"><button type="button" onclick="closeDpaDetail()" class="btn-press rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700">Tutup</button></footer></section></div>`;
+    }
+
+    function openDpaDetail(id) {
+      dpaDetailRequestId = id;
+      dpaRevisionOpenId = '';
+      renderDpaPortalDashboard();
+    }
+
+    function closeDpaDetail() {
+      dpaDetailRequestId = '';
+      dpaRevisionOpenId = '';
+      renderDpaPortalDashboard();
+    }
+
+    function openDpaRevision(id, index) {
+      dpaDetailRequestId = id;
+      dpaRevisionOpenId = `${id}:${index}`;
       renderDpaPortalDashboard();
     }
 
@@ -7330,36 +7472,41 @@
       await saveDpaDecision(id, 'approve', '');
     }
 
-    async function submitDpaRevision(id) {
-      const note = document.getElementById(`dpa-revision-${id}`)?.value.trim() || '';
+    async function submitDpaRevision(id, index) {
+      index = Number(index);
+      const note = document.getElementById(`dpa-revision-${index}`)?.value.trim() || '';
       if (!note) { showToast('Catatan revisi wajib diisi.', 'warning'); return; }
-      await saveDpaDecision(id, 'revision', note);
+      await saveDpaDecision(id, 'revision', note, index);
     }
 
-    async function saveDpaDecision(id, action, note) {
-      const token = sessionStorage.getItem('pundakprodi-dpa-token') || '';
+    async function saveDpaDecision(id, action, note, proposalIndex) {
+      const token = localStorage.getItem('pundakprodi-dpa-token') || '';
       try {
         const result = await apiRequest(`/api/public/dpa/requests/${encodeURIComponent(id)}/decision`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ action, note })
+          body: JSON.stringify({ action, note, proposalIndex })
         });
         dpaPortalRequests = dpaPortalRequests.map(request => request.id === id ? result.request : request);
         dpaRevisionOpenId = '';
         renderDpaPortalDashboard();
-        showToast(action === 'approve' ? 'Persetujuan DPA tersimpan.' : 'Catatan revisi tersimpan.', 'success');
+        showToast(action === 'approve' ? `Usulan Judul ${proposalIndex + 1} disetujui; judul lainnya ditolak.` : `Catatan revisi Usulan Judul ${proposalIndex + 1} tersimpan.`, 'success');
       } catch (error) {
         if (error.status === 401) {
-          sessionStorage.removeItem('pundakprodi-dpa-token');
+          localStorage.removeItem('pundakprodi-dpa-token');
           renderDpaPortalLogin(error.message);
         } else showToast(error.message, 'error');
       }
     }
 
-    function logoutDpaPortal() {
-      sessionStorage.removeItem('pundakprodi-dpa-token');
+    async function logoutDpaPortal() {
+      const token = localStorage.getItem('pundakprodi-dpa-token') || '';
+      if (token) await apiRequest('/api/public/dpa/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+      localStorage.removeItem('pundakprodi-dpa-token');
       dpaPortalLecturer = null;
       dpaPortalRequests = [];
+      dpaDetailRequestId = '';
+      dpaRevisionOpenId = '';
       renderDpaPortalLogin();
     }
 
@@ -8074,11 +8221,11 @@
         ppl: [['Instansi', item.instansi], ['Lokasi', item.lokasi], ['Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan]],
         kkn: [['Lokasi / Posko', item.lokasiDesa], ['Kelompok', item.kelompok], ['Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan]],
         ujikom: [['Gelombang', item.gelombang], ['Penguji 1', item.penguji1], ['Penguji 2', item.penguji2]],
-        skripsiJudul: [['Usulan Judul', item.judul || item.judul1 || item.usulanJudul], ['Dosen Pembimbing Akademik (DPA)', item.dpaName], ['NIDN DPA', item.dpaNidn], ['Status Persetujuan DPA', getDpaStatusLabel(item.dpaStatus)], ['Catatan DPA', item.dpaNote], ['Dosen Pembimbing', item.pembimbing || item.pembimbing1]],
+        skripsiJudul: [['Usulan Judul', item.judul || item.judul1 || item.usulanJudul], ['Dosen Pembimbing Akademik (DPA)', item.dpaName], ['NIDN DPA', item.dpaNidn], ['Status Persetujuan DPA', getDpaStatusLabel(item.dpaStatus)]],
         skripsiSempro: [['Judul Penelitian', item.judul], ['Gelombang', item.gelombang], ['Dosen Pembimbing 1', item.pembimbing1], ['Dosen Pembimbing 2', item.pembimbing2]],
         sidangAkhir: [['Judul', item.judul], ['Gelombang', item.gelombang ? getSidangAkhirGelombangLabel(item.gelombang) : 'Belum Ditentukan'], ['Pembimbing Skripsi 1', item.pembimbing1], ['Pembimbing Skripsi 2', item.pembimbing2], ['Penguji 1', item.penguji1], ['Penguji 2', item.penguji2]]
       }[dataKey] || [];
-      return `<dl class="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">${fields.map(([label, value]) => `<div><dt class="font-semibold text-slate-500">${htmlEscape(label)}</dt><dd class="mt-0.5 break-words text-slate-800">${htmlEscape(value || (label === 'Catatan DPA' ? 'Belum ada catatan DPA' : 'Belum ditentukan'))}</dd></div>`).join('')}</dl>`;
+      return `<dl class="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">${fields.map(([label, value]) => `<div><dt class="font-semibold text-slate-500">${htmlEscape(label)}</dt><dd class="mt-0.5 break-words text-slate-800">${htmlEscape(value || 'Belum ditentukan')}</dd></div>`).join('')}</dl>`;
     }
 
     function getPublicStatusStudent(nim, nama = '') {
@@ -9265,7 +9412,7 @@
         dpaPortalButton.type = 'button';
         dpaPortalButton.className = 'btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs font-semibold text-teal-800';
         dpaPortalButton.setAttribute('onclick', 'openDpaPortalSettingsModal()');
-        dpaPortalButton.innerHTML = '<i data-lucide="contact-round" class="w-4 h-4"></i>Portal Publik DPA';
+        dpaPortalButton.innerHTML = '<i data-lucide="contact-round" class="w-4 h-4"></i>Portal DPA';
         const exportMarkup = document.createElement('template');
         exportMarkup.innerHTML = renderSkripsiJudulExportDropdownMarkup();
         actionGroup.append(exportMarkup.content.firstElementChild, dpaPortalButton, portalButton, addButton);
@@ -11314,8 +11461,11 @@
         return normalized === 'PROSESPENINJAUAN' ? 'PROSES_PENINJAUAN' : normalized;
       }) : [];
       const overall = normalizePortalStatus(item?.status);
+      const dpaApproved = item?.dpaStatus === 'DISETUJUI';
       const fallback = overall === 'DISETUJUI' ? 'DISETUJUI' : overall === 'REVISI' ? 'REVISI' : overall === 'DITOLAK' ? 'DITOLAK' : 'PROSES_PENINJAUAN';
-      const statuses = proposals.map((_, index) => valid.has(saved[index]) ? saved[index] : overall === 'DISETUJUI' && index > 0 ? 'PROSES_PENINJAUAN' : fallback);
+      const statuses = proposals.map((_, index) => valid.has(saved[index]) ? saved[index]
+        : dpaApproved ? index === 0 ? 'DISETUJUI' : 'DITOLAK'
+          : overall === 'DISETUJUI' && index > 0 ? 'DITOLAK' : fallback);
       const approvedIndex = statuses.indexOf('DISETUJUI');
       return approvedIndex < 0 ? statuses : statuses.map((status, index) => status === 'DISETUJUI' && index !== approvedIndex ? 'PROSES_PENINJAUAN' : status);
     }
@@ -11567,7 +11717,7 @@
     async function commitSkripsiJudulProposalStatus(itemId, index, newStatus, note = '') {
       const item = (appData.skripsiJudul || []).find(record => record.id === itemId);
       if (!item) return;
-      if (newStatus === 'DISETUJUI' && !hasPassedVerificationValid('skripsiJudul', item)) {
+      if (newStatus === 'DISETUJUI' && item.dpaStatus === 'DISETUJUI' && !hasPassedVerificationValid('skripsiJudul', item)) {
         showToast('Lakukan Verifikasi Valid terlebih dahulu sebelum menyetujui usulan judul.', 'warning');
         return;
       }
@@ -11576,14 +11726,25 @@
       const previousStatuses = Array.isArray(item.statusJudul) ? [...item.statusJudul] : null;
       const previousOverallStatus = item.status;
       const previousNote = item.catatan;
+      const previousProposalNotes = Array.isArray(item.proposalNotes) ? [...item.proposalNotes] : null;
+      const previousApprovedIndex = item.approvedProposalIndex;
+      const previousApprovedTitle = item.approvedTitle;
+      const previousJudul = item.judul;
       const hadStatusHistory = Array.isArray(item.statusHistory);
       const previousHistory = [...getPortalStatusHistory(item, 'skripsiJudul')];
       if (newStatus === 'DISETUJUI') {
-        statuses.fill('PROSES_PENINJAUAN');
+        statuses.fill('DITOLAK');
         statuses[index] = 'DISETUJUI';
       } else statuses[index] = newStatus;
       item.statusJudul = statuses;
       item.status = statuses.includes('DISETUJUI') ? 'DISETUJUI' : statuses.includes('REVISI') ? 'REVISI' : statuses.includes('DITOLAK') ? 'DITOLAK' : 'MENUNGGU_KAPRODI';
+      item.proposalNotes = Array.isArray(item.proposalNotes) ? [...item.proposalNotes] : [];
+      if (newStatus === 'DISETUJUI') {
+        item.approvedProposalIndex = index;
+        item.approvedTitle = getSkripsiJudulProposals(item)[index] || '';
+        item.judul = item.approvedTitle;
+        item.proposalNotes = item.proposalNotes.map((value, proposalIndex) => proposalIndex === index ? '' : value || 'Judul lain ditolak karena judul ini disetujui.');
+      } else if (note) item.proposalNotes[index] = note;
       if (note) item.catatan = note;
       item.statusHistory = [...previousHistory];
       const actor = getApprovalActorName();
@@ -11599,6 +11760,10 @@
         else delete item.statusJudul;
         item.status = previousOverallStatus;
         item.catatan = previousNote;
+        if (previousProposalNotes) item.proposalNotes = previousProposalNotes; else delete item.proposalNotes;
+        if (previousApprovedIndex === undefined) delete item.approvedProposalIndex; else item.approvedProposalIndex = previousApprovedIndex;
+        if (previousApprovedTitle === undefined) delete item.approvedTitle; else item.approvedTitle = previousApprovedTitle;
+        if (previousJudul === undefined) delete item.judul; else item.judul = previousJudul;
         if (hadStatusHistory) item.statusHistory = previousHistory;
         else delete item.statusHistory;
         showToast(error.message, 'error');
@@ -15017,7 +15182,8 @@
       if (!item) return;
 
       if (normalizeWorkflowStatus(newStatus) === 'DISETUJUI') {
-        if (!hasPassedVerificationValid(dataKey, item)) {
+        const directJudulFallback = dataKey === 'skripsiJudul' && item.dpaStatus !== 'DISETUJUI';
+        if (!hasPassedVerificationValid(dataKey, item) && !directJudulFallback) {
           showToast('Pengajuan harus melalui Verifikasi Valid terlebih dahulu sebelum disetujui.', 'error');
           return;
         }
