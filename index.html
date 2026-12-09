@@ -1647,7 +1647,7 @@
       return data;
     }
 
-    function withTimeout(promise, timeoutMs = 7000) {
+    function withTimeout(promise, timeoutMs = 2500) {
       let timeoutId;
       const timeoutPromise = new Promise((_, reject) => {
         timeoutId = window.setTimeout(() => reject(new Error('Permintaan waktu habis.')), timeoutMs);
@@ -3625,11 +3625,11 @@
       window.clearTimeout(publicPortalProgressWatchdog);
       publicPortalProgressWatchdog = window.setTimeout(() => {
         if (document.documentElement.classList.contains('public-portal-loading')) finishPublicPortalLoad();
-      }, 9000);
+      }, 2400);
       const tick = now => {
         if (publicPortalProgressFinishing || !document.documentElement.classList.contains('public-portal-loading')) return;
         const elapsed = now - publicPortalProgressStartedAt;
-        renderPublicPortalProgress(Math.min(92, 92 * (1 - Math.pow(1 - elapsed / 9000, 2))));
+        renderPublicPortalProgress(Math.min(92, 92 * (1 - Math.pow(1 - elapsed / 2400, 2))));
         publicPortalProgressFrame = requestAnimationFrame(tick);
       };
       publicPortalProgressFrame = requestAnimationFrame(tick);
@@ -3646,7 +3646,7 @@
       publicPortalProgressFinishing = true;
       cancelAnimationFrame(publicPortalProgressFrame);
       const initialValue = publicPortalProgressValue;
-      const duration = Math.min(650, Math.max(260, (100 - initialValue) * 6));
+      const duration = Math.min(220, Math.max(120, (100 - initialValue) * 2));
       const startedAt = performance.now();
       const finish = now => {
         const progress = Math.min(1, (now - startedAt) / duration);
@@ -3672,7 +3672,7 @@
       const statusMatch = window.location.pathname.match(/^\/portal-status\/([^/]+)\/?$/i);
       if (statusMatch) {
         startPublicPortalProgress();
-        await withTimeout(loadPublicPortalLinks(), 7000).catch(() => null);
+        await withTimeout(loadPublicPortalLinks()).catch(() => null);
         const requestedStatusSlug = statusMatch[1].toLowerCase();
         const dataKey = Object.keys(publicServiceNames).find(key => {
           const statusSlug = normalizePortalSlug(publicPortalLinks[key]?.statusSlug || getPublicStatusDefaultSlug(key));
@@ -3680,10 +3680,10 @@
         });
         if (dataKey) {
           const workflowLoad = dataKey === 'surveiKepuasan' ? Promise.resolve() : loadAcademicWorkflows([dataKey]);
-          await Promise.all([withTimeout(loadIdentitiesFromDatabase(), 7000).catch(() => null), withTimeout(workflowLoad, 7000).catch(() => null)]);
-          if (dataKey === 'ujikom') await withTimeout(loadUjikomGelombangSettings(), 7000).catch(() => null);
-          if (dataKey === 'skripsiSempro') await withTimeout(loadSemproGelombangSettings(), 7000).catch(() => null);
-          if (dataKey === 'sidangAkhir') await withTimeout(loadSidangAkhirGelombangSettings(), 7000).catch(() => null);
+          await Promise.all([withTimeout(loadIdentitiesFromDatabase()).catch(() => null), withTimeout(workflowLoad).catch(() => null)]);
+          if (dataKey === 'ujikom') await withTimeout(loadUjikomGelombangSettings()).catch(() => null);
+          if (dataKey === 'skripsiSempro') await withTimeout(loadSemproGelombangSettings()).catch(() => null);
+          if (dataKey === 'sidangAkhir') await withTimeout(loadSidangAkhirGelombangSettings()).catch(() => null);
           renderPublicStatusPage(dataKey);
           standardizePublicPortalHeader(dataKey, 'status');
           finishPublicPortalLoad();
@@ -3706,24 +3706,32 @@
               : dataKey === 'surveiKepuasan' ? [] : [dataKey];
         const workflowLoad = workflowKeys.length ? loadAcademicWorkflows(workflowKeys) : Promise.resolve();
         await Promise.all([
-          withTimeout(loadPublicPortalLinks(), 7000).catch(() => null),
-          withTimeout(loadIdentitiesFromDatabase(), 7000).catch(() => null),
-          withTimeout(workflowLoad, 7000).catch(() => null)
+          withTimeout(loadPublicPortalLinks()).catch(() => null),
+          withTimeout(loadIdentitiesFromDatabase()).catch(() => null),
+          withTimeout(workflowLoad).catch(() => null)
         ]);
-        if (dataKey === 'ppl') await withTimeout(loadInstansiPpl(), 7000).catch(() => null);
+        if (dataKey === 'ppl') await withTimeout(loadInstansiPpl()).catch(() => null);
         if (dataKey === 'kkn') await Promise.all([
-          withTimeout(loadMahasiswaFromDatabase(), 7000).catch(() => null),
-          withTimeout(loadLecturersFromDatabase(), 7000).catch(() => null),
-          withTimeout(loadKknListOptions(), 7000).catch(() => null)
+          withTimeout(loadMahasiswaFromDatabase()).catch(() => null),
+          withTimeout(loadLecturersFromDatabase()).catch(() => null),
+          withTimeout(loadKknListOptions()).catch(() => null)
         ]);
-        if (dataKey === 'skripsiSempro') await withTimeout(loadLecturersFromDatabase(), 7000).catch(() => null);
-        if (publicMatch[1] === 'surveiKepuasan') await withTimeout(loadStudentSatisfactionSurveyData(), 7000).catch(() => null);
-        if (publicMatch[1] === 'ujikom') await withTimeout(loadUjikomGelombangSettings(), 7000).catch(() => null);
-        if (publicMatch[1] === 'skripsiSempro') await withTimeout(loadSemproGelombangSettings(), 7000).catch(() => null);
-        if (publicMatch[1] === 'sidangAkhir') await withTimeout(loadSidangAkhirGelombangSettings(), 7000).catch(() => null);
-        renderPublicPortalPage(publicMatch[1], publicMatch[2]);
-        standardizePublicPortalHeader(publicMatch[1], 'submission');
-        finishPublicPortalLoad();
+        if (dataKey === 'skripsiSempro') await withTimeout(loadLecturersFromDatabase()).catch(() => null);
+        if (publicMatch[1] === 'surveiKepuasan') await withTimeout(loadStudentSatisfactionSurveyData()).catch(() => null);
+        if (publicMatch[1] === 'ujikom') await withTimeout(loadUjikomGelombangSettings()).catch(() => null);
+        if (publicMatch[1] === 'skripsiSempro') await withTimeout(loadSemproGelombangSettings()).catch(() => null);
+        if (publicMatch[1] === 'sidangAkhir') await withTimeout(loadSidangAkhirGelombangSettings()).catch(() => null);
+        try {
+          renderPublicPortalPage(publicMatch[1], publicMatch[2]);
+          standardizePublicPortalHeader(publicMatch[1], 'submission');
+        } catch (error) {
+          console.error('Gagal merender portal pengajuan:', error);
+          preparePublicPortalLayout();
+          const mainContent = document.getElementById('main-content');
+          if (mainContent) mainContent.innerHTML = `<div class="min-h-screen flex items-center justify-center bg-[#f6faf7] px-4"><section class="max-w-md rounded-2xl border border-amber-200 bg-white p-7 text-center shadow-soft"><h1 class="font-display text-lg font-bold text-emerald-950">Portal Pengajuan Sementara Belum Tersedia</h1><p class="mt-2 text-sm text-slate-600">Data akan dimuat ulang. Silakan muat ulang halaman atau kembali beberapa saat lagi.</p><button type="button" onclick="window.location.reload()" class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800">Muat Ulang</button></section></div>`;
+        } finally {
+          finishPublicPortalLoad();
+        }
         return;
       }
 
@@ -6578,9 +6586,15 @@
         if (missingUploads.length) { showToast(`Lengkapi semua bukti gambar sebelum mengirim: ${missingUploads.join(', ')}.`, 'warning'); return; }
         Object.assign(data, { judul: eligibility.title, pembimbing1: eligibility.pembimbing1, pembimbing2: eligibility.pembimbing2, gelombang, berkas, penguji1: '', penguji2: '', verificationValid: false });
       } else {
-        if (!nim || !nama) { showToast('NIM dan Nama Mahasiswa wajib diisi.', 'warning'); return; }
+                if (!nim || !nama) { showToast('NIM dan Nama Mahasiswa wajib diisi.', 'warning'); return; }
         if (dataKey === 'ppl') Object.assign(data, { instansi: getValue('public-workflow-instansi'), lokasi: getValue('public-workflow-lokasi'), periode: getValue('public-workflow-periode') });
-        if (dataKey === 'ujikom') Object.assign(data, { gelombang: getValue('public-workflow-gelombang'), ipk: getValue('public-workflow-ipk'), sksLulus: getValue('public-workflow-sks') });
+        if (dataKey === 'ujikom') {
+          const gelombang = getValue('public-workflow-gelombang');
+          const activeWave = getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings)[0] || '';
+          if (!activeWave) { showToast('Tidak ada Gelombang Uji Komprehensif yang masih terbuka untuk pengajuan.', 'warning'); return; }
+          if (!gelombang || gelombang !== activeWave || isUjikomGelombangPast(gelombang)) { showToast('Pilih Gelombang Uji Komprehensif yang masih aktif.', 'warning'); return; }
+          Object.assign(data, { gelombang, ipk: getValue('public-workflow-ipk'), sksLulus: getValue('public-workflow-sks') });
+        }
       }
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'warning'); return; }
       const existing = getPublicSubmissionState(dataKey, nim);
@@ -7761,6 +7775,20 @@
 
     function getUjikomGelombang(item) {
       return normalizeUjikomRecord(item).gelombang;
+    }
+
+    function renderUjikomGelombangField(prefix, selectedWave = '', includeAddOption = false) {
+      const activeWaves = getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings);
+      const selected = String(selectedWave || activeWaves[0] || '').trim();
+      const waves = activeWaves.length ? activeWaves : getUjikomGelombangNumbers();
+      const options = waves.map(wave => {
+        const isPast = isUjikomGelombangPast(wave);
+        return `<option value="${htmlEscape(wave)}" ${String(selected) === wave ? 'selected' : ''} ${isPast ? 'disabled' : ''}>${htmlEscape(getUjikomGelombangLabel(wave))}${isPast ? ' (Sudah Terlewat)' : ''}</option>`;
+      }).join('');
+      const emptyNotice = activeWaves.length
+        ? ''
+        : '<p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Tidak ada Gelombang Uji Komprehensif yang masih terbuka untuk pengajuan.</p>';
+      return `<div><label for="${prefix}-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang Uji Komprehensif</label><select id="${prefix}-gelombang" required ${includeAddOption ? '' : ''} class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><option value="" ${selected ? '' : 'selected'} disabled>Pilih Gelombang</option>${options}</select><p id="${prefix}-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(selected ? getUjikomGelombangSchedule(selected) : 'Pilih gelombang untuk melihat jadwal')}</p>${emptyNotice}</div>`;
     }
 
     function getUjikomGelombangNumbers() {
