@@ -6698,12 +6698,16 @@
       if (dataKey === 'skripsiJudul' && selected.nim && !students.some(student => student.nim === String(selected.nim).trim())) {
         students.push({ nim: String(selected.nim).trim(), nama: String(selected.nama || '').trim() });
       }
-      const prerequisite = dataKey === 'skripsiJudul' ? 'mahasiswa aktif' : 'Pengajuan Judul';
-      const notice = students.length
-        ? `Pilihan hanya menampilkan mahasiswa dengan status Disetujui pada ${prerequisite}.`
-        : `Belum ada mahasiswa dengan status Disetujui pada ${prerequisite}. Pilihan hanya akan menampilkan peserta yang sudah Disetujui.`;
+      const isJudulSubmission = dataKey === 'skripsiJudul';
+      const prerequisite = 'Pengajuan Judul';
+      const notice = isJudulSubmission
+        ? students.length ? 'Pilihan menampilkan mahasiswa aktif dari Data Mahasiswa.' : 'Belum ada mahasiswa aktif pada Data Mahasiswa.'
+        : students.length
+          ? `Pilihan hanya menampilkan mahasiswa dengan status Disetujui pada ${prerequisite}.`
+          : `Belum ada mahasiswa dengan status Disetujui pada ${prerequisite}. Pilihan hanya akan menampilkan peserta yang sudah Disetujui.`;
       const existingStudent = students.find(student => student.nim === String(selected.nim || '').trim());
-      const picker = `<div class="relative ${showNim ? '' : 'sm:col-span-2'}"><label for="${prefix}-student-input" class="block text-xs font-semibold text-slate-600">${showNim ? 'Nama Mahasiswa' : `Mahasiswa dari ${htmlEscape(prerequisite)} yang Disetujui`}</label><input id="${prefix}-student-input" value="${existingStudent ? `${htmlEscape(existingStudent.nama)} — ${htmlEscape(existingStudent.nim)}` : ''}" oninput="filterPrerequisiteStudent('${prefix}','${dataKey}',this.value)" autocomplete="off" placeholder="Cari nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><input id="${prefix}-student-nim" type="hidden" value="${htmlEscape(existingStudent?.nim || '')}"><input id="${prefix}-student-name" type="hidden" value="${htmlEscape(existingStudent?.nama || '')}"><div id="${prefix}-student-list" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div><p class="mt-1.5 text-[11px] ${students.length ? 'text-emerald-800' : 'text-amber-800'}">${htmlEscape(notice)}</p></div>`;
+      const studentLabel = showNim ? 'Nama Mahasiswa' : isJudulSubmission ? 'Mahasiswa Aktif dari Data Mahasiswa' : `Mahasiswa dari ${htmlEscape(prerequisite)} yang Disetujui`;
+      const picker = `<div class="relative ${showNim ? '' : 'sm:col-span-2'}"><label for="${prefix}-student-input" class="block text-xs font-semibold text-slate-600">${studentLabel}</label><input id="${prefix}-student-input" value="${existingStudent ? `${htmlEscape(existingStudent.nama)} — ${htmlEscape(existingStudent.nim)}` : ''}" oninput="filterPrerequisiteStudent('${prefix}','${dataKey}',this.value)" autocomplete="off" placeholder="Cari nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><input id="${prefix}-student-nim" type="hidden" value="${htmlEscape(existingStudent?.nim || '')}"><input id="${prefix}-student-name" type="hidden" value="${htmlEscape(existingStudent?.nama || '')}"><div id="${prefix}-student-list" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div><p class="mt-1.5 text-[11px] ${students.length ? 'text-emerald-800' : 'text-amber-800'}">${htmlEscape(notice)}</p></div>`;
       if (!showNim) return picker;
       return `<div class="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">${picker}<label class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-student-nim-display" value="${htmlEscape(existingStudent?.nim || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label></div>`;
     }
@@ -15920,6 +15924,15 @@
 
   </script>
   <script>
+    window.getSkripsiJudulStudentEligibility = function (nim) {
+      const student = getJudulSubmissionStudents().find(candidate => candidate.nim === String(nim || '').trim());
+      return {
+        eligible: Boolean(student),
+        student,
+        message: student ? '' : 'Pilih mahasiswa aktif terlebih dahulu untuk mengajukan Judul.'
+      };
+    };
+
     const renderSemproLecturerFieldBeforeExaminerRemoval = window.renderSemproLecturerField;
     window.renderSemproLecturerField = function (id, ...args) {
       if (id === 'sempro-detail-penguji1' || id === 'sempro-detail-penguji2') return '';
