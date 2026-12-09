@@ -998,22 +998,40 @@
 
     function getStoredSession() {
       try {
-        return JSON.parse(sessionStorage.getItem('pundakprodi-session') || 'null');
+        let raw = localStorage.getItem('pundakprodi-session');
+        if (!raw) {
+          raw = sessionStorage.getItem('pundakprodi-session');
+          if (raw) {
+            localStorage.setItem('pundakprodi-session', raw);
+            sessionStorage.removeItem('pundakprodi-session');
+          }
+        }
+        const session = raw ? JSON.parse(raw) : null;
+        if (!session) return null;
+        if (session.expiresAt && Date.now() >= Number(session.expiresAt)) {
+          clearStoredSession();
+          return null;
+        }
+        return session;
       } catch {
         return null;
       }
     }
 
     function setStoredSession(account) {
-      sessionStorage.setItem('pundakprodi-session', JSON.stringify({
+      const expiresAt = Date.now() + (30 * 24 * 60 * 60 * 1000);
+      localStorage.setItem('pundakprodi-session', JSON.stringify({
         id: account.id,
         username: account.username,
         role: account.role,
-        roleLabel: account.roleLabel
+        roleLabel: account.roleLabel,
+        expiresAt
       }));
+      sessionStorage.removeItem('pundakprodi-session');
     }
 
     function clearStoredSession() {
+      localStorage.removeItem('pundakprodi-session');
       sessionStorage.removeItem('pundakprodi-session');
       isAuthenticated = false;
     }
@@ -1023,10 +1041,17 @@
       if (!session) return false;
 
       try {
-        const accounts = await apiRequest('/api/accounts');
+        const accounts = await withTimeout(apiRequest('/api/accounts'), 5000);
         accountProfiles = Array.isArray(accounts) ? accounts : [];
         const account = accountProfiles.find(item => item.id === session.id || item.username === session.username);
-        if (!account || account.status !== 'Sesi aktif') return false;
+        if (!account) {
+          clearStoredSession();
+          return false;
+        }
+        if (account.status !== 'Sesi aktif') {
+          clearStoredSession();
+          return false;
+        }
 
         activeProfile = { ...activeProfile, ...account, status: 'Sesi aktif' };
         currentRole = account.role;
@@ -1036,7 +1061,13 @@
         renderSidebarBrandLogo();
         return true;
       } catch {
-        return false;
+        // Jaga sesi saat startup/network sementara bermasalah. Jangan hapus
+        // sesi lokal sebelum server berhasil membuktikan bahwa sesi tidak valid.
+        activeProfile = { ...activeProfile, id: session.id, username: session.username, role: session.role, roleLabel: session.roleLabel, status: 'Sesi aktif' };
+        currentRole = session.role || currentRole;
+        isAuthenticated = true;
+        updateActiveProfileUI();
+        return true;
       }
     }
 
@@ -1608,8 +1639,20 @@
         headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || 'Permintaan database gagal.');
+      if (!response.ok) {
+        const error = new Error(data.message || 'Permintaan database gagal.');
+        error.status = response.status;
+        throw error;
+      }
       return data;
+    }
+
+    function withTimeout(promise, timeoutMs = 7000) {
+      let timeoutId;
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = window.setTimeout(() => reject(new Error('Permintaan waktu habis.')), timeoutMs);
+      });
+      return Promise.race([Promise.resolve(promise), timeoutPromise]).finally(() => window.clearTimeout(timeoutId));
     }
 
     async function loadLecturersFromDatabase() {
@@ -3571,16 +3614,22 @@
       if (percent) percent.textContent = `${Math.floor(publicPortalProgressValue)}%`;
     }
 
+    let publicPortalProgressWatchdog = 0;
+
     function startPublicPortalProgress() {
       if (publicPortalProgressStartedAt || !document.documentElement.classList.contains('public-portal-loading')) return;
       updatePublicPortalLoaderBranding();
       publicPortalProgressStartedAt = performance.now();
       publicPortalProgressFinishing = false;
       renderPublicPortalProgress(0);
+      window.clearTimeout(publicPortalProgressWatchdog);
+      publicPortalProgressWatchdog = window.setTimeout(() => {
+        if (document.documentElement.classList.contains('public-portal-loading')) finishPublicPortalLoad();
+      }, 9000);
       const tick = now => {
         if (publicPortalProgressFinishing || !document.documentElement.classList.contains('public-portal-loading')) return;
         const elapsed = now - publicPortalProgressStartedAt;
-        renderPublicPortalProgress(Math.min(88, elapsed / 9));
+        renderPublicPortalProgress(Math.min(92, 92 * (1 - Math.pow(1 - elapsed / 9000, 2))));
         publicPortalProgressFrame = requestAnimationFrame(tick);
       };
       publicPortalProgressFrame = requestAnimationFrame(tick);
@@ -3593,6 +3642,7 @@
         return;
       }
       startPublicPortalProgress();
+      window.clearTimeout(publicPortalProgressWatchdog);
       publicPortalProgressFinishing = true;
       cancelAnimationFrame(publicPortalProgressFrame);
       const initialValue = publicPortalProgressValue;
@@ -3622,7 +3672,7 @@
       const statusMatch = window.location.pathname.match(/^\/portal-status\/([^/]+)\/?$/i);
       if (statusMatch) {
         startPublicPortalProgress();
-        await loadPublicPortalLinks();
+        await withTimeout(loadPublicPortalLinks(), 7000).catch(() => null);
         const requestedStatusSlug = statusMatch[1].toLowerCase();
         const dataKey = Object.keys(publicServiceNames).find(key => {
           const statusSlug = normalizePortalSlug(publicPortalLinks[key]?.statusSlug || getPublicStatusDefaultSlug(key));
@@ -3630,10 +3680,10 @@
         });
         if (dataKey) {
           const workflowLoad = dataKey === 'surveiKepuasan' ? Promise.resolve() : loadAcademicWorkflows([dataKey]);
-          await Promise.all([loadIdentitiesFromDatabase(), workflowLoad]);
-          if (dataKey === 'ujikom') await loadUjikomGelombangSettings();
-          if (dataKey === 'skripsiSempro') await loadSemproGelombangSettings();
-          if (dataKey === 'sidangAkhir') await loadSidangAkhirGelombangSettings();
+          await Promise.all([withTimeout(loadIdentitiesFromDatabase(), 7000).catch(() => null), withTimeout(workflowLoad, 7000).catch(() => null)]);
+          if (dataKey === 'ujikom') await withTimeout(loadUjikomGelombangSettings(), 7000).catch(() => null);
+          if (dataKey === 'skripsiSempro') await withTimeout(loadSemproGelombangSettings(), 7000).catch(() => null);
+          if (dataKey === 'sidangAkhir') await withTimeout(loadSidangAkhirGelombangSettings(), 7000).catch(() => null);
           renderPublicStatusPage(dataKey);
           standardizePublicPortalHeader(dataKey, 'status');
           finishPublicPortalLoad();
@@ -3655,14 +3705,22 @@
             : dataKey === 'sidangAkhir' ? ['skripsiJudul', 'skripsiSempro', 'sidangAkhir']
               : dataKey === 'surveiKepuasan' ? [] : [dataKey];
         const workflowLoad = workflowKeys.length ? loadAcademicWorkflows(workflowKeys) : Promise.resolve();
-        await Promise.all([loadPublicPortalLinks(), loadIdentitiesFromDatabase(), workflowLoad]);
-        if (dataKey === 'ppl') await loadInstansiPpl();
-        if (dataKey === 'kkn') await Promise.all([loadMahasiswaFromDatabase(), loadLecturersFromDatabase(), loadKknListOptions()]);
-        if (dataKey === 'skripsiSempro') await loadLecturersFromDatabase();
-        if (publicMatch[1] === 'surveiKepuasan') await loadStudentSatisfactionSurveyData();
-        if (publicMatch[1] === 'ujikom') await loadUjikomGelombangSettings();
-        if (publicMatch[1] === 'skripsiSempro') await loadSemproGelombangSettings();
-        if (publicMatch[1] === 'sidangAkhir') await loadSidangAkhirGelombangSettings();
+        await Promise.all([
+          withTimeout(loadPublicPortalLinks(), 7000).catch(() => null),
+          withTimeout(loadIdentitiesFromDatabase(), 7000).catch(() => null),
+          withTimeout(workflowLoad, 7000).catch(() => null)
+        ]);
+        if (dataKey === 'ppl') await withTimeout(loadInstansiPpl(), 7000).catch(() => null);
+        if (dataKey === 'kkn') await Promise.all([
+          withTimeout(loadMahasiswaFromDatabase(), 7000).catch(() => null),
+          withTimeout(loadLecturersFromDatabase(), 7000).catch(() => null),
+          withTimeout(loadKknListOptions(), 7000).catch(() => null)
+        ]);
+        if (dataKey === 'skripsiSempro') await withTimeout(loadLecturersFromDatabase(), 7000).catch(() => null);
+        if (publicMatch[1] === 'surveiKepuasan') await withTimeout(loadStudentSatisfactionSurveyData(), 7000).catch(() => null);
+        if (publicMatch[1] === 'ujikom') await withTimeout(loadUjikomGelombangSettings(), 7000).catch(() => null);
+        if (publicMatch[1] === 'skripsiSempro') await withTimeout(loadSemproGelombangSettings(), 7000).catch(() => null);
+        if (publicMatch[1] === 'sidangAkhir') await withTimeout(loadSidangAkhirGelombangSettings(), 7000).catch(() => null);
         renderPublicPortalPage(publicMatch[1], publicMatch[2]);
         standardizePublicPortalHeader(publicMatch[1], 'submission');
         finishPublicPortalLoad();
