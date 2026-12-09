@@ -15,11 +15,35 @@
       }
       try {
         var cachedLogo = localStorage.getItem('pundakprodi-prodi-logo') || '';
+        var cachedProdiName = localStorage.getItem('pundakprodi-prodi-name') || '';
+        window.__pundakInitialProdiLogo = cachedLogo;
+        window.__pundakInitialProdiName = cachedProdiName;
         if (cachedLogo) {
-          var cachedIcon = document.getElementById('dynamic-app-favicon');
-          if (cachedIcon) cachedIcon.setAttribute('href', cachedLogo);
+          var logoPreloader = new Image();
+          logoPreloader.src = cachedLogo;
+          window.__pundakLogoPreloader = logoPreloader;
         }
       } catch (_) {}
+      window.__pundakProdiIdentityPromise = fetch('/api/prodi-identity', { cache: 'force-cache' })
+        .then(response => response.ok ? response.json() : null)
+        .then(identity => {
+          if (!identity) return null;
+          const logo = identity.logoUrl || identity.logo_url || '';
+          const name = identity.name || identity.faculty || '';
+          window.__pundakInitialProdiLogo = logo;
+          window.__pundakInitialProdiName = name;
+          try {
+            if (logo) localStorage.setItem('pundakprodi-prodi-logo', logo);
+            if (name) localStorage.setItem('pundakprodi-prodi-name', name);
+          } catch (_) {}
+          if (logo) {
+            const preloader = new Image();
+            preloader.src = logo;
+            window.__pundakLogoPreloader = preloader;
+          }
+          return identity;
+        })
+        .catch(() => null);
     })();
   </script>
   <link id="dynamic-app-favicon" rel="icon" type="image/png" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23065f46'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='32' fill='white' font-family='Arial'%3EP%3C/text%3E%3C/svg%3E">
@@ -495,7 +519,7 @@
     <div class="flex w-full max-w-md flex-col items-center text-center">
       <div id="public-portal-loader-logo-wrap" class="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
         <img id="public-portal-loader-logo" alt="Logo Program Studi" class="absolute inset-2 hidden h-[calc(100%-1rem)] w-[calc(100%-1rem)] object-contain" onload="handlePublicPortalLoaderLogoLoad(this)" onerror="handlePublicPortalLoaderLogoError(this)">
-        <span id="public-portal-loader-logo-fallback" class="absolute inset-0 flex items-center justify-center text-emerald-800"><i data-lucide="graduation-cap" class="h-10 w-10"></i></span>
+        <span id="public-portal-loader-logo-fallback" class="absolute inset-0 hidden items-center justify-center text-emerald-800"><i data-lucide="graduation-cap" class="h-10 w-10"></i></span>
       </div>
       <p id="public-portal-loader-prodi-name" class="mt-5 break-words font-display text-lg font-bold text-emerald-950">Prodi Program Studi</p>
       <p class="mt-1 text-sm text-slate-600">Menyiapkan portal dan memuat data...</p>
@@ -505,6 +529,23 @@
       </div>
     </div>
   </div>
+
+  <script>
+    (function () {
+      var logo = window.__pundakInitialProdiLogo || '';
+      var name = window.__pundakInitialProdiName || '';
+      var image = document.getElementById('public-portal-loader-logo');
+      var fallback = document.getElementById('public-portal-loader-logo-fallback');
+      var nameNode = document.getElementById('public-portal-loader-prodi-name');
+      if (name && nameNode) nameNode.textContent = /^prodi\b/i.test(name) ? name : 'Prodi ' + name;
+      if (image && logo) {
+        image.alt = 'Logo ' + (name || 'Program Studi');
+        image.src = logo;
+        image.classList.remove('hidden');
+        fallback?.classList.add('hidden');
+      }
+    })();
+  </script>
 
   <div id="app-shell" class="min-h-screen flex flex-col lg:flex-row">
     
@@ -847,6 +888,7 @@
     let lecturers = [];
     let campusIdentity = { name: '', abbreviation: '', address: '', website: '', phone: '', email: '' };
     let prodiIdentity = { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '' };
+    let prodiIdentityLoaded = false;
     let settingsTab = 'campus';
     let pendingBackupRestore = null;
     let printTemplateTab = 'sk-ppl';
@@ -1561,15 +1603,18 @@
     async function loadIdentitiesFromDatabase() {
       try {
         campusIdentity = await apiRequest('/api/campus-identity');
-        prodiIdentity = await apiRequest('/api/prodi-identity');
+        const earlyIdentity = await window.__pundakProdiIdentityPromise;
+        prodiIdentity = earlyIdentity || await apiRequest('/api/prodi-identity');
         prodiIdentity.logoUrl = prodiIdentity.logoUrl || prodiIdentity.logo_url || '';
-        try { localStorage.setItem('pundakprodi-prodi-name', prodiIdentity.name || ''); } catch {}
+        prodiIdentityLoaded = true;
+        try { localStorage.setItem('pundakprodi-prodi-name', prodiIdentity.name || prodiIdentity.faculty || ''); } catch {}
         updatePublicPortalLoaderBranding();
         applyProdiFavicon(prodiIdentity.logoUrl);
         renderLoginBranding();
         renderSidebarBrandLogo();
         renderSidebarBrandLogo();
       } catch (error) {
+        prodiIdentityLoaded = true;
         updatePublicPortalLoaderBranding();
         renderLoginBranding();
         showToast(error.message, 'error');
@@ -5547,12 +5592,13 @@
     }
 
     function getPublicProdiLogoUrl() {
-      try { return prodiIdentity.logoUrl || localStorage.getItem('pundakprodi-prodi-logo') || ''; }
-      catch { return prodiIdentity.logoUrl || ''; }
+      try { return prodiIdentity.logoUrl || window.__pundakInitialProdiLogo || localStorage.getItem('pundakprodi-prodi-logo') || ''; }
+      catch { return prodiIdentity.logoUrl || window.__pundakInitialProdiLogo || ''; }
     }
 
     function getPublicProdiDisplayName() {
       let name = String(prodiIdentity.name || prodiIdentity.faculty || '').trim();
+      if (!name) name = String(window.__pundakInitialProdiName || '').trim();
       if (!name) {
         try { name = String(localStorage.getItem('pundakprodi-prodi-name') || '').trim(); }
         catch {}
@@ -5571,16 +5617,19 @@
       if (!logoUrl) {
         image.removeAttribute('src');
         image.classList.add('hidden');
-        fallback.classList.remove('hidden');
+        fallback.classList.toggle('hidden', !prodiIdentityLoaded);
         return;
       }
       image.alt = `Logo ${getPublicProdiDisplayName()}`;
       if (image.getAttribute('src') !== logoUrl) {
-        image.classList.add('hidden');
-        fallback.classList.remove('hidden');
+        image.classList.remove('hidden');
+        fallback.classList.add('hidden');
         image.src = logoUrl;
       } else if (image.complete && image.naturalWidth > 0) {
         handlePublicPortalLoaderLogoLoad(image);
+      } else {
+        image.classList.remove('hidden');
+        fallback.classList.add('hidden');
       }
     }
 
@@ -6056,8 +6105,10 @@
       const template = document.createElement('template');
       template.innerHTML = PublicPortalHeader(dataKey, mode);
       const banner = template.content.firstElementChild;
+      const contentWrapper = root.querySelector('.mx-auto.max-w-3xl, .mx-auto.max-w-4xl, .max-w-3xl.mx-auto, .max-w-4xl.mx-auto') || root;
       root.querySelectorAll('header, div.bg-gradient-to-br').forEach(header => header.remove());
-      root.prepend(banner);
+      banner.classList.add('w-full', 'box-border');
+      contentWrapper.prepend(banner);
       stylePublicPortalActions(root);
       refreshIcons();
     }
@@ -7258,17 +7309,104 @@
       return `<div id="ujikom-filter-panel" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 border-b border-slate-200/80 bg-white px-4 py-4 sm:px-6">${select('gelombang', 'Gelombang', 'Semua Gelombang', waveOptions)}${select('penguji1', 'Penguji 1', 'Semua Penguji 1', examiner1Options)}${select('penguji2', 'Penguji 2', 'Semua Penguji 2', examiner2Options)}${select('status', 'Status', 'Semua Status', statusOptions)}${getUjikomActiveFilterCount() ? `<div class="sm:col-span-2 xl:col-span-4 flex justify-end"><button onclick="resetUjikomFilters()" class="text-xs font-semibold text-emerald-800 hover:underline">Reset Filter</button></div>` : ''}</div>`;
     }
 
+    let activeViewportExportDropdown = null;
+
+    function closeViewportExportDropdown(menu = null) {
+      const active = activeViewportExportDropdown;
+      if (!active || (menu && active.menu !== menu)) {
+        menu?.classList.add('hidden');
+        return;
+      }
+      active.menu.classList.add('hidden');
+      active.trigger.setAttribute('aria-expanded', 'false');
+      if (active.placeholder.parentNode) active.placeholder.replaceWith(active.menu);
+      else active.menu.remove();
+      if (active.originalStyle == null) active.menu.removeAttribute('style');
+      else active.menu.setAttribute('style', active.originalStyle);
+      activeViewportExportDropdown = null;
+    }
+
+    function positionViewportExportDropdown(active) {
+      if (!active?.menu.isConnected || !active.trigger.isConnected) return;
+      const triggerRect = active.trigger.getBoundingClientRect();
+      const viewportPadding = 12;
+      const menuWidth = Math.min(Math.max(active.menu.getBoundingClientRect().width || 256, 224), window.innerWidth - viewportPadding * 2);
+      const desiredHeight = Math.min(active.menu.scrollHeight, 360, window.innerHeight - viewportPadding * 2);
+      const spaceBelow = window.innerHeight - triggerRect.bottom - viewportPadding;
+      const spaceAbove = triggerRect.top - viewportPadding;
+      const placeBelow = spaceBelow >= Math.min(desiredHeight, 180) || spaceBelow >= spaceAbove;
+      const availableHeight = Math.max(100, Math.min(desiredHeight, placeBelow ? spaceBelow : spaceAbove));
+      const left = Math.max(viewportPadding, Math.min(triggerRect.right - menuWidth, window.innerWidth - menuWidth - viewportPadding));
+      const top = placeBelow
+        ? Math.min(triggerRect.bottom + 8, window.innerHeight - availableHeight - viewportPadding)
+        : Math.max(viewportPadding, triggerRect.top - availableHeight - 8);
+      Object.assign(active.menu.style, {
+        position: 'fixed',
+        top: `${top}px`,
+        left: `${left}px`,
+        right: 'auto',
+        bottom: 'auto',
+        width: `${menuWidth}px`,
+        maxHeight: `${availableHeight}px`,
+        overflowY: 'auto',
+        zIndex: '80',
+        boxSizing: 'border-box'
+      });
+    }
+
+    function toggleViewportExportDropdown(event, menuId) {
+      event?.preventDefault();
+      event?.stopPropagation();
+      const menu = document.getElementById(menuId);
+      const trigger = event?.currentTarget;
+      if (!menu || !trigger) return;
+      if (activeViewportExportDropdown?.menu === menu) {
+        closeViewportExportDropdown(menu);
+        return;
+      }
+      closeViewportExportDropdown();
+      const placeholder = document.createComment(`export-menu:${menuId}`);
+      const originalStyle = menu.getAttribute('style');
+      menu.parentNode?.insertBefore(placeholder, menu);
+      document.body.appendChild(menu);
+      menu.classList.remove('hidden');
+      trigger.setAttribute('aria-expanded', 'true');
+      activeViewportExportDropdown = { menu, trigger, placeholder, originalStyle };
+      positionViewportExportDropdown(activeViewportExportDropdown);
+      if (!menu.dataset.exportCloseOnAction) {
+        menu.addEventListener('click', clickEvent => {
+          if (clickEvent.target.closest('button, a')) window.setTimeout(() => closeViewportExportDropdown(menu), 0);
+        });
+        menu.dataset.exportCloseOnAction = 'true';
+      }
+      if (!document.documentElement.dataset.exportDropdownListeners) {
+        document.addEventListener('pointerdown', pointerEvent => {
+          const active = activeViewportExportDropdown;
+          if (active && !active.menu.contains(pointerEvent.target) && !active.trigger.contains(pointerEvent.target)) closeViewportExportDropdown();
+        }, true);
+        document.addEventListener('keydown', keyEvent => {
+          if (keyEvent.key === 'Escape') closeViewportExportDropdown();
+        });
+        window.addEventListener('resize', () => {
+          if (activeViewportExportDropdown) positionViewportExportDropdown(activeViewportExportDropdown);
+        });
+        window.addEventListener('scroll', () => {
+          if (activeViewportExportDropdown) positionViewportExportDropdown(activeViewportExportDropdown);
+        }, true);
+        document.documentElement.dataset.exportDropdownListeners = 'true';
+      }
+    }
+
     function renderSkripsiJudulExportDropdownMarkup() {
       return `<div id="skripsi-judul-export-container" class="relative"><button type="button" onclick="toggleSkripsiJudulExportDropdown(event)" class="btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700"><i data-lucide="download" class="w-4 h-4"></i>Export<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button><div id="skripsi-judul-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] z-30 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportSkripsiJudulExcel()" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i>Export Excel (.xlsx)</button><button onclick="exportSkripsiJudulWord()" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="file-text" class="w-4 h-4"></i>Export Word (.docx)</button><button onclick="exportSkripsiJudulPdf()" class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"><i data-lucide="printer" class="w-4 h-4"></i>Export PDF (Cetak / Simpan PDF)</button></div></div>`;
     }
 
     function toggleSkripsiJudulExportDropdown(event) {
-      event?.stopPropagation();
-      document.getElementById('skripsi-judul-export-dropdown')?.classList.toggle('hidden');
+      toggleViewportExportDropdown(event, 'skripsi-judul-export-dropdown');
     }
 
     function closeSkripsiJudulExportDropdown() {
-      document.getElementById('skripsi-judul-export-dropdown')?.classList.add('hidden');
+      closeViewportExportDropdown(document.getElementById('skripsi-judul-export-dropdown'));
     }
 
     function warnNoFilteredExportData(rows) {
@@ -7471,19 +7609,11 @@
     }
 
     function toggleServiceExportDropdown(event, dataKey) {
-      event?.preventDefault();
-      event?.stopPropagation();
-      const menu = document.getElementById(`service-export-dropdown-${dataKey}`);
-      if (!menu) return;
-      const wasHidden = menu.classList.contains('hidden');
-      document.querySelectorAll('.service-export-dropdown').forEach(otherMenu => {
-        if (otherMenu !== menu) otherMenu.classList.add('hidden');
-      });
-      menu.classList.toggle('hidden', !wasHidden);
+      toggleViewportExportDropdown(event, `service-export-dropdown-${dataKey}`);
     }
 
     function closeServiceExportDropdown(dataKey) {
-      document.getElementById(`service-export-dropdown-${dataKey}`)?.classList.add('hidden');
+      closeViewportExportDropdown(document.getElementById(`service-export-dropdown-${dataKey}`));
     }
 
     function getServiceExportReport(dataKey) {
@@ -7779,13 +7909,11 @@
     }
 
     function toggleUjikomExportDropdown(event) {
-      event?.stopPropagation();
-      const menu = document.getElementById('ujikom-export-dropdown');
-      if (menu) menu.classList.toggle('hidden');
+      toggleViewportExportDropdown(event, 'ujikom-export-dropdown');
     }
 
     function closeUjikomExportDropdown() {
-      document.getElementById('ujikom-export-dropdown')?.classList.add('hidden');
+      closeViewportExportDropdown(document.getElementById('ujikom-export-dropdown'));
     }
 
     function getUjikomExportRows() {
@@ -8687,11 +8815,7 @@
     renderPplExportDropdownMarkup = function () { return renderServiceExportDropdownMarkup('ppl'); };
 
     function togglePplExportDropdown(event) {
-      event?.stopPropagation();
-      const menu = document.getElementById('ppl-export-dropdown');
-      if (!menu) return;
-      menu.classList.toggle('hidden');
-      menu.classList.toggle('top-dropdown-enter', !menu.classList.contains('hidden'));
+      toggleViewportExportDropdown(event, 'ppl-export-dropdown');
     }
 
     function togglePplSelection(id, checked) {
@@ -9554,28 +9678,13 @@
       }
     }
 
-    let formulirIjazahExportOutsideHandler = null;
-
     function toggleFormulirIjazahExportDropdown(event) {
-      event?.preventDefault();
-      event?.stopPropagation();
-      const menu = document.getElementById('formulir-ijazah-export-menu');
-      const button = document.querySelector('#formulir-ijazah-export > button');
-      if (!menu) return;
-      if (!menu.classList.contains('hidden')) { closeFormulirIjazahExportDropdown(); return; }
-      menu.classList.remove('hidden');
-      button?.setAttribute('aria-expanded', 'true');
-      formulirIjazahExportOutsideHandler = clickEvent => {
-        if (!document.getElementById('formulir-ijazah-export')?.contains(clickEvent.target)) closeFormulirIjazahExportDropdown();
-      };
-      document.addEventListener('click', formulirIjazahExportOutsideHandler);
+      toggleViewportExportDropdown(event, 'formulir-ijazah-export-menu');
     }
 
     function closeFormulirIjazahExportDropdown() {
-      document.getElementById('formulir-ijazah-export-menu')?.classList.add('hidden');
+      closeViewportExportDropdown(document.getElementById('formulir-ijazah-export-menu'));
       document.querySelector('#formulir-ijazah-export > button')?.setAttribute('aria-expanded', 'false');
-      if (formulirIjazahExportOutsideHandler) document.removeEventListener('click', formulirIjazahExportOutsideHandler);
-      formulirIjazahExportOutsideHandler = null;
     }
 
     function openFormulirIjazahDetail(itemId) {
@@ -9979,12 +10088,11 @@
     }
 
     function toggleLaporanExportDropdown(event) {
-      event?.stopPropagation();
-      document.getElementById('laporan-export-dropdown')?.classList.toggle('hidden');
+      toggleViewportExportDropdown(event, 'laporan-export-dropdown');
     }
 
     function closeLaporanExportDropdown() {
-      document.getElementById('laporan-export-dropdown')?.classList.add('hidden');
+      closeViewportExportDropdown(document.getElementById('laporan-export-dropdown'));
     }
 
     function getLaporanExportRows(report) {
