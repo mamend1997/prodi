@@ -2102,6 +2102,119 @@
       return String(value || '').trim().toLocaleLowerCase('id-ID');
     }
 
+    function normalizeLecturerComparisonValue(value) {
+      const candidate = value && typeof value === 'object'
+        ? value.name || value.nama || value.nidn || value.nip || value.id || ''
+        : value;
+      return String(candidate || '').trim().toLocaleLowerCase('id-ID');
+    }
+
+    function findLecturerByIdentity(value) {
+      const normalized = normalizeLecturerComparisonValue(value);
+      if (!normalized) return null;
+      return (lecturers || []).find(lecturer => [lecturer.id, lecturer.name, lecturer.nama, lecturer.nidn, lecturer.nip, lecturer.nuptk]
+        .some(identity => normalizeLecturerComparisonValue(identity) === normalized)) || null;
+    }
+
+    function areSameLecturers(firstValue, secondValue) {
+      const first = normalizeLecturerComparisonValue(firstValue);
+      const second = normalizeLecturerComparisonValue(secondValue);
+      if (!first || !second) return false;
+      if (isMissingAcademicValue(first) || isMissingAcademicValue(second)) return false;
+      if (first === second) return true;
+      const firstLecturer = findLecturerByIdentity(firstValue);
+      const secondLecturer = findLecturerByIdentity(secondValue);
+      if (!firstLecturer || !secondLecturer) return false;
+      return String(firstLecturer.id) === String(secondLecturer.id)
+        || normalizeLecturerComparisonValue(firstLecturer.name || firstLecturer.nama) === normalizeLecturerComparisonValue(secondLecturer.name || secondLecturer.nama);
+    }
+
+    function validateDistinctLecturerPair(firstValue, secondValue, firstLabel, secondLabel, options = {}) {
+      const duplicate = areSameLecturers(firstValue, secondValue);
+      const warningId = options.warningId || `${options.secondInputId || 'lecturer-pair'}-duplicate-warning`;
+      let warning = document.getElementById(warningId);
+      if (duplicate) {
+        if (!warning) {
+          warning = document.createElement('p');
+          warning.id = warningId;
+          warning.className = 'mt-1.5 text-xs font-medium text-rose-700';
+          warning.setAttribute('role', 'alert');
+        }
+        warning.textContent = `${firstLabel} dan ${secondLabel} harus menggunakan dosen yang berbeda.`;
+        const secondInput = options.secondInputId ? document.getElementById(options.secondInputId) : null;
+        const anchor = secondInput?.closest('label') || secondInput?.parentElement || document.getElementById(options.anchorId || '');
+        if (anchor && warning.previousElementSibling !== anchor) anchor.after(warning);
+        showToast(warning.textContent, 'warning');
+      } else {
+        warning?.remove();
+      }
+      [options.firstInputId, options.secondInputId].filter(Boolean).forEach(id => {
+        const input = document.getElementById(id);
+        if (!input || input.dataset.distinctPairWarning === warningId) return;
+        input.dataset.distinctPairWarning = warningId;
+        const refresh = () => validateDistinctLecturerPair(
+          document.getElementById(options.firstInputId)?.value,
+          document.getElementById(options.secondInputId)?.value,
+          firstLabel,
+          secondLabel,
+          options
+        );
+        input.addEventListener('input', refresh);
+        input.addEventListener('change', refresh);
+      });
+      return !duplicate;
+    }
+
+    function validateWorkflowLecturerPairs(dataKey, item, anchorId = 'modal-body') {
+      const pairs = dataKey === 'skripsiSempro'
+        ? [['pembimbing1', 'pembimbing2', 'Dosen Pembimbing 1', 'Dosen Pembimbing 2'], ['penguji1', 'penguji2', 'Penguji 1', 'Penguji 2']]
+        : dataKey === 'sidangAkhir'
+          ? [['pembimbing1', 'pembimbing2', 'Pembimbing 1', 'Pembimbing 2'], ['penguji1', 'penguji2', 'Penguji 1', 'Penguji 2']]
+          : dataKey === 'ujikom' ? [['penguji1', 'penguji2', 'Penguji 1', 'Penguji 2']]
+            : dataKey === 'skripsiJudul' ? [['pembimbing1', 'pembimbing2', 'Pembimbing 1', 'Pembimbing 2']] : [];
+      for (const [firstKey, secondKey, firstLabel, secondLabel] of pairs) {
+        if (!validateDistinctLecturerPair(item?.[firstKey], item?.[secondKey], firstLabel, secondLabel, { warningId: `${dataKey}-${item?.id || 'form'}-${secondKey}-duplicate-warning`, anchorId })) return false;
+      }
+      return true;
+    }
+
+    function validateDistinctLecturerPair(firstValue, secondValue, firstLabel, secondLabel, options = {}) {
+      const duplicate = areSameLecturers(firstValue, secondValue);
+      const warningId = options.warningId || `${options.secondInputId || 'lecturer-pair'}-duplicate-warning`;
+      let warning = document.getElementById(warningId);
+      if (duplicate) {
+        if (!warning) {
+          warning = document.createElement('p');
+          warning.id = warningId;
+          warning.className = 'mt-1.5 text-xs font-medium text-rose-700';
+          warning.setAttribute('role', 'alert');
+        }
+        warning.textContent = `${firstLabel} dan ${secondLabel} harus menggunakan dosen yang berbeda.`;
+        const secondInput = options.secondInputId ? document.getElementById(options.secondInputId) : null;
+        const anchor = secondInput?.closest('label') || secondInput?.parentElement || document.getElementById(options.anchorId || '');
+        if (anchor && warning.parentElement !== anchor.parentElement) anchor.after(warning);
+        else if (anchor && warning.previousElementSibling !== anchor) anchor.after(warning);
+        showToast(warning.textContent, 'warning');
+        [options.firstInputId, options.secondInputId].filter(Boolean).forEach(id => {
+          const input = document.getElementById(id);
+          if (!input || input.dataset.distinctPairWarning === warningId) return;
+          input.dataset.distinctPairWarning = warningId;
+          const refresh = () => validateDistinctLecturerPair(
+            document.getElementById(options.firstInputId)?.value,
+            document.getElementById(options.secondInputId)?.value,
+            firstLabel,
+            secondLabel,
+            options
+          );
+          input.addEventListener('input', refresh);
+          input.addEventListener('change', refresh);
+        });
+      } else {
+        warning?.remove();
+      }
+      return !duplicate;
+    }
+
     function findDuplicateWorkflowRecord(dataKey, nim, nama, excludeId = null) {
       const nimKey = normalizeWorkflowIdentity(nim);
       const nameKey = normalizeWorkflowIdentity(nama);
@@ -6044,7 +6157,7 @@
 
     function getSemproVerificationMissingFields(item) {
       const approvedStudent = getApprovedJudulStudents().find(student => student.nim === String(item?.nim || '').trim());
-      return [
+      const missing = [
         ['Nama Mahasiswa', item?.nama],
         ['NIM', item?.nim],
         ['Judul dari Pengajuan Judul Disetujui', approvedStudent?.title && String(item?.judul || item?.judulRevisi || '').trim() ? item.judul || item.judulRevisi : ''],
@@ -6053,6 +6166,9 @@
         ['Dosen Pembimbing 2', item?.pembimbing2],
         ['Bukti Pembayaran JPG (maks. 500 KB)', getSemproProof(item)]
       ].filter(([, value]) => !String(value || '').trim()).map(([label]) => label);
+      if (areSameLecturers(item?.pembimbing1, item?.pembimbing2)) missing.push('Dosen Pembimbing 1 dan 2 harus berbeda');
+      if (areSameLecturers(item?.penguji1, item?.penguji2)) missing.push('Penguji 1 dan 2 harus berbeda');
+      return missing;
     }
 
     function renderSemproDetailLecturerField(id, label, value, itemId) {
@@ -8038,7 +8154,10 @@
       const approvedStudent = getApprovedJudulStudents().find(student => student.nim === String(item.nim || '').trim());
       const approvedTitle = item.approvedTitle || approvedStudent?.title || item.judul || '';
       const lecturerFields = publicMode ? '' : `${renderSemproLecturerField(`${prefix}-pembimbing1`, 'Dosen Pembimbing 1', item.pembimbing1 || '')}${renderSemproLecturerField(`${prefix}-pembimbing2`, 'Dosen Pembimbing 2', item.pembimbing2 || '')}`;
-      return `${renderPrerequisiteStudentField(prefix, 'skripsiSempro', item, true)}${renderSemproApprovedTitleField(prefix, approvedTitle, item.judulRevisi || '')}${renderSemproGelombangField(prefix, item.gelombang || (publicMode ? '' : '1'), !publicMode)}${lecturerFields}${renderSemproPaymentProofField(prefix, proof)}`;
+      const activeWave = getNearestOpenPublicGelombang(getSemproGelombangNumbers(), semproGelombangSettings)[0] || '';
+      const requestedWave = String(item.gelombang || '');
+      const selectedWave = requestedWave && !isSemproGelombangPast(requestedWave) ? requestedWave : activeWave;
+      return `${renderPrerequisiteStudentField(prefix, 'skripsiSempro', item, true)}${renderSemproApprovedTitleField(prefix, approvedTitle, item.judulRevisi || '')}${renderSemproGelombangField(prefix, selectedWave, !publicMode)}${lecturerFields}${renderSemproPaymentProofField(prefix, proof)}`;
     }
 
     function getSemproLecturerValue(id) {
@@ -8197,17 +8316,18 @@
       return includeAddOption ? `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : `<option value="" ${selectedWave ? '' : 'selected'} disabled>Pilih Gelombang</option>${options}`;
     }
 
-    function renderSidangAkhirGelombangField(prefix, selectedWave = '1', includeAddOption = true) {
-      const selected = includeAddOption ? String(selectedWave || '1') : String(selectedWave || '');
-      const activeCount = includeAddOption ? 1 : getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings).length;
-      const emptyNotice = includeAddOption ? '' : (activeCount ? '' : '<p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Tidak ada Gelombang Sidang Akhir yang masih terbuka untuk pengisian.</p>');
+    function renderSidangAkhirGelombangField(prefix, selectedWave = '', includeAddOption = true) {
+      const activeWaves = getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings);
+      const requestedWave = String(selectedWave || '');
+      const selected = requestedWave && !isSidangAkhirGelombangPast(requestedWave) ? requestedWave : activeWaves[0] || '';
+      const emptyNotice = activeWaves.length ? '' : `<p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Tidak ada Gelombang Sidang Akhir aktif. ${includeAddOption ? 'Pilih + Tambah Gelombang untuk menjadwalkan gelombang baru.' : 'Silakan kembali setelah gelombang baru dibuka.'}</p>`;
       return `<div><label for="${prefix}-sidang-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-sidang-gelombang" onchange="updateSidangAkhirGelombangDisplay('${prefix}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${renderSidangAkhirGelombangOptions(selected, includeAddOption)}</select><p id="${prefix}-sidang-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(selected ? getSidangAkhirGelombangSchedule(selected) : 'Pilih gelombang untuk melihat jadwal')}</p>${emptyNotice}</div>`;
     }
 
     function updateSidangAkhirGelombangDisplay(prefix) {
       const select = document.getElementById(`${prefix}-sidang-gelombang`);
       if (select?.value === '__add_gelombang__') {
-        select.value = String(getSidangAkhirGelombangNumbers().find(wave => !isSidangAkhirGelombangPast(wave)) || '1');
+        select.value = getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings)[0] || '';
         openSidangAkhirGelombangModal();
         return;
       }
@@ -8685,6 +8805,8 @@
         ['Penguji 1', item?.penguji1],
         ['Penguji 2', item?.penguji2]
       ].filter(([, value]) => isMissingAcademicValue(value)).map(([label]) => label);
+      if (areSameLecturers(item?.pembimbing1, item?.pembimbing2)) missing.push('Pembimbing 1 dan 2 harus berbeda');
+      if (areSameLecturers(item?.penguji1, item?.penguji2)) missing.push('Penguji 1 dan 2 harus berbeda');
       return [...missing, ...getSidangAkhirMissingUploads(item?.berkas || {})];
     }
 
@@ -8828,7 +8950,7 @@
       sidangAkhirFileReadsByTarget.layanan = {};
       document.getElementById('modal-title').textContent = 'Tambah Pengajuan — Sidang Akhir';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="user-plus" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" onfocus="filterSidangAkhirMahasiswa('layanan', this.value)" oninput="filterSidangAkhirMahasiswa('layanan', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('layanan', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('layanan')}${renderSidangAkhirAdminExaminerFields('layanan')}${renderSidangAkhirGelombangField('layanan', getSidangAkhirGelombangNumbers()[0] || '1', true)}${renderSidangAkhirUploadFields('layanan')}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" onfocus="filterSidangAkhirMahasiswa('layanan', this.value)" oninput="filterSidangAkhirMahasiswa('layanan', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('layanan', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('layanan')}${renderSidangAkhirAdminExaminerFields('layanan')}${renderSidangAkhirGelombangField('layanan', getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings)[0] || '', true)}${renderSidangAkhirUploadFields('layanan')}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveSidangAkhirSubmission('${htmlEscape(source)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Pengajuan</button>`;
       showModalElement();
       refreshIcons();
@@ -9042,7 +9164,13 @@
 
     function isGelombangSubmissionClosed(settings, now = new Date()) {
       const info = getGelombangDeadlineInfo(settings, now);
-      return info ? info.nowTimestamp > info.timestamp : true;
+      if (!info || info.nowTimestamp > info.timestamp) return true;
+      const dateMatch = String(settings?.tanggal || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!dateMatch) return true;
+      const endTime = /^\d{2}:\d{2}$/.test(String(settings.jamAkhir || '')) ? settings.jamAkhir : '23:59';
+      const [endHour, endMinute] = endTime.split(':').map(Number);
+      const eventEndTimestamp = Date.UTC(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]), endHour, endMinute, 59);
+      return info.nowTimestamp > eventEndTimestamp;
     }
 
     function getGelombangDeadlineLabel(settings) {
@@ -9071,16 +9199,19 @@
 
     function renderUjikomGelombangField(prefix, selectedWave = '', includeAddOption = false) {
       const activeWaves = getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings);
-      const selected = String(selectedWave || activeWaves[0] || '').trim();
-      const waves = activeWaves.length ? activeWaves : getUjikomGelombangNumbers();
+      const requestedWave = String(selectedWave || '').trim();
+      const selected = requestedWave && !isUjikomGelombangPast(requestedWave) ? requestedWave : activeWaves[0] || '';
+      const waves = activeWaves.length ? activeWaves : includeAddOption ? getUjikomGelombangNumbers() : [];
       const options = waves.map(wave => {
         const isPast = isUjikomGelombangPast(wave);
         return `<option value="${htmlEscape(wave)}" ${String(selected) === wave ? 'selected' : ''} ${isPast ? 'disabled' : ''}>${htmlEscape(getUjikomGelombangLabel(wave))}${isPast ? ' (Sudah Terlewat)' : ''}</option>`;
       }).join('');
       const emptyNotice = activeWaves.length
         ? ''
-        : '<p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Tidak ada Gelombang Uji Komprehensif yang masih terbuka untuk pengajuan.</p>';
-      return `<div><label for="${prefix}-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang Uji Komprehensif</label><select id="${prefix}-gelombang" required onchange="updateUjikomGelombangDisplay('${prefix}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><option value="" ${selected ? '' : 'selected'} disabled>Pilih Gelombang</option>${options}</select><p id="${prefix}-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(selected ? getUjikomGelombangSchedule(selected) : 'Pilih gelombang untuk melihat jadwal')}</p>${emptyNotice}</div>`;
+        : `<p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Tidak ada Gelombang Uji Komprehensif aktif.${includeAddOption ? ' Gunakan + Tambah Gelombang untuk menjadwalkan gelombang baru.' : ''}</p>`;
+      const placeholder = `<option value="" ${selected ? '' : 'selected'} disabled>Pilih Gelombang</option>`;
+      const addOption = includeAddOption ? '<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>' : '';
+      return `<div><label for="${prefix}-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang Uji Komprehensif</label><select id="${prefix}-gelombang" required onchange="updateUjikomGelombangDisplay('${prefix}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500">${placeholder}${options}${addOption}</select><p id="${prefix}-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(selected ? getUjikomGelombangSchedule(selected) : 'Pilih gelombang untuk melihat jadwal')}</p>${emptyNotice}</div>`;
     }
 
     function getUjikomGelombangNumbers() {
@@ -9103,6 +9234,7 @@
     }
 
     function validateUjikomGelombangSelection(value, existingValue = null) {
+      if (!String(value || '').trim()) { showToast('Pilih Gelombang Uji Komprehensif yang masih aktif.', 'warning'); return false; }
       if (!isUjikomGelombangPast(value)) return true;
       if (existingValue != null && getUjikomGelombang({ gelombang: value }) === getUjikomGelombang({ gelombang: existingValue })) return true;
       showToast('Gelombang yang sudah terlewat tidak dapat dipilih. Pilih gelombang yang masih aktif.', 'error');
@@ -9124,12 +9256,18 @@
         const disabledAttributes = isPast ? 'disabled class="text-slate-400"' : '';
         return `<option value="${htmlEscape(wave)}" ${String(selectedWave) === wave ? 'selected' : ''} ${disabledAttributes}>${htmlEscape(getUjikomGelombangLabel(wave))}${isPast ? ' (Sudah Terlewat)' : ''}</option>`;
       }).join('');
-      return includeAddOption ? `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : `<option value="" ${selectedWave ? '' : 'selected'} disabled>Pilih Gelombang</option>${options}`;
+      const placeholder = `<option value="" ${selectedWave ? '' : 'selected'} disabled>Pilih Gelombang</option>`;
+      return includeAddOption ? `${placeholder}${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : `${placeholder}${options}`;
     }
 
     function updateUjikomGelombangDisplay(prefix) {
       const select = document.getElementById(`${prefix}-gelombang`);
       const label = document.getElementById(`${prefix}-gelombang-jadwal`);
+      if (select?.value === '__add_gelombang__') {
+        select.value = getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings)[0] || '';
+        openUjikomGelombangModal();
+        return;
+      }
       const wave = String(select?.value || '').trim();
       if (label) label.textContent = wave ? getUjikomGelombangSchedule(wave) : 'Pilih gelombang untuk melihat jadwal';
       if (prefix === 'public-workflow') saveGenericPublicDraft('ujikom');
@@ -9159,6 +9297,7 @@
     }
 
     function validateSemproGelombangSelection(value, existingValue = null) {
+      if (!String(value || '').trim()) { showToast('Pilih Gelombang Sempro yang masih aktif.', 'warning'); return false; }
       if (!isSemproGelombangPast(value)) return true;
       if (existingValue != null && String(value) === String(existingValue)) return true;
       showToast('Gelombang Sempro yang sudah terlewat tidak dapat dipilih. Pilih gelombang yang masih aktif.', 'error');
@@ -9179,20 +9318,22 @@
         const isPast = isSemproGelombangPast(wave);
         return `<option value="${htmlEscape(wave)}" ${String(selectedWave) === wave ? 'selected' : ''} ${isPast ? 'disabled class="text-slate-400"' : ''}>${htmlEscape(getSemproGelombangLabel(wave))}${isPast ? ' (Sudah Terlewat)' : ''}</option>`;
       }).join('');
-      return includeAddOption ? `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : `<option value="" ${selectedWave ? '' : 'selected'} disabled>Pilih Gelombang</option>${options}`;
+      const placeholder = `<option value="" ${selectedWave ? '' : 'selected'} disabled>Pilih Gelombang</option>`;
+      return includeAddOption ? `${placeholder}${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : `${placeholder}${options}`;
     }
 
-    function renderSemproGelombangField(prefix, selectedWave = '1', includeAddOption = true) {
-      const selected = includeAddOption ? String(selectedWave || '1') : String(selectedWave || '');
-      const activeCount = includeAddOption ? 1 : getNearestOpenPublicGelombang(getSemproGelombangNumbers(), semproGelombangSettings).length;
-      const emptyNotice = includeAddOption ? '' : (activeCount ? '' : '<p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Tidak ada Gelombang Sempro yang masih terbuka untuk pengisian.</p>');
+    function renderSemproGelombangField(prefix, selectedWave = '', includeAddOption = true) {
+      const activeWaves = getNearestOpenPublicGelombang(getSemproGelombangNumbers(), semproGelombangSettings);
+      const requestedWave = String(selectedWave || '');
+      const selected = requestedWave && !isSemproGelombangPast(requestedWave) ? requestedWave : activeWaves[0] || '';
+      const emptyNotice = activeWaves.length ? '' : `<p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Tidak ada Gelombang Sempro aktif.${includeAddOption ? ' Gunakan + Tambah Gelombang untuk menjadwalkan gelombang baru.' : ''}</p>`;
       return `<div><label for="${prefix}-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-gelombang" onchange="${includeAddOption ? `updateSemproGelombangDisplay('${prefix}')` : `updateSemproGelombangDisplay('${prefix}')`} " class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500">${renderSemproGelombangOptions(selected, includeAddOption)}</select><p id="${prefix}-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(selected ? getSemproGelombangSchedule(selected) : 'Pilih gelombang untuk melihat jadwal')}</p>${emptyNotice}</div>`;
     }
 
     function updateSemproGelombangDisplay(prefix = 'layanan-sempro') {
       const select = document.getElementById(`${prefix}-gelombang`);
       if (select?.value === '__add_gelombang__') {
-        select.value = String(getSemproGelombangNumbers().find(wave => !isSemproGelombangPast(wave)) || '1');
+        select.value = getNearestOpenPublicGelombang(getSemproGelombangNumbers(), semproGelombangSettings)[0] || '';
         openSemproGelombangModal();
         return;
       }
@@ -13392,10 +13533,13 @@
     }
 
     function renderUjikomFields(item = null, target = 'layanan') {
-      const selectedWave = getUjikomGelombang(item || { gelombang: '1' });
+      const requestedWave = String(item?.gelombang || '').trim();
+      const selectedWave = requestedWave && !isUjikomGelombangPast(requestedWave)
+        ? requestedWave
+        : getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings)[0] || '';
       const prefix = target === 'public' ? 'public' : 'layanan';
       return `${renderUjikomStudentFields(item)}
-        <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-ujikom-gelombang" onchange="updateUjikomGelombangDisplay('${prefix}')" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm">${renderUjikomGelombangOptions(selectedWave)}</select><p class="mt-1 text-[11px] text-slate-500" id="${prefix}-ujikom-gelombang-jadwal">${htmlEscape(getUjikomGelombangSchedule(selectedWave))}</p></div>
+        <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-ujikom-gelombang" onchange="updateUjikomGelombangDisplay('${prefix}')" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm">${renderUjikomGelombangOptions(selectedWave, target !== 'public')}</select><p class="mt-1 text-[11px] text-slate-500" id="${prefix}-ujikom-gelombang-jadwal">${htmlEscape(selectedWave ? getUjikomGelombangSchedule(selectedWave) : 'Pilih gelombang untuk melihat jadwal')}</p>${getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings).length ? '' : '<p class="mt-2 text-xs text-amber-900">Tidak ada Gelombang Uji Komprehensif aktif. Tambahkan gelombang baru untuk melanjutkan.</p>'}</div>
         ${renderSemproLecturerField(`${prefix}-ujikom-penguji1`, 'Penguji 1', item?.penguji1 || item?.asesor || '')}
         ${renderSemproLecturerField(`${prefix}-ujikom-penguji2`, 'Penguji 2', item?.penguji2 || '')}`;
     }
@@ -13408,14 +13552,14 @@
     }
 
     function updateUjikomGelombangDisplay(prefix = 'layanan') {
-      const select = document.getElementById(`${prefix}-ujikom-gelombang`);
+      const select = document.getElementById(`${prefix}-ujikom-gelombang`) || document.getElementById(`${prefix}-gelombang`);
       if (select?.value === '__add_gelombang__') {
-        select.value = String(getUjikomGelombangNumbers().find(wave => !isUjikomGelombangPast(wave)) || '1');
+        select.value = getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings)[0] || '';
         openUjikomGelombangModal();
         return;
       }
-      const wave = select?.value || '1';
-      const label = document.getElementById(`${prefix}-ujikom-gelombang-jadwal`);
+      const wave = select?.value || '';
+      const label = document.getElementById(`${prefix}-ujikom-gelombang-jadwal`) || document.getElementById(`${prefix}-gelombang-jadwal`);
       if (label) label.textContent = wave ? getUjikomGelombangSchedule(wave) : 'Pilih gelombang untuk melihat jadwal';
     }
 
@@ -13445,12 +13589,15 @@
       if (identityChanged && rejectDuplicateWorkflowIdentity('ujikom', nim, nama, itemId)) return;
       const selectedWave = document.getElementById('layanan-ujikom-gelombang')?.value || getUjikomGelombang(item);
       if (!validateUjikomGelombangSelection(selectedWave, item.gelombang)) return;
+      const penguji1 = document.getElementById('layanan-ujikom-penguji1')?.value || 'Belum Ditentukan';
+      const penguji2 = document.getElementById('layanan-ujikom-penguji2')?.value || 'Belum Ditentukan';
+      if (!validateDistinctLecturerPair(penguji1, penguji2, 'Penguji 1', 'Penguji 2', { firstInputId: 'layanan-ujikom-penguji1', secondInputId: 'layanan-ujikom-penguji2' })) return;
       Object.assign(item, {
         nim,
         nama,
         gelombang: selectedWave,
-        penguji1: document.getElementById('layanan-ujikom-penguji1')?.value || 'Belum Ditentukan',
-        penguji2: document.getElementById('layanan-ujikom-penguji2')?.value || 'Belum Ditentukan',
+        penguji1,
+        penguji2,
         berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ...(item.berkas || {}), buktiPembayaran: layananBuktiPembayaran || item.berkas?.buktiPembayaran || null }
       });
       try {
@@ -13512,11 +13659,11 @@
       } else if (dataKey === 'skripsiSempro') {
         specificFields = `
           ${renderSemproApprovedTitleField('layanan')}
-          ${renderSemproGelombangField('layanan-sempro', '1')}
+          ${renderSemproGelombangField('layanan-sempro', getNearestOpenPublicGelombang(getSemproGelombangNumbers(), semproGelombangSettings)[0] || '')}
           ${renderSemproLecturerField('layanan-sempro-pembimbing1', 'Dosen Pembimbing 1')}
           ${renderSemproLecturerField('layanan-sempro-pembimbing2', 'Dosen Pembimbing 2')}`;
       } else if (dataKey === 'sidangAkhir') {
-        specificFields = `${renderSidangAkhirReadonlyFields('layanan')}${renderSidangAkhirGelombangField('layanan-sidang', '1', true)}${renderSidangAkhirUploadFields('layanan')}`;
+        specificFields = `${renderSidangAkhirReadonlyFields('layanan')}${renderSidangAkhirGelombangField('layanan-sidang', getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings)[0] || '', true)}${renderSidangAkhirUploadFields('layanan')}`;
       } else {
         specificFields = `
           <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Judul Tugas Akhir</label><input id="layanan-judul" placeholder="Judul skripsi / tugas akhir" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>
@@ -13574,23 +13721,31 @@
         return;
       }
       if (rejectDuplicateWorkflowIdentity(dataKey, nim, nama)) return;
-      const ujikomWave = dataKey === 'ujikom' ? document.getElementById('layanan-ujikom-gelombang')?.value || '1' : '';
+      const ujikomWave = dataKey === 'ujikom' ? document.getElementById('layanan-ujikom-gelombang')?.value || '' : '';
       if (dataKey === 'ujikom' && !validateUjikomGelombangSelection(ujikomWave)) return;
+      const ujikomPenguji1 = dataKey === 'ujikom' ? document.getElementById('layanan-ujikom-penguji1')?.value.trim() || '' : '';
+      const ujikomPenguji2 = dataKey === 'ujikom' ? document.getElementById('layanan-ujikom-penguji2')?.value.trim() || '' : '';
+      if (dataKey === 'ujikom' && !validateDistinctLecturerPair(ujikomPenguji1, ujikomPenguji2, 'Penguji 1', 'Penguji 2', { firstInputId: 'layanan-ujikom-penguji1', secondInputId: 'layanan-ujikom-penguji2' })) return;
       const proposedDetails = dataKey === 'skripsiJudul' ? validateSkripsiJudulProposalFields('layanan') : [];
       if (dataKey === 'skripsiJudul' && !proposedDetails) return;
       const proposedTitles = proposedDetails.map(proposal => proposal.judul);
       if (dataKey === 'skripsiJudul' && !proposedTitles.length) return;
       const semproEligibility = dataKey === 'skripsiSempro' ? validateSemproTitleEligibility(nim) : null;
       if (dataKey === 'skripsiSempro' && !semproEligibility) return;
-      const semproGelombang = dataKey === 'skripsiSempro' ? document.getElementById('layanan-sempro-gelombang')?.value || '1' : '';
+      const semproGelombang = dataKey === 'skripsiSempro' ? document.getElementById('layanan-sempro-gelombang')?.value || '' : '';
       if (dataKey === 'skripsiSempro' && !validateSemproGelombangSelection(semproGelombang)) return;
       const semproPembimbing1 = dataKey === 'skripsiSempro' ? getSemproLecturerValue('layanan-sempro-pembimbing1') : '';
       const semproPembimbing2 = dataKey === 'skripsiSempro' ? getSemproLecturerValue('layanan-sempro-pembimbing2') : '';
       if (dataKey === 'skripsiSempro' && (semproPembimbing1 === null || semproPembimbing2 === null)) return;
+      if (dataKey === 'skripsiSempro' && !validateDistinctLecturerPair(semproPembimbing1, semproPembimbing2, 'Dosen Pembimbing 1', 'Dosen Pembimbing 2', { firstInputId: 'layanan-sempro-pembimbing1', secondInputId: 'layanan-sempro-pembimbing2' })) return;
       const sidangAkhirEligibility = dataKey === 'sidangAkhir' ? getSidangAkhirSemproEligibility(nim) : null;
       if (dataKey === 'sidangAkhir' && !sidangAkhirEligibility.eligible) { showToast(sidangAkhirEligibility.message, 'warning'); return; }
+      if (dataKey === 'sidangAkhir' && !validateDistinctLecturerPair(sidangAkhirEligibility.pembimbing1, sidangAkhirEligibility.pembimbing2, 'Pembimbing 1', 'Pembimbing 2', { anchorId: 'layanan-mahasiswa-combobox', warningId: 'sidang-akhir-add-pembimbing-duplicate-warning' })) return;
+      const sidangPenguji1 = dataKey === 'sidangAkhir' ? document.getElementById('layanan-penguji1')?.value.trim() || '' : '';
+      const sidangPenguji2 = dataKey === 'sidangAkhir' ? document.getElementById('layanan-penguji2')?.value.trim() || '' : '';
+      if (dataKey === 'sidangAkhir' && !validateDistinctLecturerPair(sidangPenguji1, sidangPenguji2, 'Penguji 1', 'Penguji 2', { firstInputId: 'layanan-penguji1', secondInputId: 'layanan-penguji2' })) return;
       if (dataKey === 'sidangAkhir') {
-        const sidangGelombang = document.getElementById('layanan-sidang-sidang-gelombang')?.value || '1';
+        const sidangGelombang = document.getElementById('layanan-sidang-sidang-gelombang')?.value || '';
         if (isSidangAkhirGelombangPast(sidangGelombang)) { showToast('Gelombang Sidang Akhir yang sudah terlewat tidak dapat dipilih.', 'error'); return; }
       }
       const sidangAkhirBerkas = dataKey === 'sidangAkhir' ? await getSidangAkhirBerkas('layanan') : null;
@@ -13619,10 +13774,10 @@
         Object.assign(item, { semester: 7, ipk: 0, sksLulus: 0, instansi: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasi: valueOrDefault('layanan-lokasi', 'Belum Diisi'), tanggalMulai, tanggalAkhir, periode: formatPplPeriode({ tanggalMulai, tanggalAkhir }), keteranganKerja: statusKerja, statusKerja, tempatBekerja, tempatTinggalSaatIni, pembimbingLapangan: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), berkas: { transkrip: false, suratPengantar: false, proposalPPL: false, buktiPembayaran: layananBuktiPembayaran } });
       }
       else if (dataKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('layanan-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('layanan-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('layanan-periode', 'Belum Ditentukan'), dpl: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false, buktiPembayaran: layananBuktiPembayaran } });
-      else if (dataKey === 'ujikom') Object.assign(item, { gelombang: ujikomWave, penguji1: document.getElementById('layanan-ujikom-penguji1')?.value.trim() || 'Belum Ditentukan', penguji2: document.getElementById('layanan-ujikom-penguji2')?.value.trim() || 'Belum Ditentukan', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, buktiPembayaran: layananBuktiPembayaran } });
+      else if (dataKey === 'ujikom') Object.assign(item, { gelombang: ujikomWave, penguji1: ujikomPenguji1 || 'Belum Ditentukan', penguji2: ujikomPenguji2 || 'Belum Ditentukan', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, buktiPembayaran: layananBuktiPembayaran } });
       else if (dataKey === 'skripsiJudul') Object.assign(item, { ...dpaSelection, dpaStatus: 'MENUNGGU_DPA', dpaNote: '', dpaUpdatedAt: '', ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedDetails.length ? proposedDetails : proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (dataKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: semproGelombang, pembimbing1: semproPembimbing1, pembimbing2: semproPembimbing2, jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false, buktiPembayaran: layananBuktiPembayaran } });
-      else if (dataKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, gelombang: document.getElementById('layanan-sidang-sidang-gelombang')?.value || '1', pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { ...(sidangAkhirBerkas || {}), buktiPembayaran: layananBuktiPembayaran } });
+      else if (dataKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, gelombang: document.getElementById('layanan-sidang-sidang-gelombang')?.value || '', pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, penguji1: sidangPenguji1, penguji2: sidangPenguji2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { ...(sidangAkhirBerkas || {}), buktiPembayaran: layananBuktiPembayaran } });
       else Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('layanan-periode', ''), ruangan: '', ketuaPenguji: valueOrDefault('layanan-penguji', ''), anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
 
       item.statusHistory = [];
