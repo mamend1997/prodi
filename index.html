@@ -5556,9 +5556,11 @@
       showModalElement();
     }
 
-    openDetailModal = function openKknCoreDetailModal(dataKey, itemId) {
+    const openDetailModalForOtherModules = openDetailModal;
+
+    openDetailModal = async function openWorkflowDetailModal(dataKey, itemId) {
       if (dataKey === 'skripsiJudul') { openSkripsiJudulDetailModal(itemId); return; }
-      if (dataKey !== 'kkn') { showToast('Detail untuk modul ini belum tersedia.', 'warning'); return; }
+      if (dataKey !== 'kkn') return openDetailModalForOtherModules(dataKey, itemId);
       const item = (appData.kkn || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
       const history = getPortalStatusHistory(item, 'kkn').slice().reverse();
