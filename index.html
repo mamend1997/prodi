@@ -2218,6 +2218,18 @@
       };
     }
 
+    function normalizeSemproRecord(item) {
+      const { jadwalSempro, ruangan, buktiBayarData, ...record } = item || {};
+      const proofValue = record.buktiPembayaran || buktiBayarData || record.berkas?.buktiPembayaran || record.berkas?.buktiBayar || record.berkas?.buktiPembayaranData || '';
+      const buktiPembayaran = typeof proofValue === 'string' ? proofValue : proofValue?.data || proofValue?.dataUrl || proofValue?.dataURL || '';
+      return {
+        ...record,
+        status: normalizeWorkflowStatus(record.status),
+        gelombang: String(record.gelombang || '1'),
+        buktiPembayaran
+      };
+    }
+
     async function loadAcademicWorkflows(workflowKeys = null) {
       try {
         const keyQuery = Array.isArray(workflowKeys) && workflowKeys.length ? `?keys=${encodeURIComponent(workflowKeys.join(','))}` : '';
@@ -2234,7 +2246,7 @@
                   kecamatan: String(residence?.kecamatan || item?.kecamatan || '').trim(),
                   kotaKabupaten: String(residence?.kotaKabupaten || item?.kotaKabupaten || '').trim()
                 } };
-              }) : key === 'ujikom' ? stored[key].map(normalizeUjikomRecord) : key === 'kkn' ? stored[key].map(normalizeKknRecord) : stored[key].map(item => ({ ...item, status: normalizeWorkflowStatus(item.status) }));
+              }) : key === 'ujikom' ? stored[key].map(normalizeUjikomRecord) : key === 'kkn' ? stored[key].map(normalizeKknRecord) : key === 'skripsiSempro' ? stored[key].map(normalizeSemproRecord) : stored[key].map(item => ({ ...item, status: normalizeWorkflowStatus(item.status) }));
             }
           });
         }
@@ -2510,14 +2522,13 @@
           judul: 'Deteksi Serangan DDoS pada Jaringan Software-Defined Networking (SDN) Menggunakan Deep Learning',
           pembimbing1: 'Budi Santoso, M.Cs.',
           pembimbing2: 'Ahmad Fauzi, Ph.D.',
+          gelombang: '1',
           jumlahBimbingan: '8x Bimbingan (Memenuhi)',
           berkas: { accPembimbing: true, draftProposal: true, kartuBimbingan: true, bebasPlagiasi: true },
-          jadwalSempro: '',
-          ruangan: '',
           penguji1: '',
           penguji2: '',
           status: 'MENUNGGU_KAPRODI',
-          catatan: 'Berkas Sempro lengkap & lolos uji turnitin (14%). Menunggu penunjukan Penguji & Jadwal.',
+          catatan: 'Berkas Sempro lengkap & lolos uji turnitin (14%). Menunggu penunjukan dosen penguji.',
           tanggalAjuan: '05 Des 2026'
         },
         {
@@ -2527,10 +2538,9 @@
           judul: 'Sistem Rekomendasi Pemilihan Mata Kuliah Pilihan Berbasis Collaborative Filtering',
           pembimbing1: 'Dr. Hendra Wijaya, M.Kom.',
           pembimbing2: 'Dewi Lestari, M.T.',
+          gelombang: '1',
           jumlahBimbingan: '7x Bimbingan (Memenuhi)',
           berkas: { accPembimbing: true, draftProposal: true, kartuBimbingan: true, bebasPlagiasi: false },
-          jadwalSempro: '',
-          ruangan: '',
           penguji1: '',
           penguji2: '',
           status: 'MENUNGGU_STAF',
@@ -2544,14 +2554,13 @@
           judul: 'Optimasi Rute Distribusi Logistik Menggunakan Algoritma Ant Colony Optimization',
           pembimbing1: 'Dewi Lestari, M.T.',
           pembimbing2: 'Dr. Siti Aminah, S.T., M.T.',
+          gelombang: '1',
           jumlahBimbingan: '9x Bimbingan (Memenuhi)',
           berkas: { accPembimbing: true, draftProposal: true, kartuBimbingan: true, bebasPlagiasi: true },
-          jadwalSempro: '11 Des 2026 • 10:00 WIB',
-          ruangan: 'Ruang Sidang Utama Lt. 2',
           penguji1: 'Dr. Hendra Wijaya, M.Kom.',
           penguji2: 'Ahmad Fauzi, Ph.D.',
           status: 'DISETUJUI',
-          catatan: 'Jadwal dan undangan penguji telah diterbitkan.',
+          catatan: 'Gelombang dan dosen penguji telah ditetapkan.',
           tanggalAjuan: '01 Des 2026'
         }
       ],
@@ -2715,7 +2724,7 @@
       { time: '10 menit lalu', actor: 'Staf Prodi', text: 'Memverifikasi berkas PPL Nadia Putri Maharani (230101014)', type: 'info' },
       { time: '45 menit lalu', actor: 'Kaprodi', text: 'Menetapkan Dewan Penguji Sidang Akhir a.n. Dedi Setiawan', type: 'success' },
       { time: '2 jam lalu', actor: 'Kaprodi', text: 'Menyetujui Pengajuan Judul & pembimbing untuk Citra Kirana Dewi', type: 'success' },
-      { time: '3 jam lalu', actor: 'Staf Prodi', text: 'Menerbitkan jadwal Sempro a.n. Kevin Sanjaya (Ruang Sidang Lt. 2)', type: 'success' }
+      { time: '3 jam lalu', actor: 'Staf Prodi', text: 'Menetapkan Gelombang dan dosen penguji Sempro a.n. Kevin Sanjaya', type: 'success' }
     ];
 
     // =========================================================================
@@ -3339,6 +3348,7 @@
         showToast('Catatan wajib diisi sebelum status Revisi atau Ditolak disimpan.', 'warning');
         return;
       }
+      if (dataKey === 'skripsiSempro') { processSemproWorkflowAction(itemId, status, note); return; }
       processItemAction(dataKey, itemId, status, note);
     }
 
@@ -5507,6 +5517,7 @@
     }
 
     let kknPaymentProofDraft = null;
+    let semproPaymentProofDraft = null;
 
     function renderKknDatalistField(id, label, value, options, required = true) {
       const listId = `${id}-options`;
@@ -5788,7 +5799,7 @@
       return [
         ['NIM', item?.nim], ['Nama mahasiswa', item?.nama], ['Lokasi / Posko', item?.lokasiDesa],
         ['Kelompok', item?.kelompok], ['DPL', item?.dpl || item?.pembimbingLapangan], ['Bukti Pembayaran JPG (maks. 500 KB)', getKknProof(item)]
-      ].filter(([, value]) => !String(value || '').trim()).map(([label]) => label);
+      ].filter(([, value]) => isMissingAcademicValue(value)).map(([label]) => label);
     }
 
     let publicStatusSearchCache = new WeakMap();
@@ -5825,6 +5836,19 @@
       });
       approvedJudulStudentsCache = [...byNim.values()];
       return approvedJudulStudentsCache;
+    }
+
+    function validateSemproTitleEligibility(nim) {
+      const student = getApprovedJudulStudents().find(candidate => candidate.nim === String(nim || '').trim());
+      if (!student) {
+        showToast('Mahasiswa harus memiliki Pengajuan Judul berstatus Disetujui sebelum mengajukan Sempro.', 'warning');
+        return null;
+      }
+      if (!student.title) {
+        showToast('Judul yang disetujui belum tersedia. Lengkapi Pengajuan Judul terlebih dahulu.', 'warning');
+        return null;
+      }
+      return student;
     }
 
     function openDetailModal(dataKey, itemId) {
@@ -5897,6 +5921,7 @@
 
     openDetailModal = async function openWorkflowDetailModal(dataKey, itemId) {
       if (dataKey === 'skripsiJudul') { openSkripsiJudulDetailModal(itemId); return; }
+      if (dataKey === 'skripsiSempro') { openSemproDetailModal(itemId); return; }
       if (dataKey !== 'kkn') return openDetailModalForOtherModules(dataKey, itemId);
       const item = (appData.kkn || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
@@ -5938,6 +5963,140 @@
       setTimeout(refreshVerificationActionState, 0);
     };
 
+    function getSemproVerificationMissingFields(item) {
+      const approvedStudent = getApprovedJudulStudents().find(student => student.nim === String(item?.nim || '').trim());
+      return [
+        ['Nama Mahasiswa', item?.nama],
+        ['NIM', item?.nim],
+        ['Judul yang disetujui pada Pengajuan Judul', approvedStudent?.title && item?.judul === approvedStudent.title ? item.judul : ''],
+        ['Gelombang', getSemproGelombang(item)],
+        ['Dosen Pembimbing 1', item?.pembimbing1],
+        ['Dosen Pembimbing 2', item?.pembimbing2],
+        ['Dosen Penguji 1', item?.penguji1],
+        ['Dosen Penguji 2', item?.penguji2],
+        ['Bukti Pembayaran JPG (maks. 500 KB)', getSemproProof(item)]
+      ].filter(([, value]) => !String(value || '').trim()).map(([label]) => label);
+    }
+
+    async function openSemproDetailModal(itemId) {
+      const item = (appData.skripsiSempro || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      await Promise.all([loadSemproGelombangSettings(), loadLecturersFromDatabase()]);
+      const approvedStudent = getApprovedJudulStudents().find(student => student.nim === String(item.nim || '').trim());
+      if (approvedStudent?.title) item.judul = approvedStudent.title;
+      const status = normalizeWorkflowStatus(item.status);
+      const verified = item.verificationValid === true;
+      const finalized = ['DISETUJUI', 'DITOLAK'].includes(status);
+      const missing = getSemproVerificationMissingFields(item);
+      const historyMarkup = getPortalStatusHistory(item, 'skripsiSempro').slice().reverse().map(entry => `<li class="border-l-2 border-emerald-200 pl-3"><p class="text-xs font-semibold text-slate-800">${htmlEscape(entry.label || getPortalStatusLabel(entry.status))} <span class="font-normal text-slate-500">· ${htmlEscape(entry.actor || 'Sistem')}</span></p>${entry.note ? `<p class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-600">${htmlEscape(entry.note)}</p>` : ''}<p class="mt-1 text-[11px] text-slate-400">${htmlEscape(entry.timestamp ? new Date(entry.timestamp).toLocaleString('id-ID') : '')}</p></li>`).join('');
+      document.getElementById('modal-title').textContent = `Detail / Verifikasi Sempro — ${item.nama || item.nim || ''}`;
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-check" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(status)}</div></div>${verified ? '<span class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">Verifikasi valid</span>' : ''}</div><dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><div><dt class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(item.nama || 'Belum diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-900">${htmlEscape(item.nim || 'Belum diisi')}</dd></div><div class="sm:col-span-2"><dt class="text-[11px] font-semibold text-slate-500">Judul</dt><dd class="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900">${htmlEscape(item.judul || 'Belum diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Gelombang</dt><dd class="mt-1 break-words text-sm text-slate-800">${htmlEscape(item.gelombang ? getSemproGelombangLabel(item.gelombang) : 'Belum ditentukan')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Dosen Pembimbing 1</dt><dd class="mt-1 break-words text-sm text-slate-800">${htmlEscape(item.pembimbing1 || 'Belum ditentukan')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Dosen Pembimbing 2</dt><dd class="mt-1 break-words text-sm text-slate-800">${htmlEscape(item.pembimbing2 || 'Belum ditentukan')}</dd></div></dl></section><section class="rounded-xl border border-slate-200 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-xs font-bold text-slate-800">Bukti Pembayaran</h3>${getSemproProof(item) ? `<a href="${htmlEscape(getSemproProof(item))}" download="bukti-pembayaran-sempro.jpg" class="text-xs font-semibold text-emerald-800 underline">Unduh JPG</a>` : '<span class="text-xs text-rose-700">Belum ada bukti JPG valid (maks. 500 KB).</span>'}</div><div class="mt-3">${renderSemproPaymentProofPreview(getSemproProof(item))}</div></section><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="font-display text-xs font-bold text-slate-900">PEMERIKSAAN &amp; VERIFIKASI</h3><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">${renderSemproLecturerField('sempro-detail-penguji1', 'Dosen Penguji 1', item.penguji1 || '')}${renderSemproLecturerField('sempro-detail-penguji2', 'Dosen Penguji 2', item.penguji2 || '')}</div><p class="mt-3 rounded-lg border ${missing.length ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'} px-3 py-2 text-[11px]">${missing.length ? `Lengkapi sebelum verifikasi: ${htmlEscape(missing.join(', '))}.` : verified ? 'Data lengkap dan telah diverifikasi valid.' : 'Data lengkap. Pengajuan siap diverifikasi.'}</p></section>${historyMarkup ? `<section class="rounded-xl border border-slate-200 p-4"><h3 class="text-xs font-bold text-slate-800">Riwayat Status</h3><ol class="mt-3 space-y-3">${historyMarkup}</ol></section>` : ''}</div>`;
+      const canVerify = currentRole === 'kaprodi' || currentRole === 'staf';
+      const verifyButton = canVerify && !verified && !finalized ? `<button type="button" onclick="verifySemproValid('${htmlEscape(item.id)}')" ${missing.length ? 'disabled' : ''} class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Verifikasi Valid</button>` : '';
+      const approvalButton = canVerify && !finalized ? verified ? `<button type="button" onclick="processSemproWorkflowAction('${htmlEscape(item.id)}','DISETUJUI')" class="btn-press rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white">Setujui</button>` : '<button type="button" disabled title="Lakukan Verifikasi Valid terlebih dahulu" class="btn-press rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-xs font-semibold text-slate-500 disabled:cursor-not-allowed">Setujui</button>' : '';
+      const decisionButtons = canVerify && !finalized ? `<button type="button" onclick="openWorkflowNoteModal('skripsiSempro','${htmlEscape(item.id)}','REVISI')" class="btn-press rounded-xl border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900">Minta Revisi</button><button type="button" onclick="openWorkflowNoteModal('skripsiSempro','${htmlEscape(item.id)}','DITOLAK')" class="btn-press rounded-xl border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">Tolak</button>` : '';
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${verifyButton}${approvalButton}${decisionButtons}`;
+      const verifyControl = [...document.getElementById('modal-footer').querySelectorAll('button')].find(button => button.textContent.trim() === 'Verifikasi Valid');
+      if (verifyControl) verifyControl.id = 'sempro-verification-button';
+      const completenessHint = [...document.getElementById('modal-body').querySelectorAll('p')].find(paragraph => paragraph.textContent.includes('Lengkapi sebelum verifikasi:') || paragraph.textContent.includes('Data lengkap.'));
+      if (completenessHint) completenessHint.id = 'sempro-verification-hint';
+      showModalElement();
+      ['sempro-detail-penguji1', 'sempro-detail-penguji2'].forEach(id => {
+        const control = document.getElementById(id);
+        if (!control) return;
+        control.dataset.semproItemId = String(item.id);
+        control.addEventListener('change', () => refreshSemproVerificationControls(item.id));
+      });
+      refreshSemproVerificationControls(item.id);
+      refreshIcons();
+    }
+
+    function refreshSemproVerificationControls(itemId) {
+      const item = (appData.skripsiSempro || []).find(record => String(record.id) === String(itemId));
+      const verifyButton = document.getElementById('sempro-verification-button');
+      const hint = document.getElementById('sempro-verification-hint');
+      if (!item || !verifyButton) return;
+      const examinerOne = getSemproLecturerSelection('sempro-detail-penguji1');
+      const examinerTwo = getSemproLecturerSelection('sempro-detail-penguji2');
+      const verificationItem = {
+        ...item,
+        penguji1: examinerOne || '',
+        penguji2: examinerTwo || ''
+      };
+      const missing = getSemproVerificationMissingFields(verificationItem);
+      verifyButton.disabled = missing.length > 0;
+      if (!hint) return;
+      hint.textContent = missing.length ? `Lengkapi sebelum verifikasi: ${missing.join(', ')}.` : item.verificationValid ? 'Data lengkap dan telah diverifikasi valid.' : 'Data lengkap. Pengajuan siap diverifikasi.';
+      hint.classList.toggle('border-amber-200', missing.length > 0);
+      hint.classList.toggle('bg-amber-50', missing.length > 0);
+      hint.classList.toggle('text-amber-900', missing.length > 0);
+      hint.classList.toggle('border-emerald-200', missing.length === 0);
+      hint.classList.toggle('bg-emerald-50', missing.length === 0);
+      hint.classList.toggle('text-emerald-900', missing.length === 0);
+    }
+
+    async function verifySemproValid(itemId) {
+      const item = (appData.skripsiSempro || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      const penguji1 = getSemproLecturerSelection('sempro-detail-penguji1');
+      const penguji2 = getSemproLecturerSelection('sempro-detail-penguji2');
+      if (penguji1 === null || penguji2 === null) {
+        showToast('Pilih Dosen Penguji 1 dan Dosen Penguji 2 dari daftar.', 'warning');
+        return;
+      }
+      item.penguji1 = penguji1;
+      item.penguji2 = penguji2;
+      const missing = getSemproVerificationMissingFields(item);
+      if (missing.length) {
+        showToast(`Lengkapi sebelum verifikasi: ${missing.join(', ')}.`, 'warning');
+        return;
+      }
+      await processSemproWorkflowAction(itemId, 'MENUNGGU_KAPRODI');
+    }
+
+    async function processSemproWorkflowAction(itemId, status, note = '') {
+      const item = (appData.skripsiSempro || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      const nextStatus = normalizeWorkflowStatus(status);
+      const previous = { status: item.status, verificationValid: item.verificationValid, verificationValidAt: item.verificationValidAt, catatan: item.catatan, statusHistory: Array.isArray(item.statusHistory) ? item.statusHistory.slice() : null };
+      if (nextStatus === 'MENUNGGU_KAPRODI') {
+        const missing = getSemproVerificationMissingFields(item);
+        if (missing.length) { showToast(`Lengkapi sebelum verifikasi: ${missing.join(', ')}.`, 'warning'); return; }
+        item.verificationValid = true;
+        item.verificationValidAt = new Date().toISOString();
+      } else if (nextStatus === 'DISETUJUI' && item.verificationValid !== true) {
+        showToast('Lakukan Verifikasi Valid terlebih dahulu sebelum menyetujui.', 'warning');
+        return;
+      } else if ((nextStatus === 'REVISI' || nextStatus === 'DITOLAK') && !String(note || '').trim()) {
+        showToast('Catatan wajib diisi sebelum status Revisi atau Ditolak disimpan.', 'warning');
+        return;
+      }
+      item.status = nextStatus;
+      if (nextStatus === 'REVISI' || nextStatus === 'DITOLAK') {
+        item.catatan = String(note).trim();
+        item.verificationValid = false;
+        delete item.verificationValidAt;
+      }
+      appendPortalStatusHistory(item, nextStatus, getApprovalActorName(), String(note || '').trim(), nextStatus === 'MENUNGGU_KAPRODI' ? 'Verifikasi Valid' : getPortalStatusLabel(nextStatus));
+      try {
+        await saveAcademicWorkflows();
+        closeModal();
+        renderCurrentView(false);
+        showToast(`Status Sempro diperbarui: ${getPortalStatusLabel(nextStatus)}.`, 'success');
+      } catch (error) {
+        item.status = previous.status;
+        item.verificationValid = previous.verificationValid;
+        if (previous.verificationValidAt === undefined) delete item.verificationValidAt;
+        else item.verificationValidAt = previous.verificationValidAt;
+        if (previous.catatan === undefined) delete item.catatan;
+        else item.catatan = previous.catatan;
+        if (previous.statusHistory) item.statusHistory = previous.statusHistory;
+        else delete item.statusHistory;
+        showToast(error.message, 'error');
+      }
+    }
+
     async function handleKknDetailProofChange(input, itemId) {
       const file = input?.files?.[0];
       if (!file) return;
@@ -5960,6 +6119,7 @@
     }
 
     async function openLayananSubmissionModal(dataKey, source = 'staf') {
+      if (dataKey === 'skripsiSempro') { await openSemproSubmissionModal(source); return; }
       if (dataKey !== 'kkn') { showToast('Form tambah modul ini belum tersedia.', 'warning'); return; }
       await Promise.all([loadKknListOptions(), loadMahasiswaFromDatabase(), loadLecturersFromDatabase()]);
       kknPaymentProofDraft = null;
@@ -5986,14 +6146,16 @@
       catch (error) { appData.kkn = appData.kkn.filter(record => record !== item); showToast(error.message, 'error'); }
     }
 
-    function renderPrerequisiteStudentField(prefix, dataKey, selected = {}) {
+    function renderPrerequisiteStudentField(prefix, dataKey, selected = {}, showNim = false) {
       const students = dataKey === 'skripsiJudul' ? getApprovedUjikomStudents() : getApprovedJudulStudents();
       const prerequisite = dataKey === 'skripsiJudul' ? 'Uji Komprehensif' : 'Pengajuan Judul';
       const notice = students.length
         ? `Pilihan hanya menampilkan mahasiswa dengan status Disetujui pada ${prerequisite}.`
         : `Belum ada mahasiswa dengan status Disetujui pada ${prerequisite}. Pilihan hanya akan menampilkan peserta yang sudah Disetujui.`;
       const existingStudent = students.find(student => student.nim === String(selected.nim || '').trim());
-      return `<div class="relative sm:col-span-2"><label for="${prefix}-student-input" class="block text-xs font-semibold text-slate-600">Mahasiswa dari ${htmlEscape(prerequisite)} yang Disetujui</label><input id="${prefix}-student-input" value="${existingStudent ? `${htmlEscape(existingStudent.nama)} — ${htmlEscape(existingStudent.nim)}` : ''}" oninput="filterPrerequisiteStudent('${prefix}','${dataKey}',this.value)" autocomplete="off" placeholder="Cari nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><input id="${prefix}-student-nim" type="hidden" value="${htmlEscape(existingStudent?.nim || '')}"><input id="${prefix}-student-name" type="hidden" value="${htmlEscape(existingStudent?.nama || '')}"><div id="${prefix}-student-list" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div><p class="mt-1.5 text-[11px] ${students.length ? 'text-emerald-800' : 'text-amber-800'}">${htmlEscape(notice)}</p></div>`;
+      const picker = `<div class="relative ${showNim ? '' : 'sm:col-span-2'}"><label for="${prefix}-student-input" class="block text-xs font-semibold text-slate-600">${showNim ? 'Nama Mahasiswa' : `Mahasiswa dari ${htmlEscape(prerequisite)} yang Disetujui`}</label><input id="${prefix}-student-input" value="${existingStudent ? `${htmlEscape(existingStudent.nama)} — ${htmlEscape(existingStudent.nim)}` : ''}" oninput="filterPrerequisiteStudent('${prefix}','${dataKey}',this.value)" autocomplete="off" placeholder="Cari nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><input id="${prefix}-student-nim" type="hidden" value="${htmlEscape(existingStudent?.nim || '')}"><input id="${prefix}-student-name" type="hidden" value="${htmlEscape(existingStudent?.nama || '')}"><div id="${prefix}-student-list" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div><p class="mt-1.5 text-[11px] ${students.length ? 'text-emerald-800' : 'text-amber-800'}">${htmlEscape(notice)}</p></div>`;
+      if (!showNim) return picker;
+      return `<div class="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">${picker}<label class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-student-nim-display" value="${htmlEscape(existingStudent?.nim || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label></div>`;
     }
 
     function filterPrerequisiteStudent(prefix, dataKey, query) {
@@ -6014,10 +6176,13 @@
       document.getElementById(`${prefix}-student-input`).value = `${student.nama} — ${student.nim}`;
       document.getElementById(`${prefix}-student-nim`).value = student.nim;
       document.getElementById(`${prefix}-student-name`).value = student.nama;
+      const nimDisplay = document.getElementById(`${prefix}-student-nim-display`);
+      if (nimDisplay) nimDisplay.value = student.nim;
       document.getElementById(`${prefix}-student-list`)?.classList.add('hidden');
       if (dataKey === 'skripsiSempro') {
         const title = document.getElementById(`${prefix}-approved-title`);
         if (title) title.value = student.title;
+        updateSemproApprovedTitle(prefix, student.nim);
       }
     }
 
@@ -6058,7 +6223,18 @@
       showModalElement();
     }
 
-    async function saveSemproSubmission() {
+    async function openSemproSubmissionModal(source = 'staf') {
+      await Promise.all([loadSemproGelombangSettings(), loadLecturersFromDatabase()]);
+      semproPaymentProofDraft = null;
+      document.getElementById('modal-title').textContent = 'Tambah Pengajuan — Sempro';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="user-plus" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderSemproApplicationFields('sempro-add')}</div>`;
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveSemproSubmission('${htmlEscape(source)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Pengajuan</button>`;
+      showModalElement();
+      refreshIcons();
+    }
+
+    async function saveSemproSubmission(source = 'staf') {
       const nim = document.getElementById('sempro-add-student-nim')?.value || '';
       const nama = document.getElementById('sempro-add-student-name')?.value || '';
       const eligibility = validateSemproTitleEligibility(nim);
@@ -6069,12 +6245,14 @@
       if (pembimbing1 === null) return;
       const pembimbing2 = getSemproLecturerValue('sempro-add-pembimbing2');
       if (pembimbing2 === null) return;
+      const buktiPembayaran = getSemproProof({ buktiPembayaran: semproPaymentProofDraft });
+      if (!buktiPembayaran) { showToast('Unggah bukti pembayaran JPG (maks. 500 KB) sebelum menyimpan.', 'warning'); return; }
       if (rejectDuplicateWorkflowIdentity('skripsiSempro', nim, nama)) return;
-      const item = { id: `SEMPRO-${Date.now()}`, nim, nama, judul: eligibility.title, gelombang, pembimbing1, pembimbing2, status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString(), statusHistory: [] };
+      const item = { id: `SEMPRO-${Date.now()}`, nim, nama, judul: eligibility.title, gelombang, pembimbing1, pembimbing2, buktiPembayaran, status: 'MENUNGGU_STAF', verificationValid: false, tanggalAjuan: new Date().toISOString(), statusHistory: [] };
       if (!item.judul) { showToast('Judul yang disetujui belum tersedia. Lengkapi Pengajuan Judul terlebih dahulu.', 'warning'); return; }
       appendPortalStatusHistory(item, item.status, getApprovalActorName(), '', 'Pengajuan awal');
       appData.skripsiSempro.unshift(item);
-      try { await saveAcademicWorkflows(); closeModal(); renderCurrentView(false); showToast('Pengajuan Sempro berhasil disimpan.', 'success'); }
+      try { await saveAcademicWorkflows(); semproPaymentProofDraft = null; closeModal(); renderCurrentView(false); showToast('Pengajuan Sempro berhasil disimpan.', 'success'); }
       catch (error) { appData.skripsiSempro = appData.skripsiSempro.filter(record => record !== item); showToast(error.message, 'error'); }
     }
 
@@ -6221,12 +6399,17 @@
       const draftKey = getGenericPublicDraftKey(dataKey);
       let draft = {};
       try { draft = JSON.parse(localStorage.getItem(draftKey) || '{}'); } catch {}
+      if (dataKey === 'skripsiSempro') {
+        const existing = getPublicSubmissionState(dataKey, draft.nim);
+        semproPaymentProofDraft = getSemproProof(draft) || (existing.state === 'retry' ? getSemproProof(existing.item) : '');
+        draft.buktiPembayaran = semproPaymentProofDraft;
+      }
       const input = (id, label, value = '', type = 'text', required = true) => `<label class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}<input id="${id}" name="${id}" type="${type}" value="${htmlEscape(value)}" ${required ? 'required' : ''} class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"></label>`;
       let fields = '';
       if (dataKey === 'skripsiJudul') {
         fields = `${renderPrerequisiteStudentField('public-judul', dataKey, draft)}<div class="grid grid-cols-1 gap-3 sm:col-span-2">${[1, 2, 3].map(index => input(`public-judul-title-${index}`, `Usulan Judul ${index}`, draft[`title${index}`] || '', 'text', index === 1)).join('')}</div>`;
       } else if (dataKey === 'skripsiSempro') {
-        fields = `${renderPrerequisiteStudentField('public-sempro', dataKey, draft)}${renderSemproApprovedTitleField('public-sempro', draft.approvedTitle || '')}${renderSemproGelombangField('public-sempro', draft.gelombang || '1', false)}${renderSemproLecturerField('public-sempro-pembimbing1', 'Dosen Pembimbing 1', draft.pembimbing1 || '')}${renderSemproLecturerField('public-sempro-pembimbing2', 'Dosen Pembimbing 2', draft.pembimbing2 || '')}`;
+        fields = renderSemproApplicationFields('public-sempro', draft, true);
       } else if (dataKey === 'sidangAkhir') {
         const eligible = getSidangAkhirEligibleStudents();
         fields = `<label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Mahasiswa dengan Sempro Disetujui<select id="public-sidang-student" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih mahasiswa</option>${eligible.map(student => `<option value="${htmlEscape(student.nim)}" ${student.nim === draft.nim ? 'selected' : ''}>${htmlEscape(student.nama)} — ${htmlEscape(student.nim)}</option>`).join('')}</select><span class="mt-1 block text-[11px] ${eligible.length ? 'text-emerald-800' : 'text-amber-800'}">${eligible.length ? 'Pilihan hanya menampilkan mahasiswa dengan Sempro berstatus Disetujui.' : 'Belum ada mahasiswa dengan Sempro berstatus Disetujui.'}</span></label>${input('public-sidang-wave', 'Gelombang', draft.gelombang || '1')}`;
@@ -6250,7 +6433,7 @@
         ? { nim: read(`public-${dataKey === 'skripsiJudul' ? 'judul' : 'sempro'}-student-nim`), nama: read(`public-${dataKey === 'skripsiJudul' ? 'judul' : 'sempro'}-student-name`) }
         : { nim: read('public-workflow-nim'), nama: read('public-workflow-name') };
       if (dataKey === 'skripsiJudul') [1, 2, 3].forEach(index => { draft[`title${index}`] = read(`public-judul-title-${index}`); });
-      if (dataKey === 'skripsiSempro') Object.assign(draft, { approvedTitle: read('public-sempro-approved-title'), gelombang: read('public-sempro-gelombang'), pembimbing1: read('public-sempro-pembimbing1'), pembimbing2: read('public-sempro-pembimbing2') });
+      if (dataKey === 'skripsiSempro') Object.assign(draft, { approvedTitle: read('public-sempro-approved-title'), gelombang: read('public-sempro-gelombang'), pembimbing1: read('public-sempro-pembimbing1'), pembimbing2: read('public-sempro-pembimbing2'), buktiPembayaran: semproPaymentProofDraft || '' });
       if (dataKey === 'ppl') Object.assign(draft, { instansi: read('public-workflow-instansi'), lokasi: read('public-workflow-lokasi'), periode: read('public-workflow-periode') });
       if (dataKey === 'ujikom') Object.assign(draft, { gelombang: read('public-workflow-gelombang'), ipk: read('public-workflow-ipk'), sksLulus: read('public-workflow-sks') });
       if (dataKey === 'sidangAkhir') Object.assign(draft, { nim: read('public-sidang-student'), gelombang: read('public-sidang-wave') });
@@ -6282,6 +6465,8 @@
           data.gelombang = getValue('public-sempro-gelombang');
           data.pembimbing1 = getValue('public-sempro-pembimbing1');
           data.pembimbing2 = getValue('public-sempro-pembimbing2');
+          data.buktiPembayaran = getSemproProof({ buktiPembayaran: semproPaymentProofDraft });
+          if (!data.buktiPembayaran) { showToast('Unggah bukti pembayaran JPG (maks. 500 KB) sebelum mengirim.', 'warning'); return; }
           if (!validateSemproGelombangSelection(data.gelombang) || !data.pembimbing1 || !data.pembimbing2) {
             if (!data.pembimbing1 || !data.pembimbing2) showToast('Pilih kedua Dosen Pembimbing.', 'warning');
             return;
@@ -6312,11 +6497,16 @@
       if (existing.state === 'new' && rejectDuplicateWorkflowIdentity(dataKey, nim, nama)) return;
       const item = existing.state === 'retry' ? existing.item : { id: `${dataKey.toUpperCase()}-${Date.now()}`, statusHistory: [] };
       if (existing.state === 'retry') item.statusHistory = getPortalStatusHistory(item, dataKey);
+      if (dataKey === 'skripsiSempro') {
+        data.verificationValid = false;
+        delete item.verificationValidAt;
+      }
       Object.assign(item, data, { nim, nama, status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString() });
       appendPortalStatusHistory(item, item.status, nama, '', existing.state === 'retry' ? 'Pengajuan ulang setelah revisi' : 'Pengajuan awal');
       if (existing.state !== 'retry') appData[dataKey].unshift(item);
       try {
         await saveAcademicWorkflows();
+        if (dataKey === 'skripsiSempro') semproPaymentProofDraft = null;
         localStorage.removeItem(getGenericPublicDraftKey(dataKey));
         const [queryKey, resultKey] = getPublicStatusStorageKeys(dataKey);
         localStorage.setItem(queryKey, nim);
@@ -6561,6 +6751,51 @@
       return `<label class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}<select id="${htmlEscape(id)}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih dosen</option>${options.map(name => `<option value="${htmlEscape(name)}" ${name === value ? 'selected' : ''}>${htmlEscape(name)}</option>`).join('')}</select></label>`;
     }
 
+    function getSemproProof(item) {
+      const value = item?.buktiPembayaran || item?.buktiBayarData || item?.berkas?.buktiPembayaran || item?.berkas?.buktiBayar || item?.berkas?.buktiPembayaranData || '';
+      const proof = String(typeof value === 'string' ? value : value?.data || value?.dataUrl || value?.dataURL || '');
+      const match = proof.match(/^data:image\/jpeg;base64,([a-z0-9+/]+=*)$/i);
+      if (!match) return '';
+      const base64 = match[1];
+      const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+      return Math.floor(base64.length * 3 / 4) - padding <= 500 * 1024 ? proof : '';
+    }
+
+    function renderSemproPaymentProofPreview(proof) {
+      if (!proof) return '<p class="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-xs text-slate-500">Belum ada bukti pembayaran.</p>';
+      const safeProof = htmlEscape(proof);
+      return `<div class="flex flex-wrap items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${safeProof}" alt="Pratinjau bukti pembayaran Sempro" class="h-24 w-24 rounded-lg border border-slate-200 bg-white object-contain"><a href="${safeProof}" download="bukti-pembayaran-sempro.jpg" class="self-center text-xs font-semibold text-emerald-800 underline">Lihat / unduh bukti JPG</a></div>`;
+    }
+
+    function renderSemproPaymentProofField(prefix, proof = '') {
+      const validProof = getSemproProof({ buktiPembayaran: proof });
+      return `<div class="sm:col-span-2"><label for="${prefix}-bukti" class="block text-xs font-semibold text-slate-600">Upload Bukti Pembayaran <span class="text-rose-600">Wajib JPG, maks. 500 KB</span><input id="${prefix}-bukti" type="file" accept=".jpg,.jpeg,image/jpeg" ${validProof ? '' : 'required'} onchange="handleSemproPaymentProofChange(this, '${prefix}')" class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><div id="${prefix}-bukti-preview" class="mt-2">${renderSemproPaymentProofPreview(validProof)}</div>${validProof ? '<p class="mt-1 text-[11px] text-emerald-800">Bukti pembayaran tersimpan; pilih JPG baru hanya jika ingin menggantinya.</p>' : '<p class="mt-1 text-[11px] text-slate-500">Unggah bukti pembayaran sebelum menyimpan pengajuan.</p>'}</div>`;
+    }
+
+    function handleSemproPaymentProofChange(input, prefix) {
+      const file = input?.files?.[0];
+      if (!file) return;
+      if (file.type !== 'image/jpeg' || !/\.jpe?g$/i.test(file.name) || file.size > 500 * 1024) {
+        input.value = '';
+        showToast('Bukti pembayaran wajib JPG dengan ukuran maksimal 500 KB.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        semproPaymentProofDraft = String(reader.result || '');
+        const preview = document.getElementById(`${prefix}-bukti-preview`);
+        if (preview) preview.innerHTML = renderSemproPaymentProofPreview(semproPaymentProofDraft);
+        if (prefix === 'public-sempro') saveGenericPublicDraft('skripsiSempro');
+      };
+      reader.onerror = () => showToast('Bukti pembayaran gagal dibaca.', 'error');
+      reader.readAsDataURL(file);
+    }
+
+    function renderSemproApplicationFields(prefix, item = {}, publicMode = false) {
+      const proof = getSemproProof(item);
+      return `${renderPrerequisiteStudentField(prefix, 'skripsiSempro', item, true)}${renderSemproApprovedTitleField(prefix, item.judul || item.approvedTitle || '')}${renderSemproGelombangField(prefix, item.gelombang || (publicMode ? '' : '1'), !publicMode)}${renderSemproLecturerField(`${prefix}-pembimbing1`, 'Dosen Pembimbing 1', item.pembimbing1 || '')}${renderSemproLecturerField(`${prefix}-pembimbing2`, 'Dosen Pembimbing 2', item.pembimbing2 || '')}${renderSemproPaymentProofField(prefix, proof)}`;
+    }
+
     function getSemproLecturerValue(id) {
       const value = document.getElementById(id)?.value || '';
       if (!value.trim()) { showToast('Pilih Dosen Pembimbing terlebih dahulu.', 'warning'); return null; }
@@ -6611,12 +6846,30 @@
       refreshIcons();
     }
 
+    openSemproEditModal = async function openSemproEditModalWithPaymentProof(itemId) {
+      const item = (appData.skripsiSempro || []).find(record => String(record.id) === String(itemId));
+      if (!item || !guardWorkflowRecordMutation('skripsiSempro', itemId, 'mengedit')) return;
+      if (!getApprovedJudulStudents().some(student => student.nim === String(item.nim || '').trim())) {
+        showToast('Sempro hanya dapat dipilih untuk mahasiswa dengan Pengajuan Judul berstatus Disetujui.', 'warning');
+        return;
+      }
+      await Promise.all([loadSemproGelombangSettings(), loadLecturersFromDatabase()]);
+      semproPaymentProofDraft = null;
+      document.getElementById('modal-title').textContent = 'Edit Pengajuan Sempro';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderSemproApplicationFields('sempro-edit', item)}</div>`;
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveSemproEdit('${htmlEscape(itemId)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Perubahan</button>`;
+      showModalElement();
+      updateSemproApprovedTitle('sempro-edit', item.nim, true);
+      refreshIcons();
+    };
+
     async function saveSemproEdit(itemId) {
       const item = (appData.skripsiSempro || []).find(record => record.id === itemId);
       if (!item) return;
       if (!guardWorkflowRecordMutation('skripsiSempro', itemId, 'mengedit')) return;
-      const nim = document.getElementById('layanan-mahasiswa-nim')?.value || '';
-      const nama = document.getElementById('layanan-mahasiswa-nama')?.value || '';
+      const nim = document.getElementById('sempro-edit-student-nim')?.value || '';
+      const nama = document.getElementById('sempro-edit-student-name')?.value || '';
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
       const identityChanged = normalizeWorkflowIdentity(nim) !== normalizeWorkflowIdentity(item.nim) || normalizeWorkflowIdentity(nama) !== normalizeWorkflowIdentity(item.nama);
       if (identityChanged && rejectDuplicateWorkflowIdentity('skripsiSempro', nim, nama, itemId)) return;
@@ -6628,9 +6881,14 @@
       if (pembimbing1 === null) return;
       const pembimbing2 = getSemproLecturerValue('sempro-edit-pembimbing2');
       if (pembimbing2 === null) return;
-      Object.assign(item, { nim, nama, judul: eligibility.title, gelombang, pembimbing1, pembimbing2 });
+      const buktiPembayaran = semproPaymentProofDraft || getSemproProof(item);
+      if (!getSemproProof({ buktiPembayaran })) { showToast('Bukti pembayaran JPG (maks. 500 KB) wajib tersedia sebelum menyimpan.', 'warning'); return; }
+      Object.assign(item, { nim, nama, judul: eligibility.title, gelombang, pembimbing1, pembimbing2, buktiPembayaran, status: 'MENUNGGU_STAF', verificationValid: false });
+      delete item.verificationValidAt;
+      appendPortalStatusHistory(item, item.status, getApprovalActorName(), '', 'Data Sempro diperbarui');
       try {
         await saveAcademicWorkflows();
+        semproPaymentProofDraft = null;
         closeModal();
         renderCurrentView(false);
         showToast('Data pengajuan Sempro berhasil diperbarui.', 'success');
@@ -7678,8 +7936,8 @@
         },
         skripsiSempro: {
           title: 'DATA PENGAJUAN SEMINAR PROPOSAL',
-          headers: ['No', 'NIM', 'Nama Mahasiswa', 'Judul Penelitian', 'Gelombang', 'Dosen Pembimbing 1', 'Dosen Pembimbing 2', 'Jadwal Sempro', 'Ruangan', 'Penguji 1', 'Penguji 2', 'Status'],
-          values: item => [item.nim || '-', item.nama || '-', item.judul || 'Belum Diisi', getSemproGelombang(item) ? getSemproGelombangLabel(getSemproGelombang(item)) : 'Belum Ditentukan', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', item.jadwalSempro || 'Belum Ditentukan', item.ruangan || 'Belum Ditentukan', item.penguji1 || 'Belum Ditentukan', item.penguji2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
+          headers: ['No', 'NIM', 'Nama Mahasiswa', 'Judul Penelitian', 'Gelombang', 'Dosen Pembimbing 1', 'Dosen Pembimbing 2', 'Penguji 1', 'Penguji 2', 'Status'],
+          values: item => [item.nim || '-', item.nama || '-', item.judul || 'Belum Diisi', getSemproGelombang(item) ? getSemproGelombangLabel(getSemproGelombang(item)) : 'Belum Ditentukan', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', item.penguji1 || 'Belum Ditentukan', item.penguji2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
         },
         sidangAkhir: {
           title: 'DATA PENGAJUAN SIDANG AKHIR',
@@ -9160,6 +9418,7 @@
       input.value = name;
       closeSemproLecturerList(inputId);
       refreshVerificationActionState();
+      if (input.dataset.semproItemId) refreshSemproVerificationControls(input.dataset.semproItemId);
     }
 
     function clearSemproLecturer(inputId) {
@@ -9167,6 +9426,7 @@
       if (input) input.value = '';
       closeSemproLecturerList(inputId);
       refreshVerificationActionState();
+      if (input?.dataset.semproItemId) refreshSemproVerificationControls(input.dataset.semproItemId);
     }
 
     function getSemproLecturerSelection(inputId) {
@@ -9478,15 +9738,10 @@
           : `<span class="text-xs text-amber-700 font-medium">Pembimbing belum ditetapkan</span>`;
       } else if (dataKey === 'skripsiSempro') {
         col2 = `
-          <p class="font-semibold text-slate-800 line-clamp-2 max-w-md">${item.judul}</p>
-          <p class="text-xs text-slate-500 mt-0.5">Pembimbing: ${item.pembimbing1}</p>
+          <p class="font-semibold text-slate-800 line-clamp-2 max-w-md">${htmlEscape(item.judul || 'Belum Diisi')}</p>
+          <p class="text-xs text-emerald-800 mt-0.5">${htmlEscape(item.gelombang ? getSemproGelombangLabel(item.gelombang) : 'Gelombang belum ditentukan')}</p>
         `;
-        col3 = item.jadwalSempro
-          ? `<div class="text-xs space-y-0.5">
-               <p class="font-semibold text-emerald-800">${item.jadwalSempro}</p>
-               <p class="text-slate-500">${item.ruangan}</p>
-             </div>`
-          : `<span class="text-xs text-slate-500">${item.jumlahBimbingan}</span>`;
+        col3 = `<div class="space-y-0.5 text-xs"><p class="text-slate-700">P1: ${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')}</p><p class="text-slate-700">P2: ${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</p><p class="text-slate-500">Penguji: ${htmlEscape([item.penguji1, item.penguji2].filter(Boolean).join(' • ') || 'Belum Ditentukan')}</p></div>`;
       } else if (dataKey === 'sidangAkhir') {
         col2 = `
           <p class="font-semibold text-slate-800 line-clamp-2 max-w-md">${item.judul}</p>
@@ -12080,6 +12335,7 @@
     }
 
     async function openDetailModal(dataKey, itemId) {
+      if (dataKey === 'skripsiSempro') return openSemproDetailModal(itemId);
       window.__activeDetailActionContext = { dataKey, itemId };
       const sourceItem = appData[dataKey].find(i => i.id === itemId);
       if (!sourceItem) return;
@@ -12624,8 +12880,6 @@
         if (isMissingAcademicValue(item.pembimbing2)) missing.push('Dosen Pembimbing 2');
         if (isMissingAcademicValue(item.penguji1)) missing.push('Penguji 1');
         if (isMissingAcademicValue(item.penguji2)) missing.push('Penguji 2');
-        if (isMissingAcademicValue(item.jadwalSempro)) missing.push('Jadwal Sempro');
-        if (isMissingAcademicValue(item.ruangan)) missing.push('Ruangan Sempro');
       } else if (dataKey === 'sidangAkhir') {
         if (isMissingAcademicValue(item.judul)) missing.push('Judul Skripsi');
         if (isMissingAcademicValue(item.pembimbing1)) missing.push('Dosen Pembimbing 1');
@@ -12674,12 +12928,8 @@
       if (dataKey === 'skripsiSempro') {
         const penguji1 = document.getElementById('select-penguji-1')?.value.trim();
         const penguji2 = document.getElementById('select-penguji-2')?.value.trim();
-        const jadwal = document.getElementById('input-jadwal-sempro')?.value.trim();
-        const ruangan = document.getElementById('input-ruang-sempro')?.value.trim();
         if (penguji1) detailItem.penguji1 = penguji1;
         if (penguji2) detailItem.penguji2 = penguji2;
-        if (jadwal) detailItem.jadwalSempro = jadwal;
-        if (ruangan) detailItem.ruangan = ruangan;
       }
       return validateVerificationReadiness(dataKey, detailItem, newStatus);
     }
@@ -12687,6 +12937,7 @@
     let workflowActionInProgress = false;
 
     async function processItemAction(dataKey, itemId, newStatus, explicitNote = '') {
+      if (dataKey === 'skripsiSempro') return processSemproWorkflowAction(itemId, newStatus, explicitNote);
       if (workflowActionInProgress) return;
       workflowActionInProgress = true;
       setTimeout(() => { workflowActionInProgress = false; }, 800);
@@ -12765,12 +13016,8 @@
       if (dataKey === 'skripsiSempro' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizeWorkflowStatus(newStatus))) {
         const penguji1 = document.getElementById('select-penguji-1')?.value.trim();
         const penguji2 = document.getElementById('select-penguji-2')?.value.trim();
-        const jadwal = document.getElementById('input-jadwal-sempro')?.value.trim();
-        const ruangan = document.getElementById('input-ruang-sempro')?.value.trim();
         if (penguji1) item.penguji1 = penguji1;
         if (penguji2) item.penguji2 = penguji2;
-        if (jadwal) item.jadwalSempro = jadwal;
-        if (ruangan) item.ruangan = ruangan;
       }
 
       if (dataKey !== 'skripsiJudul' && ['MENUNGGU_KAPRODI', 'DISETUJUI'].includes(normalizeWorkflowStatus(newStatus))) {
@@ -12779,19 +13026,6 @@
           showToast(`Verifikasi valid dibatalkan. Lengkapi: ${missing.join(', ')}.`, 'error');
           return;
         }
-      }
-
-      if (dataKey === 'skripsiSempro' && newStatus === 'DISETUJUI') {
-        const pg1 = document.getElementById('select-penguji-1')?.value;
-        const pg2 = document.getElementById('select-penguji-2')?.value;
-        if (!pg1) {
-          showToast('Silakan pilih minimal Dosen Penguji 1 untuk Seminar Proposal.', 'error');
-          return;
-        }
-        item.jadwalSempro = document.getElementById('input-jadwal-sempro')?.value || '14 Des 2026 • 09:30 WIB';
-        item.ruangan = document.getElementById('input-ruang-sempro')?.value || 'Ruang Sidang Lt. 2';
-        item.penguji1 = pg1;
-        item.penguji2 = pg2 || '-';
       }
 
       if (dataKey === 'sidangAkhir' && newStatus === 'DISETUJUI') {
@@ -13769,7 +14003,7 @@
       else if (serviceKey === 'kkn') fields = `<div><label class="text-xs font-semibold text-slate-700">Jenis / Skema KKN</label><input id="public-instansi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Lokasi Desa / Posko</label><select id="public-lokasi" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Pilih Lokasi</option>${kknLocationOptions.map(value => `<option value="${htmlEscape(value)}">${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="text-xs font-semibold text-slate-700">Kelompok</label><select id="public-kelompok" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"><option value="">Pilih Kelompok</option>${kknGroupOptions.map(value => `<option value="${htmlEscape(value)}">${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="text-xs font-semibold text-slate-700">Periode KKN</label><input id="public-periode" required class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
       else if (serviceKey === 'ujikom') fields = renderPublicUjikomFields();
       else if (serviceKey === 'skripsiJudul') fields = renderPublicSkripsiJudulFields();
-      else if (serviceKey === 'skripsiSempro') fields = `<div><label for="public-nim-display" class="text-xs font-semibold text-slate-700">NIM</label><input id="public-nim-display" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div>${renderSemproApprovedTitleField('public')}${renderSemproGelombangField('public-sempro', '', false)}`;
+      else if (serviceKey === 'skripsiSempro') fields = `<div><label for="public-nim-display" class="text-xs font-semibold text-slate-700">NIM</label><input id="public-nim-display" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></div>${renderSemproApprovedTitleField('public')}${renderSemproGelombangField('public-sempro', '', false)}${renderSemproLecturerField('public-sempro-pembimbing1', 'Dosen Pembimbing 1')}${renderSemproLecturerField('public-sempro-pembimbing2', 'Dosen Pembimbing 2')}`;
       else if (serviceKey === 'sidangAkhir') fields = `${renderSidangAkhirReadonlyFields('public')}${renderSidangAkhirGelombangField('public-sidang', '', false)}${renderSidangAkhirUploadFields('public')}`;
       else fields = `<div class="sm:col-span-2"><label class="text-xs font-semibold text-slate-700">Judul / Usulan</label><textarea id="public-judul" required rows="3" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div><div><label class="text-xs font-semibold text-slate-700">Bidang Kajian</label><input id="public-bidang" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div><div><label class="text-xs font-semibold text-slate-700">Jadwal / Ruang (opsional)</label><input id="public-periode" class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></div>`;
 
@@ -14099,6 +14333,12 @@
       const sidangAkhirBerkas = serviceKey === 'sidangAkhir' ? await getSidangAkhirBerkas('public') : null;
       const semproEligibility = serviceKey === 'skripsiSempro' ? validateSemproTitleEligibility(nim) : null;
       if (serviceKey === 'skripsiSempro' && !semproEligibility) return;
+      const publicSemproPembimbing1 = serviceKey === 'skripsiSempro' ? getSemproLecturerValue('public-sempro-pembimbing1') : '';
+      const publicSemproPembimbing2 = serviceKey === 'skripsiSempro' ? getSemproLecturerValue('public-sempro-pembimbing2') : '';
+      if (serviceKey === 'skripsiSempro' && (!publicSemproPembimbing1 || publicSemproPembimbing1 === 'Belum Ditentukan' || !publicSemproPembimbing2 || publicSemproPembimbing2 === 'Belum Ditentukan')) {
+        showToast('Pilih Dosen Pembimbing 1 dan Dosen Pembimbing 2 dari daftar.', 'warning');
+        return;
+      }
       const publicUjikomWave = serviceKey === 'ujikom' ? String(document.getElementById('public-ujikom-gelombang')?.value || '').trim() : '';
       const publicUjikomIjazahForm = serviceKey === 'ujikom' ? readPublicUjikomIjazahForm() : null;
       const publicSemproGelombang = serviceKey === 'skripsiSempro' ? String(document.getElementById('public-sempro-gelombang')?.value || '').trim() : '';
@@ -14139,7 +14379,7 @@
       else if (serviceKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('public-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('public-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('public-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('public-periode', 'Belum Ditentukan'), dpl: 'Belum Ditentukan', statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false, buktiPembayaran: publicBuktiPembayaranPayload } });
       else if (serviceKey === 'ujikom') Object.assign(item, { gelombang: publicUjikomWave, penguji1: 'Belum Ditentukan', penguji2: 'Belum Ditentukan', status: 'MENUNGGU_STAF', formulirIjazah: publicUjikomIjazahForm ? { ...publicUjikomIjazahForm, namaLengkap: publicUjikomIjazahForm.namaLengkap || nama, nim: publicUjikomIjazahForm.nim || nim, submittedAt: new Date().toISOString() } : null, berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, buktiPembayaran: publicBuktiPembayaranPayload } });
       else if (serviceKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedDetails.length ? proposedDetails : proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
-      else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: publicSemproGelombang, pembimbing1: 'Belum Ditentukan', pembimbing2: 'Belum Ditentukan', jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false, buktiPembayaran: publicBuktiPembayaranPayload } });
+      else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: publicSemproGelombang, pembimbing1: publicSemproPembimbing1, pembimbing2: publicSemproPembimbing2, buktiPembayaran: publicBuktiPembayaranPayload.data, verificationValid: false, penguji1: item.penguji1 || '', penguji2: item.penguji2 || '', berkas: { ...(item.berkas || {}), buktiPembayaran: publicBuktiPembayaranPayload } });
       else if (serviceKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, gelombang: String(document.getElementById('public-sidang-sidang-gelombang')?.value || '').trim(), pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { ...(sidangAkhirBerkas || {}), buktiPembayaran: publicBuktiPembayaranPayload } });
       else Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('public-periode', ''), ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
       revokePublicBuktiPembayaranPreview();
