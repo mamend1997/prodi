@@ -1129,6 +1129,7 @@
     let pplFilterDpl = 'ALL';
     let pplFilterStatus = 'ALL';
     let selectedServiceIds = {};
+    let dpaLecturerMatches = {};
     let selectedSuratMonitoringIds = new Set();
     let selectedInstansiIds = new Set();
     let instansiPpl = [];
@@ -1252,6 +1253,9 @@
     let satisfactionSurveyLoading = null;
     let satisfactionSurveyFilters = { semester: 'ALL', academicYear: 'ALL', search: '' };
     let satisfactionSurveySelectedIds = new Set();
+    let dpaPortalLecturer = null;
+    let dpaPortalRequests = [];
+    let dpaRevisionOpenId = '';
 
     async function loadStudentSatisfactionSurveyData() {
       if (satisfactionSurveyLoaded) return satisfactionSurveyResponses;
@@ -2022,6 +2026,7 @@
       if (dataKey === 'skripsiJudul') {
         const statuses = getSkripsiJudulStatuses(item);
         if (statuses.includes('DISETUJUI')) return 'DISETUJUI';
+        if (item?.dpaStatus === 'REVISI') return 'REVISI';
         if (statuses.includes('PROSES_PENINJAUAN')) return 'PROSES_PENINJAUAN';
         if (statuses.includes('REVISI')) return 'REVISI';
         if (statuses.includes('DITOLAK')) return 'DITOLAK';
@@ -2083,6 +2088,9 @@
       const approvedItem = records.find(item => getPortalRecordStatus(dataKey, item) === 'DISETUJUI');
       if (approvedItem) return { state: 'approved', records, item: approvedItem, status: 'DISETUJUI', note: approvedItem.catatan || '' };
       const item = records[0];
+      if (dataKey === 'skripsiJudul' && item.dpaStatus === 'REVISI') {
+        return { state: 'retry', records, item, status: 'REVISI', note: item.dpaNote || '' };
+      }
       const status = getPortalRecordStatus(dataKey, item);
       const entry = { item, status };
       const retryStatuses = new Set(['REVISI', 'DITOLAK']);
@@ -3274,6 +3282,20 @@
           'pengajuan-judul': 'skripsiJudul'
         };
         const dataKey = publicDataKeyAliases[String(publicMatch[1] || '').toLowerCase()] || publicMatch[1];
+        if (String(dataKey).toLowerCase() === 'dpa') {
+          await Promise.all([
+            withTimeout(loadPublicPortalLinks()).catch(() => null),
+            withTimeout(loadIdentitiesFromDatabase()).catch(() => null)
+          ]);
+          preparePublicPortalLayout();
+          if (normalizePortalSlug(publicMatch[2]) !== getDpaPortalSlug() || publicPortalLinks.dpa?.enabled === false) {
+            document.getElementById('main-content').innerHTML = '<div class="flex min-h-screen items-center justify-center bg-[#f6faf7] px-4"><section class="max-w-md rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-soft"><h1 class="font-display text-lg font-bold text-emerald-950">Tautan Portal DPA Tidak Berlaku</h1><p class="mt-2 text-sm text-slate-600">Periksa kembali tautan Portal Publik DPA yang diberikan.</p></section></div>';
+          } else {
+            renderDpaPortalPage();
+          }
+          finishPublicPortalLoad();
+          return;
+        }
         const workflowKeys = dataKey === 'skripsiJudul' ? ['skripsiJudul']
           : dataKey === 'skripsiSempro' ? ['skripsiJudul', 'skripsiSempro']
             : dataKey === 'sidangAkhir' ? ['skripsiJudul', 'skripsiSempro', 'sidangAkhir']
@@ -3295,6 +3317,7 @@
           withTimeout(loadKknListOptions()).catch(() => null)
         ]);
         if (dataKey === 'skripsiSempro') await withTimeout(loadLecturersFromDatabase()).catch(() => null);
+        if (dataKey === 'skripsiJudul') await withTimeout(loadLecturersFromDatabase()).catch(() => null);
         if (dataKey === 'surveiKepuasan') await withTimeout(loadStudentSatisfactionSurveyData()).catch(() => null);
         if (dataKey === 'ujikom') await withTimeout(loadUjikomGelombangSettings()).catch(() => null);
         if (dataKey === 'skripsiSempro') await withTimeout(loadSemproGelombangSettings()).catch(() => null);
@@ -5919,6 +5942,19 @@
       return `<span class="inline-flex whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold ${style}">${htmlEscape(getPortalStatusLabel(status))}</span>`;
     }
 
+    function getDpaStatusLabel(status) {
+      if (status === 'DISETUJUI') return 'Disetujui DPA';
+      if (status === 'REVISI') return 'Revisi DPA';
+      return 'Menunggu DPA';
+    }
+
+    function renderDpaStatusBadge(status) {
+      const style = status === 'DISETUJUI' ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+        : status === 'REVISI' ? 'border-amber-200 bg-amber-50 text-amber-900'
+          : 'border-teal-200 bg-teal-50 text-teal-800';
+      return `<span class="inline-flex whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold ${style}">${htmlEscape(getDpaStatusLabel(status))}</span>`;
+    }
+
     function openSkripsiJudulDetailModal(itemId) {
       const item = (appData.skripsiJudul || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
@@ -5936,7 +5972,7 @@
       const supportingMarkup = supportingFields.map(([label, value]) => `<div><dt class="text-[11px] font-semibold text-slate-500">${htmlEscape(label)}</dt><dd class="mt-1 break-words text-xs font-medium text-slate-800">${htmlEscape(value)}</dd></div>`).join('');
       document.getElementById('modal-title').textContent = `Detail Pengajuan Judul — ${item.nama || item.nim || ''}`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="file-search" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><p class="mt-1 text-sm font-bold text-slate-900">${htmlEscape(getPortalStatusLabel(currentStatus))}</p></div>${renderSkripsiJudulDetailStatusBadge(currentStatus)}</div><dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><div><dt class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(item.nama || 'Belum diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-900">${htmlEscape(item.nim || 'Belum diisi')}</dd></div>${supportingMarkup}</dl></section><section><h4 class="mb-2 font-display text-sm font-bold text-slate-900">Seluruh Usulan Judul</h4><div class="space-y-3">${proposalMarkup || '<p class="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500">Belum ada usulan judul.</p>'}</div></section>${item.abstrak ? `<section class="rounded-xl border border-slate-200 p-4"><h4 class="text-xs font-bold text-slate-700">Ringkasan Penelitian</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">${htmlEscape(item.abstrak)}</p></section>` : ''}${item.catatan ? `<section class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-amber-950">${htmlEscape(item.catatan)}</p></section>` : ''}${renderWorkflowStatusHistory(item, 'skripsiJudul')}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><p class="mt-1 text-sm font-bold text-slate-900">${htmlEscape(getPortalStatusLabel(currentStatus))}</p></div>${renderSkripsiJudulDetailStatusBadge(currentStatus)}</div><dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><div><dt class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(item.nama || 'Belum diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-900">${htmlEscape(item.nim || 'Belum diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Dosen Pembimbing Akademik (DPA)</dt><dd class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(item.dpaName || 'Belum ditentukan')}</dd><dd class="mt-0.5 font-mono text-xs text-slate-600">NIDN ${htmlEscape(item.dpaNidn || '-')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Status Persetujuan DPA</dt><dd class="mt-1">${renderDpaStatusBadge(item.dpaStatus)}</dd>${item.dpaNote ? `<dd class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-amber-900">${htmlEscape(item.dpaNote)}</dd>` : ''}</div>${supportingMarkup}</dl></section><section><h4 class="mb-2 font-display text-sm font-bold text-slate-900">Seluruh Usulan Judul</h4><div class="space-y-3">${proposalMarkup || '<p class="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500">Belum ada usulan judul.</p>'}</div></section>${item.abstrak ? `<section class="rounded-xl border border-slate-200 p-4"><h4 class="text-xs font-bold text-slate-700">Ringkasan Penelitian</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">${htmlEscape(item.abstrak)}</p></section>` : ''}${item.catatan ? `<section class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-amber-950">${htmlEscape(item.catatan)}</p></section>` : ''}${renderWorkflowStatusHistory(item, 'skripsiJudul')}</div>`;
       const verified = hasPassedVerificationValid('skripsiJudul', item);
       const approved = overallStatus.value === 'DISETUJUI';
       const missingVerification = getMissingVerificationFields('skripsiJudul', item, 'MENUNGGU_KAPRODI');
@@ -6238,6 +6274,7 @@
 
     async function openLayananSubmissionModal(dataKey, source = 'staf') {
       if (dataKey === 'skripsiSempro') { await openSemproSubmissionModal(source); return; }
+      if (dataKey === 'skripsiJudul') { await openSkripsiJudulSubmissionModal(source); return; }
       if (dataKey === 'sidangAkhir') { await openSidangAkhirSubmissionModal(source); return; }
       if (dataKey === 'ujikom') { await openUjikomSubmissionModal(source); return; }
       if (dataKey === 'ppl') { await openPplSubmissionModal(source); return; }
@@ -6422,8 +6459,73 @@
       const existingStudent = students.find(student => student.nim === String(selected.nim || '').trim());
       const studentLabel = showNim ? 'Nama Mahasiswa' : isJudulSubmission ? 'Mahasiswa Aktif dari Data Mahasiswa' : `Mahasiswa dari ${htmlEscape(prerequisite)} yang Disetujui`;
       const picker = `<div class="relative ${showNim ? '' : 'sm:col-span-2'}"><label for="${prefix}-student-input" class="block text-xs font-semibold text-slate-600">${studentLabel}</label><input id="${prefix}-student-input" value="${existingStudent ? `${htmlEscape(existingStudent.nama)} — ${htmlEscape(existingStudent.nim)}` : ''}" oninput="filterPrerequisiteStudent('${prefix}','${dataKey}',this.value)" autocomplete="off" placeholder="Cari nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><input id="${prefix}-student-nim" type="hidden" value="${htmlEscape(existingStudent?.nim || '')}"><input id="${prefix}-student-name" type="hidden" value="${htmlEscape(existingStudent?.nama || '')}"><div id="${prefix}-student-list" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div><p class="mt-1.5 text-[11px] ${students.length ? 'text-emerald-800' : 'text-amber-800'}">${htmlEscape(notice)}</p></div>`;
-      if (!showNim) return picker;
-      return `<div class="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">${picker}<label class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-student-nim-display" value="${htmlEscape(existingStudent?.nim || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label></div>`;
+      const dpaField = dataKey === 'skripsiJudul' ? renderDpaField(prefix, selected) : '';
+      if (!showNim) return `${picker}${dpaField}`;
+      return `<div class="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">${picker}<label class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-student-nim-display" value="${htmlEscape(existingStudent?.nim || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label></div>${dpaField}`;
+    }
+
+    function renderDpaField(prefix, item = {}) {
+      const lecturer = lecturers.find(candidate => String(candidate.id) === String(item.dpaId || ''));
+      const name = lecturer?.name || item.dpaName || '';
+      const nidn = lecturer?.nidn || item.dpaNidn || '';
+      const id = lecturer?.id ?? item.dpaId ?? '';
+      return `<div class="relative sm:col-span-2"><label for="${prefix}-dpa-name" class="block text-xs font-semibold text-slate-600">Dosen Pembimbing Akademik (DPA)</label><input id="${prefix}-dpa-name" type="text" value="${htmlEscape(name)}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-dpa-list" oninput="filterDpaLecturers('${prefix}',this.value)" onkeydown="handleDpaLecturerKeydown(event,'${prefix}')" placeholder="Ketik nama, NIDN, atau identitas dosen (min. 3 karakter)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="${prefix}-dpa-id" type="hidden" value="${htmlEscape(id)}"><input id="${prefix}-dpa-selected-name" type="hidden" value="${htmlEscape(name)}"><input id="${prefix}-dpa-nidn" type="hidden" value="${htmlEscape(nidn)}"><div id="${prefix}-dpa-list" role="listbox" class="hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div><p class="mt-1.5 text-[11px] text-slate-500">Daftar dosen muncul setelah mengetik minimal 3 karakter.</p></div>`;
+    }
+
+    function filterDpaLecturers(prefix, query) {
+      const input = document.getElementById(`${prefix}-dpa-name`);
+      const list = document.getElementById(`${prefix}-dpa-list`);
+      if (!input || !list) return;
+      document.getElementById(`${prefix}-dpa-id`).value = '';
+      document.getElementById(`${prefix}-dpa-selected-name`).value = '';
+      document.getElementById(`${prefix}-dpa-nidn`).value = '';
+      const normalizedQuery = String(query || '').trim().toLocaleLowerCase('id-ID');
+      if (normalizedQuery.length < 3) {
+        dpaLecturerMatches[prefix] = [];
+        list.replaceChildren();
+        hideAutocompleteDropdown(list);
+        return;
+      }
+      const matches = lecturers.filter(lecturer => normalizeLecturerStatus(lecturer.statusCode || lecturer.statusDescription) === 'Aktif'
+        && String(lecturer.name || '').trim() && String(lecturer.nidn || '').trim()
+        && [lecturer.name, lecturer.nidn, lecturer.nip, lecturer.nuptk, lecturer.id]
+        .some(value => String(value || '').toLocaleLowerCase('id-ID').includes(normalizedQuery))).slice(0, 8);
+      dpaLecturerMatches[prefix] = matches;
+      list.innerHTML = matches.map((lecturer, index) => `<button type="button" role="option" onmousedown="event.preventDefault()" onclick="selectDpaLecturer('${prefix}',${index})" class="block w-full px-3.5 py-2.5 text-left hover:bg-emerald-50"><span class="block text-sm font-semibold text-slate-800">${htmlEscape(lecturer.name)}</span><span class="mt-0.5 block text-xs text-slate-500">NIDN ${htmlEscape(lecturer.nidn || '-')} · ID ${htmlEscape(lecturer.id)}</span></button>`).join('');
+      if (matches.length) openAutocompleteDropdown(input, list);
+      else hideAutocompleteDropdown(list);
+    }
+
+    function selectDpaLecturer(prefix, index) {
+      const lecturer = dpaLecturerMatches[prefix]?.[index];
+      if (!lecturer?.name || !lecturer?.nidn) {
+        showToast('Data dosen harus memiliki Nama dan NIDN.', 'warning');
+        return;
+      }
+      document.getElementById(`${prefix}-dpa-name`).value = lecturer.name;
+      document.getElementById(`${prefix}-dpa-id`).value = String(lecturer.id);
+      document.getElementById(`${prefix}-dpa-selected-name`).value = lecturer.name;
+      document.getElementById(`${prefix}-dpa-nidn`).value = lecturer.nidn;
+      hideAutocompleteDropdown(`${prefix}-dpa-list`);
+      if (prefix === 'public-judul') saveGenericPublicDraft('skripsiJudul');
+    }
+
+    function handleDpaLecturerKeydown(event, prefix) {
+      if (event.key === 'Escape') hideAutocompleteDropdown(`${prefix}-dpa-list`);
+      if (event.key === 'Enter' && dpaLecturerMatches[prefix]?.length) {
+        event.preventDefault();
+        selectDpaLecturer(prefix, 0);
+      }
+    }
+
+    function getDpaSelection(prefix) {
+      const id = document.getElementById(`${prefix}-dpa-id`)?.value || '';
+      const lecturer = lecturers.find(candidate => String(candidate.id) === String(id));
+      if (!lecturer?.name || !lecturer?.nidn) {
+        showToast('Pilih DPA yang memiliki Nama dan NIDN valid dari Data Dosen.', 'warning');
+        return null;
+      }
+      return { dpaId: String(lecturer.id), dpaName: lecturer.name, dpaNidn: String(lecturer.nidn).trim() };
     }
 
     function filterPrerequisiteStudent(prefix, dataKey, query) {
@@ -6459,18 +6561,30 @@
       }
     }
 
+    async function openSkripsiJudulSubmissionModal(source = 'staf') {
+      await Promise.all([loadMahasiswaFromDatabase(), loadLecturersFromDatabase(), loadAcademicWorkflows(['skripsiJudul'])]);
+      document.getElementById('modal-title').textContent = 'Tambah Pengajuan — Judul Skripsi';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="file-plus-2" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4">${renderPrerequisiteStudentField('judul-add', 'skripsiJudul', {}, true)}${renderSkripsiJudulProposalFields('judul-add', [], 1)}</div>`;
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600">Batal</button><button type="button" onclick="saveSkripsiJudulSubmission('${htmlEscape(source)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Pengajuan</button>`;
+      showModalElement();
+      refreshIcons();
+    }
+
     async function saveSkripsiJudulSubmission(source = 'staf', itemId = null) {
       const prefix = itemId ? 'judul-edit' : 'judul-add';
       const nim = document.getElementById(`${prefix}-student-nim`)?.value || '';
       const nama = document.getElementById(`${prefix}-student-name`)?.value || '';
       if (!validateJudulStudentEligibility(nim) || !nama) return;
+      const dpa = getDpaSelection(prefix);
+      if (!dpa) return;
       const proposals = validateSkripsiJudulProposalFields(prefix);
       if (!proposals) return;
       if (rejectDuplicateWorkflowIdentity('skripsiJudul', nim, nama, itemId)) return;
       const item = itemId ? appData.skripsiJudul.find(record => String(record.id) === String(itemId)) : null;
       if (itemId && !item) return;
       const record = item || { id: `JUDUL-${Date.now()}`, statusHistory: [] };
-      Object.assign(record, { nim, nama, judul: proposals[0].judul, proposals, judulUsulan: proposals, statusJudul: proposals.map(() => 'PROSES_PENINJAUAN'), status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString(), verificationValid: false });
+      Object.assign(record, { nim, nama, ...dpa, dpaStatus: 'MENUNGGU_DPA', dpaNote: '', dpaUpdatedAt: '', judul: proposals[0].judul, proposals, judulUsulan: proposals, statusJudul: proposals.map(() => 'PROSES_PENINJAUAN'), status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString(), verificationValid: false });
       delete record.verificationValidAt;
       delete record.approvedTitle;
       delete record.approvedProposalIndex;
@@ -6481,12 +6595,13 @@
     }
 
     async function openSkripsiJudulEditModal(itemId) {
+      await Promise.all([loadMahasiswaFromDatabase(), loadLecturersFromDatabase()]);
       const item = (appData.skripsiJudul || []).find(record => String(record.id) === String(itemId));
       if (!item || !guardWorkflowRecordMutation('skripsiJudul', itemId, 'mengedit')) return;
-      document.getElementById('modal-title').textContent = 'Edit Pengajuan Judul';
+      document.getElementById('modal-title').textContent = 'Edit Pengajuan — Judul Skripsi';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="h-5 w-5"></i>';
       const proposals = getSkripsiJudulProposalDetails(item);
-      document.getElementById('modal-body').innerHTML = `<div class="space-y-4">${renderPrerequisiteStudentField('judul-edit', 'skripsiJudul', item)}${renderSkripsiJudulProposalFields('judul-edit', proposals, proposals.length || 1)}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4">${renderPrerequisiteStudentField('judul-edit', 'skripsiJudul', item, true)}${renderSkripsiJudulProposalFields('judul-edit', proposals, proposals.length || 1)}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600">Batal</button><button onclick="saveSkripsiJudulSubmission('staf','${htmlEscape(itemId)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Perubahan</button>`;
       showModalElement();
     }
@@ -6611,6 +6726,79 @@
       showModalElement();
     }
 
+    function getDpaPortalSlug() {
+      return normalizePortalSlug(publicPortalLinks.dpa?.slug || 'dpa-dosen');
+    }
+
+    function getDpaPortalUrl(slug = getDpaPortalSlug()) {
+      return `${window.location.origin}/portal/dpa/${normalizePortalSlug(slug)}`;
+    }
+
+    async function openDpaPortalSettingsModal() {
+      await loadPublicPortalLinks();
+      const slug = getDpaPortalSlug();
+      const url = getDpaPortalUrl(slug);
+      document.getElementById('modal-title').textContent = 'Portal Publik DPA';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="contact-round" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_180px]"><section class="space-y-4"><div><label for="dpa-portal-slug" class="block text-xs font-semibold text-slate-600">Custom Link / Slug</label><div class="mt-1.5 flex gap-2"><span class="inline-flex shrink-0 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-500">/portal/dpa/</span><input id="dpa-portal-slug" value="${htmlEscape(slug)}" oninput="updateDpaPortalLinkPreview()" class="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"></div></div><label class="block text-xs font-semibold text-slate-600">Tautan Portal DPA<input id="dpa-portal-url" readonly value="${htmlEscape(url)}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-emerald-900"></label><div class="flex flex-wrap gap-2"><button type="button" onclick="generateDpaPortalSlug()" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="wand-sparkles" class="h-4 w-4"></i>Generate Link</button><button type="button" onclick="copyDpaPortalLink()" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="copy" class="h-4 w-4"></i>Salin</button><button type="button" onclick="openDpaPortalLink()" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800"><i data-lucide="external-link" class="h-4 w-4"></i>Buka Portal</button></div><button type="button" onclick="saveDpaPortalLink()" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="save" class="h-4 w-4"></i>Simpan Custom Link</button></section><div class="flex flex-col items-center justify-start rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><p class="mb-2 text-xs font-semibold text-emerald-900">QR Code Portal DPA</p><img id="dpa-portal-qr" src="/api/portal-qr?text=${encodeURIComponent(url)}" alt="QR Code portal publik DPA" class="aspect-square w-full max-w-[150px] rounded-lg bg-white p-2"><a id="dpa-portal-direct-link" href="${htmlEscape(url)}" target="_blank" rel="noopener" class="mt-2 break-all text-center text-[11px] font-semibold text-emerald-800 underline">Buka tautan portal</a></div></div>`;
+      document.getElementById('modal-footer').innerHTML = '<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600">Tutup</button>';
+      showModalElement();
+      refreshIcons();
+    }
+
+    function updateDpaPortalLinkPreview() {
+      const slugInput = document.getElementById('dpa-portal-slug');
+      if (!slugInput) return;
+      const slug = normalizePortalSlug(slugInput.value);
+      const url = slug ? getDpaPortalUrl(slug) : '';
+      const urlInput = document.getElementById('dpa-portal-url');
+      const qr = document.getElementById('dpa-portal-qr');
+      const directLink = document.getElementById('dpa-portal-direct-link');
+      if (urlInput) urlInput.value = url;
+      if (qr) qr.src = url ? `/api/portal-qr?text=${encodeURIComponent(url)}` : '';
+      if (directLink) directLink.href = url || '#';
+    }
+
+    function generateDpaPortalSlug() {
+      const slugInput = document.getElementById('dpa-portal-slug');
+      if (!slugInput) return;
+      slugInput.value = `dpa-${Math.random().toString(36).slice(2, 8)}`;
+      updateDpaPortalLinkPreview();
+    }
+
+    async function copyDpaPortalLink() {
+      const url = document.getElementById('dpa-portal-url')?.value || '';
+      if (!url) { showToast('Masukkan slug portal terlebih dahulu.', 'warning'); return; }
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('Tautan Portal DPA disalin.', 'success');
+      } catch {
+        const input = document.getElementById('dpa-portal-url');
+        input?.select();
+        document.execCommand('copy');
+        showToast('Tautan Portal DPA disalin.', 'success');
+      }
+    }
+
+    function openDpaPortalLink() {
+      const url = document.getElementById('dpa-portal-url')?.value || '';
+      if (url) window.open(url, '_blank', 'noopener');
+    }
+
+    async function saveDpaPortalLink() {
+      const slug = normalizePortalSlug(document.getElementById('dpa-portal-slug')?.value || '');
+      if (!slug) { showToast('Slug Portal DPA wajib diisi.', 'warning'); return; }
+      publicPortalLinks.dpa = { slug, enabled: true };
+      try {
+        await savePublicPortalLinks();
+        document.getElementById('dpa-portal-slug').value = slug;
+        updateDpaPortalLinkPreview();
+        showToast('Custom Link Portal DPA tersimpan.', 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
     function getKknDraftKey() { return `pundakprodi-kkn-draft-${normalizePortalSlug(window.location.pathname.split('/').pop())}`; }
 
     const publicPortalSubmissionTitles = {
@@ -6720,6 +6908,119 @@
       mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${renderKknPortalHeader('Portal Pengajuan KKN')}<form id="kkn-public-form" oninput="saveKknPublicDraft()" onsubmit="submitPublicKkn(event)" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><section class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderKknIdentityFields('kkn-public', draft)}${renderKknSharedFields('kkn-public', draft)}</section><div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onclick="clearKknPublicDraft()" class="btn-press rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-slate-700">Bersihkan Draft</button><button type="button" onclick="goToKknStatusFromForm()" class="btn-press rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Cek Status KKN</button><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Kirim Pengajuan</button></div><p id="kkn-draft-saved" class="text-right text-[11px] text-slate-400" aria-live="polite"></p></form></div></div>`;
       stylePublicPortalActions(mainContent);
       refreshIcons();
+    }
+
+    function renderDpaPortalHeader() {
+      return PublicPortalHeader('skripsiJudul', 'submission').replace('Pengajuan Judul', 'Portal Publik DPA');
+    }
+
+    function renderDpaPortalPage() {
+      preparePublicPortalLayout();
+      const mainContent = document.getElementById('main-content');
+      if (sessionStorage.getItem('pundakprodi-dpa-token')) {
+        mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-6xl">${renderDpaPortalHeader()}<section class="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">Memuat data bimbingan...</section></div></div>`;
+        loadDpaPortalRequests().then(renderDpaPortalDashboard).catch(error => renderDpaPortalLogin(error.message));
+        return;
+      }
+      renderDpaPortalLogin();
+    }
+
+    function renderDpaPortalLogin(errorMessage = '') {
+      preparePublicPortalLayout();
+      const mainContent = document.getElementById('main-content');
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${renderDpaPortalHeader()}<section class="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:p-7"><div class="mb-5"><h2 class="font-display text-base font-bold text-emerald-950">Verifikasi Dosen Pembimbing Akademik</h2><p class="mt-1 text-xs leading-relaxed text-slate-600">Masukkan nama dan NIDN yang terdaftar pada Data Dosen.</p></div><form onsubmit="loginDpaPortal(event)" class="space-y-4"><label class="block text-xs font-semibold text-slate-600">Nama Dosen<input id="dpa-login-name" autocomplete="name" required class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"></label><label class="block text-xs font-semibold text-slate-600">NIDN<input id="dpa-login-nidn" inputmode="numeric" autocomplete="off" required class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-emerald-500"></label>${errorMessage ? `<p role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">${htmlEscape(errorMessage)}</p>` : ''}<button type="submit" class="btn-press inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-600 px-4 py-3 text-sm font-semibold text-white"><i data-lucide="log-in" class="h-4 w-4"></i>Masuk</button></form></section></div></div>`;
+      stylePublicPortalActions(mainContent);
+      refreshIcons();
+    }
+
+    async function loginDpaPortal(event) {
+      event.preventDefault();
+      const name = document.getElementById('dpa-login-name')?.value.trim() || '';
+      const nidn = document.getElementById('dpa-login-nidn')?.value.trim() || '';
+      try {
+        const session = await apiRequest('/api/public/dpa/login', { method: 'POST', body: JSON.stringify({ name, nidn }) });
+        sessionStorage.setItem('pundakprodi-dpa-token', session.token);
+        dpaPortalLecturer = { name: session.name, nidn: session.nidn };
+        await loadDpaPortalRequests();
+        renderDpaPortalDashboard();
+      } catch (error) {
+        renderDpaPortalLogin(error.message);
+      }
+    }
+
+    async function loadDpaPortalRequests() {
+      const token = sessionStorage.getItem('pundakprodi-dpa-token') || '';
+      if (!token) throw new Error('Silakan masuk dengan Nama Dosen dan NIDN.');
+      try {
+        const data = await apiRequest('/api/public/dpa/requests', { headers: { Authorization: `Bearer ${token}` } });
+        dpaPortalLecturer = data.lecturer;
+        dpaPortalRequests = Array.isArray(data.requests) ? data.requests : [];
+      } catch (error) {
+        if (error.status === 401) sessionStorage.removeItem('pundakprodi-dpa-token');
+        throw error;
+      }
+    }
+
+    function renderDpaPortalDashboard() {
+      const mainContent = document.getElementById('main-content');
+      const rows = dpaPortalRequests.map(request => {
+        const proposals = (request.proposals || []).map((proposal, index) => `<article class="rounded-xl border border-slate-200 bg-[#f7fcf9] p-3"><h4 class="text-xs font-bold text-slate-900">Usulan Judul ${index + 1}: ${htmlEscape(proposal.judul || '-')}</h4><p class="mt-2 text-[11px] font-semibold text-slate-600">Masalah Utama (Gap Analysis)</p><p class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.masalah || 'Belum diisi')}</p><p class="mt-2 text-[11px] font-semibold text-slate-600">Alasan Memilih Judul</p><p class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></article>`).join('');
+        const revisionForm = dpaRevisionOpenId === request.id ? `<div class="mt-3 space-y-2"><label for="dpa-revision-${htmlEscape(request.id)}" class="block text-xs font-semibold text-slate-600">Catatan Revisi <span class="text-rose-600">Wajib</span><textarea id="dpa-revision-${htmlEscape(request.id)}" rows="3" required class="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Tuliskan bagian yang perlu diperbaiki"></textarea></label><div class="flex justify-end gap-2"><button type="button" onclick="cancelDpaRevision()" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Batal</button><button type="button" onclick="submitDpaRevision('${htmlEscape(request.id)}')" class="rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white">Kirim Revisi</button></div></div>` : '';
+        const actions = request.dpaStatus === 'DISETUJUI'
+          ? '<span class="text-xs font-semibold text-emerald-800">Keputusan tersimpan</span>'
+          : `<div class="flex flex-wrap gap-2"><button type="button" onclick="submitDpaApproval('${htmlEscape(request.id)}')" class="btn-press inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white"><i data-lucide="check" class="h-3.5 w-3.5"></i>Setujui</button><button type="button" onclick="openDpaRevision('${htmlEscape(request.id)}')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"><i data-lucide="message-square-warning" class="h-3.5 w-3.5"></i>Revisi</button></div>${revisionForm}`;
+        return `<tr class="align-top"><td class="px-3 py-4"><p class="font-semibold text-slate-900">${htmlEscape(request.nama || '-')}</p><p class="mt-1 font-mono text-xs text-slate-500">${htmlEscape(request.nim || '-')}</p></td><td class="px-3 py-4"><div class="space-y-2">${proposals || '<p class="text-xs text-slate-500">Belum ada rincian usulan.</p>'}</div></td><td class="px-3 py-4">${renderDpaStatusBadge(request.dpaStatus)}${request.dpaNote ? `<p class="mt-2 max-w-xs whitespace-pre-wrap text-xs leading-relaxed text-amber-900">${htmlEscape(request.dpaNote)}</p>` : ''}</td><td class="px-3 py-4">${actions}</td></tr>`;
+      }).join('');
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-6xl">${renderDpaPortalHeader()}<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="text-sm font-bold text-slate-900">Persetujuan Judul Skripsi</h2><p class="mt-1 text-xs text-slate-600">${htmlEscape(dpaPortalLecturer?.name || '')} · NIDN ${htmlEscape(dpaPortalLecturer?.nidn || '')}</p></div><button type="button" onclick="logoutDpaPortal()" class="btn-press inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="log-out" class="h-3.5 w-3.5"></i>Keluar</button></div><div class="overflow-x-auto"><table class="w-full min-w-[980px] text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="px-3 py-3">Mahasiswa</th><th class="px-3 py-3">Rincian Usulan</th><th class="px-3 py-3">Status DPA</th><th class="px-3 py-3">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100">${rows || '<tr><td colspan="4" class="px-4 py-12 text-center text-sm text-slate-500">Belum ada pengajuan judul yang ditugaskan kepada Anda.</td></tr>'}</tbody></table></div></section></div></div>`;
+      stylePublicPortalActions(mainContent);
+      refreshIcons();
+    }
+
+    function openDpaRevision(id) {
+      dpaRevisionOpenId = id;
+      renderDpaPortalDashboard();
+    }
+
+    function cancelDpaRevision() {
+      dpaRevisionOpenId = '';
+      renderDpaPortalDashboard();
+    }
+
+    async function submitDpaApproval(id) {
+      await saveDpaDecision(id, 'approve', '');
+    }
+
+    async function submitDpaRevision(id) {
+      const note = document.getElementById(`dpa-revision-${id}`)?.value.trim() || '';
+      if (!note) { showToast('Catatan revisi wajib diisi.', 'warning'); return; }
+      await saveDpaDecision(id, 'revision', note);
+    }
+
+    async function saveDpaDecision(id, action, note) {
+      const token = sessionStorage.getItem('pundakprodi-dpa-token') || '';
+      try {
+        const result = await apiRequest(`/api/public/dpa/requests/${encodeURIComponent(id)}/decision`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ action, note })
+        });
+        dpaPortalRequests = dpaPortalRequests.map(request => request.id === id ? result.request : request);
+        dpaRevisionOpenId = '';
+        renderDpaPortalDashboard();
+        showToast(action === 'approve' ? 'Persetujuan DPA tersimpan.' : 'Catatan revisi tersimpan.', 'success');
+      } catch (error) {
+        if (error.status === 401) {
+          sessionStorage.removeItem('pundakprodi-dpa-token');
+          renderDpaPortalLogin(error.message);
+        } else showToast(error.message, 'error');
+      }
+    }
+
+    function logoutDpaPortal() {
+      sessionStorage.removeItem('pundakprodi-dpa-token');
+      dpaPortalLecturer = null;
+      dpaPortalRequests = [];
+      renderDpaPortalLogin();
     }
 
     function openAutocompleteDropdown(input, list) {
@@ -7160,7 +7461,14 @@
       if (dataKey === 'skripsiJudul') {
         const proposals = readSkripsiJudulProposals('public-judul');
         const visibleTitleCount = document.querySelectorAll('#public-judul-judul-proposals [data-skripsi-judul-block]').length || 1;
-        Object.assign(draft, { proposals, judulUsulan: proposals, visibleTitleCount });
+        Object.assign(draft, {
+          proposals,
+          judulUsulan: proposals,
+          visibleTitleCount,
+          dpaId: read('public-judul-dpa-id'),
+          dpaName: read('public-judul-dpa-selected-name'),
+          dpaNidn: read('public-judul-dpa-nidn')
+        });
         [1, 2, 3].forEach(index => {
           const proposal = proposals[index - 1] || {};
           draft[`title${index}`] = proposal.judul || '';
@@ -7228,8 +7536,11 @@
           if (!data.judul) { showToast('Judul yang disetujui belum tersedia.', 'warning'); return; }
         }
         if (dataKey === 'skripsiJudul') {
+          const dpa = getDpaSelection(prefix);
+          if (!dpa) return;
           const proposals = validateSkripsiJudulProposalFields(prefix);
           if (!proposals) return;
+          Object.assign(data, dpa, { dpaStatus: 'MENUNGGU_DPA', dpaNote: '', dpaUpdatedAt: '' });
           data.proposals = proposals.map(proposal => ({ ...proposal, status: 'PROSES_PENINJAUAN' }));
           data.judulUsulan = data.proposals;
           data.judul = data.proposals[0].judul;
@@ -7423,11 +7734,11 @@
         ppl: [['Instansi', item.instansi], ['Lokasi', item.lokasi], ['Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan]],
         kkn: [['Lokasi / Posko', item.lokasiDesa], ['Kelompok', item.kelompok], ['Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan]],
         ujikom: [['Gelombang', item.gelombang], ['Penguji 1', item.penguji1], ['Penguji 2', item.penguji2]],
-        skripsiJudul: [['Usulan Judul', item.judul || item.judul1 || item.usulanJudul], ['Dosen Pembimbing', item.pembimbing || item.pembimbing1]],
+        skripsiJudul: [['Usulan Judul', item.judul || item.judul1 || item.usulanJudul], ['Dosen Pembimbing Akademik (DPA)', item.dpaName], ['NIDN DPA', item.dpaNidn], ['Status Persetujuan DPA', getDpaStatusLabel(item.dpaStatus)], ['Catatan DPA', item.dpaNote], ['Dosen Pembimbing', item.pembimbing || item.pembimbing1]],
         skripsiSempro: [['Judul Penelitian', item.judul], ['Gelombang', item.gelombang], ['Dosen Pembimbing 1', item.pembimbing1], ['Dosen Pembimbing 2', item.pembimbing2]],
         sidangAkhir: [['Judul', item.judul], ['Gelombang', item.gelombang ? getSidangAkhirGelombangLabel(item.gelombang) : 'Belum Ditentukan'], ['Pembimbing Skripsi 1', item.pembimbing1], ['Pembimbing Skripsi 2', item.pembimbing2], ['Penguji 1', item.penguji1], ['Penguji 2', item.penguji2]]
       }[dataKey] || [];
-      return `<dl class="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">${fields.map(([label, value]) => `<div><dt class="font-semibold text-slate-500">${htmlEscape(label)}</dt><dd class="mt-0.5 break-words text-slate-800">${htmlEscape(value || 'Belum ditentukan')}</dd></div>`).join('')}</dl>`;
+      return `<dl class="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">${fields.map(([label, value]) => `<div><dt class="font-semibold text-slate-500">${htmlEscape(label)}</dt><dd class="mt-0.5 break-words text-slate-800">${htmlEscape(value || (label === 'Catatan DPA' ? 'Belum ada catatan DPA' : 'Belum ditentukan'))}</dd></div>`).join('')}</dl>`;
     }
 
     function getPublicStatusStudent(nim, nama = '') {
@@ -8559,8 +8870,8 @@
         const selectedCount = [...(selectedServiceIds.skripsiJudul || new Set())].filter(id => rawList.some(item => item.id === id)).length;
         return `<div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
           <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, atau usulan judul..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><button onclick="openLayananSubmissionModal('skripsiJudul', 'staf')" class="btn-press inline-flex items-center gap-2 self-start px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button></div>
-          <div class="overflow-x-auto"><table class="w-full min-w-[980px] text-left border-collapse"><thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600"><th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('skripsiJudul', this.checked)" ${allVisibleSelected ? 'checked' : ''} id="select-all-skripsiJudul" class="accent-emerald-700"></th><th class="w-16 py-3.5 px-3">No</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Nama Mahasiswa</th><th class="py-3.5 px-4">Usulan Judul Skripsi</th><th class="py-3.5 px-4 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">
-          ${filteredList.length ? filteredList.map((item, index) => { const proposals = getSkripsiJudulProposals(item); return `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('skripsiJudul', '${item.id}', this.checked)" ${selectedServiceIds.skripsiJudul?.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600 align-top">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-4 align-top"><p class="font-semibold text-slate-800">${htmlEscape(proposals[0] || 'Belum ada usulan judul')}</p>${proposals.length > 1 ? `<button onclick="openDetailModal('skripsiJudul', '${item.id}')" class="mt-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900 hover:underline">${proposals.length - 1} judul lainnya</button>` : ''}</td><td class="py-4 px-4 align-top"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('skripsiJudul', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openSkripsiJudulEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button><button onclick="openDeleteSkripsiJudulConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus</button></div></td></tr>`; }).join('') : '<tr><td colspan="6" class="py-10 text-center text-sm text-slate-500">Tidak ada pengajuan judul skripsi.</td></tr>'}
+          <div class="overflow-x-auto"><table class="w-full min-w-[980px] text-left border-collapse"><thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600"><th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('skripsiJudul', this.checked)" ${allVisibleSelected ? 'checked' : ''} id="select-all-skripsiJudul" class="accent-emerald-700"></th><th class="w-16 py-3.5 px-3">No</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Nama Mahasiswa</th><th class="py-3.5 px-3">DPA</th><th class="py-3.5 px-3">Status DPA</th><th class="py-3.5 px-4">Usulan Judul Skripsi</th><th class="py-3.5 px-4 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">
+          ${filteredList.length ? filteredList.map((item, index) => { const proposals = getSkripsiJudulProposals(item); return `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('skripsiJudul', '${item.id}', this.checked)" ${selectedServiceIds.skripsiJudul?.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600 align-top">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-3 align-top"><p class="font-semibold text-slate-800">${htmlEscape(item.dpaName || 'Belum ditentukan')}</p><p class="mt-1 font-mono text-xs text-slate-500">${htmlEscape(item.dpaNidn || '-')}</p></td><td class="py-4 px-3 align-top">${renderDpaStatusBadge(item.dpaStatus)}</td><td class="py-4 px-4 align-top"><p class="font-semibold text-slate-800">${htmlEscape(proposals[0] || 'Belum ada usulan judul')}</p>${proposals.length > 1 ? `<button onclick="openDetailModal('skripsiJudul', '${item.id}')" class="mt-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900 hover:underline">${proposals.length - 1} judul lainnya</button>` : ''}</td><td class="py-4 px-4 align-top"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('skripsiJudul', '${item.id}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openSkripsiJudulEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button><button onclick="openDeleteSkripsiJudulConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus</button></div></td></tr>`; }).join('') : '<tr><td colspan="8" class="py-10 text-center text-sm text-slate-500">Tidak ada pengajuan judul skripsi.</td></tr>'}
           </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan judul skripsi', "clearServiceSelection('skripsiJudul')", "openBulkDeleteServiceConfirm('skripsiJudul')")}</div>`;
       }
 
@@ -8578,7 +8889,7 @@
       }
       if (filteredList.length) {
         table.querySelectorAll('tbody tr').forEach((row, index) => {
-          const proposalsCell = row.children[4];
+          const proposalsCell = row.children[6];
           const proposals = getSkripsiJudulProposals(filteredList[index]);
           proposalsCell.innerHTML = proposals.length > 1
             ? `<ol class="list-decimal space-y-2 pl-5 marker:text-emerald-700">${proposals.map(proposal => `<li class="break-words font-normal leading-relaxed text-slate-800">${htmlEscape(proposal)}</li>`).join('')}</ol>`
@@ -8589,9 +8900,9 @@
           row.insertBefore(statusCell, row.lastElementChild);
         });
       } else {
-        table.querySelector('tbody td')?.setAttribute('colspan', '7');
+        table.querySelector('tbody td')?.setAttribute('colspan', '9');
       }
-      table?.classList.replace('min-w-[980px]', 'min-w-[1180px]');
+      table?.classList.replace('min-w-[980px]', 'min-w-[1480px]');
 
       const addButton = [...template.content.querySelectorAll('button')].find(button => button.textContent.trim() === 'Tambah Pengajuan');
       if (addButton) {
@@ -8604,9 +8915,14 @@
         portalButton.className = 'btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800';
         portalButton.setAttribute('onclick', "openPublicPortalModal('skripsiJudul')");
         portalButton.innerHTML = '<i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik';
+        const dpaPortalButton = document.createElement('button');
+        dpaPortalButton.type = 'button';
+        dpaPortalButton.className = 'btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs font-semibold text-teal-800';
+        dpaPortalButton.setAttribute('onclick', 'openDpaPortalSettingsModal()');
+        dpaPortalButton.innerHTML = '<i data-lucide="contact-round" class="w-4 h-4"></i>Portal Publik DPA';
         const exportMarkup = document.createElement('template');
         exportMarkup.innerHTML = renderSkripsiJudulExportDropdownMarkup();
-        actionGroup.append(exportMarkup.content.firstElementChild, portalButton, addButton);
+        actionGroup.append(exportMarkup.content.firstElementChild, dpaPortalButton, portalButton, addButton);
       }
       return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
     }
@@ -13149,6 +13465,7 @@
       activeLayananStudentServiceKey = dataKey;
       if (dataKey === 'ppl') { await openPplSubmissionModal(source); return; }
       if (dataKey === 'sidangAkhir') { await openSidangAkhirSubmissionModal(source); return; }
+      if (dataKey === 'skripsiJudul') await Promise.all([loadMahasiswaFromDatabase(), loadLecturersFromDatabase(), loadAcademicWorkflows(['skripsiJudul', 'ujikom'])]);
       if (dataKey === 'kkn') await loadKknListOptions();
       if (dataKey === 'ujikom') await loadUjikomGelombangSettings();
       if (dataKey === 'skripsiSempro') await loadSemproGelombangSettings();
@@ -13214,7 +13531,7 @@
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-plus" class="w-5 h-5"></i>';
       document.getElementById('modal-body').innerHTML = `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">${dataKey === 'sidangAkhir' ? 'Nama' : 'Nama Mahasiswa'}</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="${dataKey === 'sidangAkhir' ? "filterSidangAkhirMahasiswa('layanan', this.value)" : 'filterPplMahasiswa(this.value)'}" onkeydown="${dataKey === 'sidangAkhir' ? "handleSidangAkhirMahasiswaKeydown('layanan', event)" : 'handlePplMahasiswaKeydown(event)'}" placeholder="${dataKey === 'sidangAkhir' ? 'Cari mahasiswa yang telah menyelesaikan Sempro' : 'Ketik nama atau NIM mahasiswa'}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>${['skripsiJudul', 'skripsiSempro'].includes(dataKey) ? '<div><label for="layanan-mahasiswa-nim-display" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>' : ''}
+          <div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">${dataKey === 'sidangAkhir' ? 'Nama' : 'Nama Mahasiswa'}</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="${dataKey === 'sidangAkhir' ? "filterSidangAkhirMahasiswa('layanan', this.value)" : 'filterPplMahasiswa(this.value)'}" onkeydown="${dataKey === 'sidangAkhir' ? "handleSidangAkhirMahasiswaKeydown('layanan', event)" : 'handlePplMahasiswaKeydown(event)'}" placeholder="${dataKey === 'sidangAkhir' ? 'Cari mahasiswa yang telah menyelesaikan Sempro' : 'Ketik nama atau NIM mahasiswa'}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>${['skripsiJudul', 'skripsiSempro'].includes(dataKey) ? '<div><label for="layanan-mahasiswa-nim-display" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>' : ''}${dataKey === 'skripsiJudul' ? renderDpaField('layanan') : ''}
           ${specificFields}
           ${layananPaymentField}
           ${dataKey !== 'ujikom' && dataKey !== 'skripsiJudul' && dataKey !== 'skripsiSempro' && dataKey !== 'sidangAkhir' ? '<div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Catatan / Keterangan</label><textarea id="layanan-catatan" rows="3" placeholder="Catatan pengajuan atau kelengkapan berkas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div>' : ''}
@@ -13248,6 +13565,8 @@
         const eligibility = getSkripsiJudulStudentEligibility(nim);
         if (!eligibility.eligible) { showToast(eligibility.message, 'warning'); return; }
       }
+      const dpaSelection = dataKey === 'skripsiJudul' ? getDpaSelection('layanan') : null;
+      if (dataKey === 'skripsiJudul' && !dpaSelection) return;
       if (['ppl', 'kkn', 'ujikom', 'skripsiSempro', 'sidangAkhir'].includes(dataKey) && (!layananBuktiPembayaran || !layananBuktiPembayaran.data)) {
         const error = document.getElementById('layanan-bukti-pembayaran-error');
         if (error) { error.textContent = 'Upload bukti pembayaran wajib dalam format JPG/JPEG maksimal 500 KB.'; error.classList.remove('hidden'); }
@@ -13301,7 +13620,7 @@
       }
       else if (dataKey === 'kkn') Object.assign(item, { sksLulus: 0, jenisKKN: valueOrDefault('layanan-instansi', 'Belum Diisi'), lokasiDesa: valueOrDefault('layanan-lokasi', 'Belum Diisi'), kelompok: valueOrDefault('layanan-kelompok', 'Belum Ditentukan'), periode: valueOrDefault('layanan-periode', 'Belum Ditentukan'), dpl: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), statusBayar: 'Belum Dicek', berkas: { krs: false, buktiBayar: false, suratIzinOrtu: false, buktiPembayaran: layananBuktiPembayaran } });
       else if (dataKey === 'ujikom') Object.assign(item, { gelombang: ujikomWave, penguji1: document.getElementById('layanan-ujikom-penguji1')?.value.trim() || 'Belum Ditentukan', penguji2: document.getElementById('layanan-ujikom-penguji2')?.value.trim() || 'Belum Ditentukan', berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, buktiPembayaran: layananBuktiPembayaran } });
-      else if (dataKey === 'skripsiJudul') Object.assign(item, { ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedDetails.length ? proposedDetails : proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
+      else if (dataKey === 'skripsiJudul') Object.assign(item, { ...dpaSelection, dpaStatus: 'MENUNGGU_DPA', dpaNote: '', dpaUpdatedAt: '', ipk: 0, sksLulus: 0, judul: proposedTitles[0], judulUsulan: proposedDetails.length ? proposedDetails : proposedTitles, statusJudul: proposedTitles.map(() => 'PROSES_PENINJAUAN'), bidangKajian: 'Belum Ditentukan', abstrak: 'Belum Diisi', kemiripanTopik: 'Belum Dicek', pembimbing1: '', pembimbing2: '' });
       else if (dataKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: semproGelombang, pembimbing1: semproPembimbing1, pembimbing2: semproPembimbing2, jumlahBimbingan: 'Belum Dicek', jadwalSempro: '', ruangan: '', penguji1: '', penguji2: '', berkas: { accPembimbing: false, draftProposal: false, kartuBimbingan: false, bebasPlagiasi: false, buktiPembayaran: layananBuktiPembayaran } });
       else if (dataKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, gelombang: document.getElementById('layanan-sidang-sidang-gelombang')?.value || '1', pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { ...(sidangAkhirBerkas || {}), buktiPembayaran: layananBuktiPembayaran } });
       else Object.assign(item, { judul: valueOrDefault('layanan-judul', 'Belum Diisi'), pembimbing1: valueOrDefault('layanan-pembimbing', 'Belum Ditentukan'), pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('layanan-periode', ''), ruangan: '', ketuaPenguji: valueOrDefault('layanan-penguji', ''), anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
@@ -13320,14 +13639,15 @@
       }
     }
 
-    function openSkripsiJudulEditModal(itemId) {
+    async function openSkripsiJudulEditModal(itemId) {
+      await loadLecturersFromDatabase();
       activeLayananStudentServiceKey = 'skripsiJudul';
       const item = appData.skripsiJudul.find(record => record.id === itemId);
       if (!item) return;
       if (!guardWorkflowRecordMutation('skripsiJudul', itemId, 'mengedit')) return;
-      document.getElementById('modal-title').textContent = 'Edit Pengajuan Judul';
+      document.getElementById('modal-title').textContent = 'Edit Pengajuan — Judul Skripsi';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="layanan-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>${renderSkripsiJudulProposalFields('layanan', getSkripsiJudulProposalDetails(item))}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterPplMahasiswa(this.value)" onkeydown="handlePplMahasiswaKeydown(event)" placeholder="Ketik nama atau NIM mahasiswa" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="layanan-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" value="${htmlEscape(item.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>${renderDpaField('layanan', item)}${renderSkripsiJudulProposalFields('layanan', getSkripsiJudulProposalDetails(item))}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveSkripsiJudulEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan</button>`;
       showModalElement();
     }
@@ -13340,6 +13660,8 @@
       const nama = document.getElementById('layanan-mahasiswa-nama')?.value || '';
       const proposalDetails = validateSkripsiJudulProposalFields('layanan');
       if (!proposalDetails) return;
+      const dpaSelection = getDpaSelection('layanan');
+      if (!dpaSelection) return;
       const proposals = proposalDetails.map(proposal => proposal.judul);
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'error'); return; }
       if (!proposals.length) return;
@@ -13350,7 +13672,7 @@
       const previousStatus = item.status;
       const currentStatuses = getSkripsiJudulStatuses(item);
       const updatedStatuses = proposals.map((_, index) => currentStatuses[index] || 'PROSES_PENINJAUAN');
-      Object.assign(item, { nim, nama, judul: proposals[0], judulUsulan: proposalDetails, statusJudul: updatedStatuses });
+      Object.assign(item, { nim, nama, ...dpaSelection, dpaStatus: 'MENUNGGU_DPA', dpaNote: '', dpaUpdatedAt: '', judul: proposals[0], judulUsulan: proposalDetails, statusJudul: updatedStatuses });
       if (updatedStatuses.includes('DISETUJUI')) item.status = 'DISETUJUI';
       else if (item.status === 'DISETUJUI') item.status = 'MENUNGGU_KAPRODI';
       if (item.status !== previousStatus) appendPortalStatusHistory(item, item.status, currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', item.catatan || '', 'Perubahan pengajuan judul');

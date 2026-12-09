@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const sqlite3 = require('sqlite3').verbose();
 const bcrypt = require('bcryptjs');
 
@@ -466,6 +467,116 @@ function normalizeLecturerStatus(status) {
   return normalized === 'aktif' || normalized === 'aa' ? 'Aktif' : 'Nonaktif';
 }
 
+
+const dpaSessions = new Map();
+const dpaSessionLifetimeMs = 30 * 60 * 1000;
+
+function normalizeDpaIdentity(value) {
+  return String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('id-ID');
+}
+
+function getDpaSession(req) {
+  const token = String(req.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  const session = dpaSessions.get(token);
+  if (!session || session.expiresAt <= Date.now()) {
+    if (token) dpaSessions.delete(token);
+    return null;
+  }
+  return session;
+}
+
+function publicDpaRequest(item) {
+  return {
+    id: String(item.id || ''),
+    nim: String(item.nim || ''),
+    nama: String(item.nama || ''),
+    dpaId: String(item.dpaId || ''),
+    dpaName: String(item.dpaName || ''),
+    dpaNidn: String(item.dpaNidn || ''),
+    proposals: Array.isArray(item.proposals) ? item.proposals : Array.isArray(item.judulUsulan) ? item.judulUsulan : [],
+    dpaStatus: String(item.dpaStatus || 'MENUNGGU_DPA'),
+    dpaNote: String(item.dpaNote || ''),
+    dpaUpdatedAt: String(item.dpaUpdatedAt || ''),
+    tanggalAjuan: String(item.tanggalAjuan || '')
+  };
+}
+
+function isDpaRequestAssigned(item, session) {
+  if (String(item.dpaId || '').trim()) {
+    return String(item.dpaId) === String(session.lecturerId)
+      && String(item.dpaNidn || '').trim() === session.nidn;
+  }
+  return String(item.dpaNidn || '').trim() === session.nidn;
+}
+
+app.post('/api/public/dpa/login', async (req, res) => {
+  const name = normalizeDpaIdentity(req.body.name);
+  const nidn = String(req.body.nidn || '').trim();
+  if (!name || !nidn) return res.status(400).json({ message: 'Nama Dosen dan NIDN wajib diisi.' });
+  try {
+    const candidates = await all("SELECT id, name, nidn, status_code FROM lecturers WHERE trim(nidn) = ? AND lower(trim(status_code)) = 'aktif'", [nidn]);
+    const lecturer = candidates.find(row => normalizeDpaIdentity(row.name) === name);
+    if (!lecturer) return res.status(401).json({ message: 'Nama Dosen atau NIDN tidak cocok dengan Data Dosen.' });
+    const token = crypto.randomBytes(32).toString('base64url');
+    dpaSessions.set(token, {
+      lecturerId: String(lecturer.id),
+      name: lecturer.name,
+      nidn: String(lecturer.nidn || '').trim(),
+      expiresAt: Date.now() + dpaSessionLifetimeMs
+    });
+    res.json({ token, name: lecturer.name, nidn: String(lecturer.nidn || '').trim(), expiresAt: Date.now() + dpaSessionLifetimeMs });
+  } catch (error) {
+    res.status(500).json({ message: 'Verifikasi DPA gagal.', error: error.message });
+  }
+});
+
+app.get('/api/public/dpa/requests', async (req, res) => {
+  const session = getDpaSession(req);
+  if (!session) return res.status(401).json({ message: 'Sesi DPA tidak berlaku. Silakan masuk kembali.' });
+  try {
+    const state = await get("SELECT value FROM app_state WHERE key = 'academic-workflows'");
+    const workflows = state ? JSON.parse(state.value) : {};
+    const requests = (Array.isArray(workflows.skripsiJudul) ? workflows.skripsiJudul : [])
+      .filter(item => isDpaRequestAssigned(item, session))
+      .map(publicDpaRequest);
+    res.json({ lecturer: { name: session.name, nidn: session.nidn }, requests });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memuat pengajuan DPA.', error: error.message });
+  }
+});
+
+app.post('/api/public/dpa/requests/:id/decision', async (req, res) => {
+  const session = getDpaSession(req);
+  if (!session) return res.status(401).json({ message: 'Sesi DPA tidak berlaku. Silakan masuk kembali.' });
+  const action = String(req.body.action || '').trim();
+  const note = String(req.body.note || '').trim();
+  if (!['approve', 'revision'].includes(action)) return res.status(400).json({ message: 'Aksi DPA tidak valid.' });
+  if (action === 'revision' && !note) return res.status(400).json({ message: 'Catatan revisi wajib diisi.' });
+  try {
+    const state = await get("SELECT value FROM app_state WHERE key = 'academic-workflows'");
+    if (!state) return res.status(404).json({ message: 'Pengajuan tidak ditemukan.' });
+    const workflows = JSON.parse(state.value);
+    const requests = Array.isArray(workflows.skripsiJudul) ? workflows.skripsiJudul : [];
+    const item = requests.find(record => String(record.id) === String(req.params.id));
+    if (!item || !isDpaRequestAssigned(item, session)) return res.status(404).json({ message: 'Pengajuan tidak ditemukan untuk DPA ini.' });
+    item.dpaStatus = action === 'approve' ? 'DISETUJUI' : 'REVISI';
+    item.dpaNote = action === 'revision' ? note : '';
+    item.dpaUpdatedAt = new Date().toISOString();
+    item.statusHistory = Array.isArray(item.statusHistory) ? item.statusHistory : [];
+    item.statusHistory.push({
+      status: item.dpaStatus,
+      label: action === 'approve' ? 'Disetujui DPA' : 'Revisi DPA',
+      actor: session.name,
+      source: 'DPA',
+      note: item.dpaNote,
+      timestamp: item.dpaUpdatedAt
+    });
+    await run(`UPDATE app_state SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = 'academic-workflows'`, [JSON.stringify(workflows)]);
+    res.json({ request: publicDpaRequest(item) });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal menyimpan keputusan DPA.', error: error.message });
+  }
+});
 app.get('/api/campus-identity', async (req, res) => {
   try {
     const row = await get('SELECT * FROM campus_identity WHERE id = 1');

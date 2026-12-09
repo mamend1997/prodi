@@ -81,6 +81,14 @@ Data akun nonaktif, dosen, instansi PPL, respons survei, dan pengajuan KKN/Sempr
 - Halaman Data Mahasiswa tidak memiliki panel filter kategori; tabel hanya menampilkan checkbox, nomor urut, nama, NIM, status, dan aksi.
 - Import CSV/XLS/XLSX menggunakan library SheetJS yang dimuat dari CDN; template Excel dapat diunduh langsung dari modal Import.
 
+## Dosen Pembimbing Akademik
+
+- Form admin dan portal Pengajuan Judul memilih DPA dari Data Dosen. Pencarian mulai setelah tiga karakter dan hanya menerima dosen aktif dengan nama serta NIDN.
+- Tombol **Portal Publik DPA** di sebelah Export mengatur slug portal, menyalin/membuka tautan, dan menampilkan QR Code.
+- Portal memverifikasi Nama Dosen dan NIDN ke master dosen sebelum meminta daftar pengajuan. Sesi verifikasi berlaku 30 menit; server hanya mengirim pengajuan yang ditugaskan kepada DPA tersebut.
+- Keputusan Setujui atau Revisi beserta catatan disimpan pada state `academic-workflows`, lalu tampil di tabel/detail admin dan Portal Cek Status.
+- API portal DPA: `POST /api/public/dpa/login`, `GET /api/public/dpa/requests`, dan `POST /api/public/dpa/requests/:id/decision`.
+
 Root `/` dialihkan ke `/dashboard`. Route tidak dikenal juga dialihkan ke `/dashboard`.
 
 ## Pemeriksaan Browser
