@@ -605,7 +605,12 @@ app.post('/api/lecturers/import', async (req, res) => {
 app.get('/api/app-state/:key', async (req, res) => {
   try {
     const row = await get('SELECT value FROM app_state WHERE key = ?', [req.params.key]);
-    res.json(row ? JSON.parse(row.value) : null);
+    const value = row ? JSON.parse(row.value) : null;
+    const allowedWorkflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir'];
+    const requestedKeys = String(req.query.keys || '').split(',').filter(key => allowedWorkflowKeys.includes(key));
+    res.json(requestedKeys.length && value && typeof value === 'object'
+      ? Object.fromEntries(requestedKeys.map(key => [key, value[key]]))
+      : value);
   } catch (error) {
     res.status(500).json({ message: 'Gagal memuat state.', error: error.message });
   }
