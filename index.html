@@ -2276,9 +2276,12 @@
 
     function normalizeSidangAkhirRecord(item) {
       const { jadwalSidang, ruangan, ketuaPenguji, anggotaPenguji, ...record } = item || {};
+      const judulRevisi = String(record.judulRevisi || '').trim();
       return {
         ...record,
         status: normalizeWorkflowStatus(record.status),
+        judul: judulRevisi || String(record.judul || '').trim(),
+        judulRevisi,
         gelombang: String(record.gelombang || '1'),
         penguji1: String(record.penguji1 || ketuaPenguji || '').trim(),
         penguji2: String(record.penguji2 || anggotaPenguji || '').trim(),
@@ -7426,7 +7429,12 @@
       const statusSlug = getPublicPortalSlugs(dataKey).status;
       mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${PublicPortalHeader(dataKey, 'submission')}<form id="public-workflow-form" oninput="saveGenericPublicDraft('${htmlEscape(dataKey)}')" onsubmit="submitPublicWorkflow(event,'${htmlEscape(dataKey)}')" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><section class="grid grid-cols-1 gap-4 sm:grid-cols-2">${fields}</section><div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onclick="clearGenericPublicDraft('${htmlEscape(dataKey)}')" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Bersihkan Draft</button><a href="/portal-status/${htmlEscape(statusSlug)}" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Cek Status</a><button type="submit" class="public-primary-action rounded-xl px-4 py-2.5 text-xs font-semibold">Kirim Pengajuan</button></div><p id="public-workflow-draft-saved" class="text-right text-[11px] text-slate-400" aria-live="polite"></p></form></div></div>`;
       if (dataKey === 'ppl') normalizePplWorkFields('public-ppl', draft);
-      if (dataKey === 'sidangAkhir' && draft.nim) updateSidangAkhirFields('public', draft.nim);
+      if (dataKey === 'sidangAkhir') {
+        const revisionInput = document.getElementById('public-judul-revisi');
+        if (revisionInput) revisionInput.value = String(draft.judulRevisi || '');
+        document.getElementById('public-judul-revisi-panel')?.classList.toggle('hidden', !String(draft.judulRevisi || '').trim());
+        if (draft.nim) updateSidangAkhirFields('public', draft.nim);
+      }
       stylePublicPortalActions(mainContent);
       refreshIcons();
     }
@@ -7467,7 +7475,7 @@
           buktiPembayaran: publicBuktiPembayaran || ''
         });
       }
-      if (dataKey === 'sidangAkhir') Object.assign(draft, { nim: read('public-nim'), nama: read('public-nama'), gelombang: read('public-sidang-sidang-gelombang') });
+      if (dataKey === 'sidangAkhir') Object.assign(draft, { nim: read('public-nim'), nama: read('public-nama'), gelombang: read('public-sidang-sidang-gelombang'), judulRevisi: read('public-judul-revisi') });
       if (dataKey === 'sidangAkhir') draft.sidangAkhirBerkas = { ...sidangAkhirFilesByTarget.public };
       try { localStorage.setItem(getGenericPublicDraftKey(dataKey), JSON.stringify(draft)); } catch {}
       const indicator = document.getElementById('public-workflow-draft-saved');
@@ -7528,7 +7536,8 @@
         const berkas = await getSidangAkhirBerkas('public');
         const missingUploads = getSidangAkhirMissingUploads(berkas);
         if (missingUploads.length) { showToast(`Lengkapi semua bukti gambar sebelum mengirim: ${missingUploads.join(', ')}.`, 'warning'); return; }
-        Object.assign(data, { judul: eligibility.title, pembimbing1: eligibility.pembimbing1, pembimbing2: eligibility.pembimbing2, gelombang, berkas, penguji1: '', penguji2: '', verificationValid: false });
+        const judulRevisi = getValue('public-judul-revisi');
+        Object.assign(data, { approvedTitle: eligibility.title, judulRevisi, judul: judulRevisi || eligibility.title, pembimbing1: eligibility.pembimbing1, pembimbing2: eligibility.pembimbing2, gelombang, berkas, penguji1: '', penguji2: '', verificationValid: false });
       } else {
                 if (!nim || !nama) { showToast('NIM dan Nama Mahasiswa wajib diisi.', 'warning'); return; }
         if (dataKey === 'ppl') {
@@ -8243,6 +8252,34 @@
         </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan Sidang Akhir', "clearServiceSelection('sidangAkhir')", "openBulkDeleteServiceConfirm('sidangAkhir')")}</div>`;
     }
 
+    const renderSidangAkhirTableViewWithoutTitle = renderSidangAkhirTableView;
+    renderSidangAkhirTableView = function (filteredList, rawList) {
+      const template = document.createElement('template');
+      template.innerHTML = renderSidangAkhirTableViewWithoutTitle(filteredList, rawList);
+      const table = template.content.querySelector('table');
+      const headers = [...(table?.querySelector('thead tr')?.children || [])];
+      const nameIndex = headers.findIndex(header => header.textContent.trim() === 'Nama Mahasiswa');
+      if (nameIndex < 0) return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
+      const titleHeader = document.createElement('th');
+      titleHeader.className = 'py-3.5 px-4';
+      titleHeader.textContent = 'Judul';
+      headers[nameIndex].after(titleHeader);
+      table.querySelectorAll('tbody tr').forEach((row, index) => {
+        const item = filteredList[index];
+        if (!item) {
+          row.querySelector('td[colspan]')?.setAttribute('colspan', '10');
+          return;
+        }
+        const titleCell = document.createElement('td');
+        titleCell.className = 'py-4 px-4 align-top text-sm text-slate-800';
+        titleCell.innerHTML = `<p class="min-w-[14rem] break-words font-medium leading-relaxed">${htmlEscape(item.judul || 'Belum Diisi')}</p>${String(item.judulRevisi || '').trim() ? '<span class="mt-1 inline-flex rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">Revisi</span>' : ''}`;
+        row.children[nameIndex].after(titleCell);
+      });
+      table.classList.remove('min-w-[1080px]');
+      table.classList.add('min-w-[1320px]');
+      return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
+    };
+
     function normalizeSidangAkhirSemproStatus(status) {
       return String(status || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/[\s_-]+/g, '');
     }
@@ -8302,10 +8339,31 @@
       return target === 'edit' ? 'sidang-akhir-edit' : target;
     }
 
-    function renderSidangAkhirReadonlyFields(target) {
+    function renderSidangAkhirTitleRevisionField(prefix, revision = '', itemId = '') {
+      const panelClass = String(revision || '').trim() ? '' : 'hidden';
+      const inputHandler = prefix === 'public'
+        ? `oninput="saveGenericPublicDraft('sidangAkhir')"`
+        : prefix === 'sidang-akhir-detail'
+          ? `data-item-id="${htmlEscape(itemId)}" oninput="handleSidangAkhirDetailInput('${htmlEscape(itemId)}')"`
+          : '';
+      return `<div class="mt-2"><button type="button" onclick="toggleSidangAkhirTitleRevision('${htmlEscape(prefix)}', true)" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"><i data-lucide="pencil-line" class="h-3.5 w-3.5"></i>Revisi Judul</button><div id="${htmlEscape(prefix)}-judul-revisi-panel" class="${panelClass} mt-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><label for="${htmlEscape(prefix)}-judul-revisi" class="block text-xs font-semibold text-slate-600">Judul Revisi<textarea id="${htmlEscape(prefix)}-judul-revisi" rows="3" ${inputHandler} class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Masukkan judul revisi">${htmlEscape(revision)}</textarea></label><button type="button" onclick="toggleSidangAkhirTitleRevision('${htmlEscape(prefix)}', false)" class="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"><i data-lucide="x" class="h-3.5 w-3.5"></i>Batalkan Revisi</button></div></div>`;
+    }
+
+    function toggleSidangAkhirTitleRevision(prefix, show) {
+      const panel = document.getElementById(`${prefix}-judul-revisi-panel`);
+      const input = document.getElementById(`${prefix}-judul-revisi`);
+      if (!panel || !input) return;
+      panel.classList.toggle('hidden', !show);
+      if (show) { input.focus(); return; }
+      input.value = '';
+      if (prefix === 'public') saveGenericPublicDraft('sidangAkhir');
+      if (prefix === 'sidang-akhir-detail' && input.dataset.itemId) handleSidangAkhirDetailInput(input.dataset.itemId);
+    }
+
+    function renderSidangAkhirReadonlyFields(target, item = {}) {
       const prefix = getSidangAkhirTargetPrefix(target);
       const nimId = target === 'edit' ? 'sidang-akhir-edit-nim' : target === 'public' ? 'public-nim-display' : 'layanan-mahasiswa-nim-display';
-      return `<div><label for="${nimId}" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="${nimId}" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"></div><div class="sm:col-span-2"><label for="${prefix}-judul" class="block text-xs font-semibold text-slate-600 mb-1.5">Judul</label><textarea id="${prefix}-judul" rows="3" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></textarea></div><div><label for="${prefix}-pembimbing1" class="block text-xs font-semibold text-slate-600 mb-1.5">Pembimbing Skripsi 1</label><input id="${prefix}-pembimbing1" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></div><div><label for="${prefix}-pembimbing2" class="block text-xs font-semibold text-slate-600 mb-1.5">Pembimbing Skripsi 2</label><input id="${prefix}-pembimbing2" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></div><p id="${prefix}-eligibility" role="status" class="hidden sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800"></p>`;
+      return `<div><label for="${nimId}" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="${nimId}" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"></div><div class="sm:col-span-2"><label for="${prefix}-judul" class="block text-xs font-semibold text-slate-600 mb-1.5">Judul</label><textarea id="${prefix}-judul" rows="3" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></textarea>${renderSidangAkhirTitleRevisionField(prefix, item.judulRevisi || '')}</div><div><label for="${prefix}-pembimbing1" class="block text-xs font-semibold text-slate-600 mb-1.5">Pembimbing Skripsi 1</label><input id="${prefix}-pembimbing1" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></div><div><label for="${prefix}-pembimbing2" class="block text-xs font-semibold text-slate-600 mb-1.5">Pembimbing Skripsi 2</label><input id="${prefix}-pembimbing2" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></div><p id="${prefix}-eligibility" role="status" class="hidden sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800"></p>`;
     }
 
     function getSidangAkhirImageDetails(file) {
@@ -8489,6 +8547,10 @@
       const input = document.getElementById(ids.input);
       const list = document.getElementById(ids.list);
       if (!input || !list) return;
+      if (input.dataset.initialNimSet !== 'true') {
+        input.dataset.initialNim = String(document.getElementById(ids.nim)?.value || '').trim();
+        input.dataset.initialNimSet = 'true';
+      }
       document.getElementById(ids.nim).value = '';
       document.getElementById(ids.nama).value = '';
       updateSidangAkhirFields(target, '');
@@ -8515,6 +8577,16 @@
       const input = document.getElementById(ids.input);
       const student = JSON.parse(input?.dataset.matches || '[]')[index];
       if (!input || !student || !getSidangAkhirSemproEligibility(student.nim).eligible) return;
+      const previousNim = String(input.dataset.selectedNim || input.dataset.initialNim || '').trim();
+      if (previousNim && previousNim !== String(student.nim)) {
+        const prefix = getSidangAkhirTargetPrefix(target);
+        const revision = document.getElementById(`${prefix}-judul-revisi`);
+        if (revision) {
+          revision.value = '';
+          document.getElementById(`${prefix}-judul-revisi-panel`)?.classList.add('hidden');
+        }
+      }
+      input.dataset.selectedNim = String(student.nim);
       document.getElementById(ids.nim).value = student.nim;
       document.getElementById(ids.nama).value = student.nama;
       input.value = `${student.nama} — ${student.nim}`;
@@ -8569,6 +8641,13 @@
       return `<label class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}<input id="${id}" list="${listId}" value="${htmlEscape(value || '')}" autocomplete="off" oninput="refreshSidangAkhirVerificationControls('${htmlEscape(itemId)}')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Ketik atau pilih nama penguji"><datalist id="${listId}">${names.map(name => `<option value="${htmlEscape(name)}"></option>`).join('')}</datalist></label>`;
     }
 
+    function renderSidangAkhirAdminExaminerFields(target, item = {}) {
+      const prefix = target === 'edit' ? 'sidang-akhir-edit' : 'layanan';
+      const names = getSidangAkhirExaminerNames(item);
+      const itemId = String(item.id || '');
+      return `${renderSidangAkhirExaminerField(`${prefix}-penguji1`, 'Penguji 1', item.penguji1 || '', itemId, names)}${renderSidangAkhirExaminerField(`${prefix}-penguji2`, 'Penguji 2', item.penguji2 || '', itemId, names)}`;
+    }
+
     function getSidangAkhirVerificationMissingFields(item) {
       const missing = [
         ['Nama Mahasiswa', item?.nama],
@@ -8605,13 +8684,54 @@
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-check" class="h-5 w-5"></i>';
       document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(status)}</div></div>${verified ? '<span class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">Verifikasi valid</span>' : ''}</div><dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><div><dt class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 text-sm font-semibold text-slate-900">${htmlEscape(item.nama || '-')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm text-slate-900">${htmlEscape(item.nim || '-')}</dd></div><div class="sm:col-span-2"><dt class="text-[11px] font-semibold text-slate-500">Judul</dt><dd class="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900">${htmlEscape(item.judul || 'Belum Diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Gelombang</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.gelombang ? getSidangAkhirGelombangLabel(item.gelombang) : 'Belum Ditentukan')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Pembimbing Skripsi 1</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Pembimbing Skripsi 2</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</dd></div></dl></section><section class="space-y-3"><h3 class="font-display text-xs font-bold text-slate-900">BERKAS SIDANG AKHIR</h3>${uploadCards}</section><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="font-display text-xs font-bold text-slate-900">PENGUJI &amp; VERIFIKASI</h3><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">${renderSidangAkhirExaminerField('sidang-akhir-detail-penguji1', 'Penguji 1', item.penguji1, item.id, examinerNames)}${renderSidangAkhirExaminerField('sidang-akhir-detail-penguji2', 'Penguji 2', item.penguji2, item.id, examinerNames)}</div><p id="sidang-akhir-verification-hint" class="mt-3 rounded-lg border px-3 py-2 text-[11px]"></p></section>${historyMarkup ? `<section class="rounded-xl border border-slate-200 p-4"><h3 class="text-xs font-bold text-slate-800">Riwayat Status</h3><ol class="mt-3 space-y-3">${historyMarkup}</ol></section>` : ''}</div>`;
       const canVerify = currentRole === 'kaprodi' || currentRole === 'staf';
+      const editable = canVerify && !finalized;
+      const titleRow = [...document.querySelectorAll('#modal-body dl > div')].find(row => row.querySelector('dt')?.textContent.trim() === 'Judul');
+      if (titleRow && editable) titleRow.innerHTML = `<dt class="text-[11px] font-semibold text-slate-500">Judul</dt><dd id="sidang-akhir-detail-current-title" class="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900">${htmlEscape(item.judul || 'Belum Diisi')}</dd>${renderSidangAkhirTitleRevisionField('sidang-akhir-detail', item.judulRevisi || '', item.id)}`;
       const verifyButton = canVerify && !verified && !finalized ? `<button id="sidang-akhir-verification-button" type="button" onclick="verifySidangAkhirValid('${htmlEscape(item.id)}')" ${missing.length ? 'disabled' : ''} class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Verifikasi Valid</button>` : '';
       const approvalButton = canVerify && !finalized ? verified ? `<button type="button" onclick="processSidangAkhirWorkflowAction('${htmlEscape(item.id)}','DISETUJUI')" class="btn-press rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white">Setujui</button>` : '<button type="button" disabled title="Lakukan Verifikasi Valid terlebih dahulu" class="btn-press rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-xs font-semibold text-slate-500 disabled:cursor-not-allowed">Setujui</button>' : '';
       const decisionButtons = canVerify && !finalized ? `<button type="button" onclick="openWorkflowNoteModal('sidangAkhir','${htmlEscape(item.id)}','REVISI')" class="btn-press rounded-xl border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900">Minta Revisi</button><button type="button" onclick="openWorkflowNoteModal('sidangAkhir','${htmlEscape(item.id)}','DITOLAK')" class="btn-press rounded-xl border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">Tolak</button>` : '';
-      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${verifyButton}${approvalButton}${decisionButtons}`;
+      const saveButton = editable ? `<button type="button" onclick="saveSidangAkhirDetailEdits('${htmlEscape(item.id)}')" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Simpan Perubahan</button>` : '';
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${saveButton}${verifyButton}${approvalButton}${decisionButtons}`;
       showModalElement();
       refreshSidangAkhirVerificationControls(item.id);
       refreshIcons();
+    }
+
+    function syncSidangAkhirDetailFields(item) {
+      const eligibility = getSidangAkhirSemproEligibility(item.nim);
+      const approvedTitle = String(item.approvedTitle || eligibility.title || item.judul || '').trim();
+      const judulRevisi = document.getElementById('sidang-akhir-detail-judul-revisi')?.value.trim() || '';
+      const penguji1 = document.getElementById('sidang-akhir-detail-penguji1')?.value.trim() || '';
+      const penguji2 = document.getElementById('sidang-akhir-detail-penguji2')?.value.trim() || '';
+      const changed = item.approvedTitle !== approvedTitle || item.judulRevisi !== judulRevisi
+        || item.judul !== (judulRevisi || approvedTitle) || item.penguji1 !== penguji1 || item.penguji2 !== penguji2;
+      Object.assign(item, { approvedTitle, judulRevisi, judul: judulRevisi || approvedTitle, penguji1, penguji2 });
+      if (changed) {
+        item.isVerifiedValid = false;
+        delete item.verifiedAt;
+      }
+      const title = document.getElementById('sidang-akhir-detail-current-title');
+      if (title) title.textContent = item.judul || 'Belum Diisi';
+      return changed;
+    }
+
+    function handleSidangAkhirDetailInput(itemId) {
+      const item = (appData.sidangAkhir || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      syncSidangAkhirDetailFields(item);
+      refreshSidangAkhirVerificationControls(itemId);
+    }
+
+    async function saveSidangAkhirDetailEdits(itemId) {
+      const item = (appData.sidangAkhir || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      syncSidangAkhirDetailFields(item);
+      try {
+        await saveAcademicWorkflows();
+        renderCurrentView(false);
+        await openSidangAkhirDetailModal(itemId);
+        showToast('Perubahan Sidang Akhir berhasil disimpan.', 'success');
+      } catch (error) { showToast(error.message, 'error'); }
     }
 
     function refreshSidangAkhirVerificationControls(itemId) {
@@ -8629,8 +8749,7 @@
     async function verifySidangAkhirValid(itemId) {
       const item = (appData.sidangAkhir || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
-      item.penguji1 = String(document.getElementById('sidang-akhir-detail-penguji1')?.value || '').trim();
-      item.penguji2 = String(document.getElementById('sidang-akhir-detail-penguji2')?.value || '').trim();
+      syncSidangAkhirDetailFields(item);
       const missing = getSidangAkhirVerificationMissingFields(item);
       if (missing.length) { showToast(`Lengkapi sebelum verifikasi: ${missing.join(', ')}.`, 'warning'); return; }
       await processSidangAkhirWorkflowAction(itemId, 'MENUNGGU_KAPRODI');
@@ -8683,7 +8802,7 @@
       sidangAkhirFileReadsByTarget.layanan = {};
       document.getElementById('modal-title').textContent = 'Tambah Pengajuan — Sidang Akhir';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="user-plus" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" onfocus="filterSidangAkhirMahasiswa('layanan', this.value)" oninput="filterSidangAkhirMahasiswa('layanan', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('layanan', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('layanan')}${renderSidangAkhirGelombangField('layanan', getSidangAkhirGelombangNumbers()[0] || '1', true)}${renderSidangAkhirUploadFields('layanan')}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" onfocus="filterSidangAkhirMahasiswa('layanan', this.value)" oninput="filterSidangAkhirMahasiswa('layanan', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('layanan', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('layanan')}${renderSidangAkhirAdminExaminerFields('layanan')}${renderSidangAkhirGelombangField('layanan', getSidangAkhirGelombangNumbers()[0] || '1', true)}${renderSidangAkhirUploadFields('layanan')}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveSidangAkhirSubmission('${htmlEscape(source)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Pengajuan</button>`;
       showModalElement();
       refreshIcons();
@@ -8701,7 +8820,10 @@
       const missingUploads = getSidangAkhirMissingUploads(berkas);
       if (missingUploads.length) { showToast(`Lengkapi semua bukti gambar sebelum menyimpan: ${missingUploads.join(', ')}.`, 'warning'); return; }
       if (rejectDuplicateWorkflowIdentity('sidangAkhir', nim, nama)) return;
-      const item = { id: `SIDANG-${Date.now()}`, nim, nama, judul: eligibility.title, gelombang, pembimbing1: eligibility.pembimbing1, pembimbing2: eligibility.pembimbing2, berkas, penguji1: '', penguji2: '', status: 'MENUNGGU_STAF', verificationValid: false, tanggalAjuan: new Date().toISOString(), statusHistory: [] };
+      const judulRevisi = String(document.getElementById('layanan-judul-revisi')?.value || '').trim();
+      const penguji1 = String(document.getElementById('layanan-penguji1')?.value || '').trim();
+      const penguji2 = String(document.getElementById('layanan-penguji2')?.value || '').trim();
+      const item = { id: `SIDANG-${Date.now()}`, nim, nama, approvedTitle: eligibility.title, judulRevisi, judul: judulRevisi || eligibility.title, gelombang, pembimbing1: eligibility.pembimbing1, pembimbing2: eligibility.pembimbing2, berkas, penguji1, penguji2, status: 'MENUNGGU_STAF', verificationValid: false, tanggalAjuan: new Date().toISOString(), statusHistory: [] };
       appendPortalStatusHistory(item, item.status, source === 'mandiri' ? nama : getApprovalActorName(), '', 'Pengajuan awal');
       appData.sidangAkhir.unshift(item);
       try {
@@ -8775,7 +8897,7 @@
     }
 
     async function openSidangAkhirEditModal(itemId) {
-      await loadSidangAkhirGelombangSettings();
+      await Promise.all([loadSidangAkhirGelombangSettings(), loadLecturersFromDatabase()]);
       const item = appData.sidangAkhir.find(record => record.id === itemId);
       if (!item) return;
       if (!guardWorkflowRecordMutation('sidangAkhir', itemId, 'mengedit')) return;
@@ -8783,7 +8905,7 @@
       sidangAkhirFileReadsByTarget.edit = {};
       document.getElementById('modal-title').textContent = 'Edit Pengajuan — Sidang Akhir';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="sm:col-span-2 relative" id="sidang-akhir-edit-mahasiswa-combobox"><label for="sidang-akhir-edit-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="sidang-akhir-edit-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sidang-akhir-edit-mahasiswa-list" onfocus="filterSidangAkhirMahasiswa('edit', this.value)" oninput="filterSidangAkhirMahasiswa('edit', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('edit', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="sidang-akhir-edit-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="sidang-akhir-edit-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="sidang-akhir-edit-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('edit')}${renderSidangAkhirGelombangField('edit-sidang', item.gelombang || '1', true)}${renderSidangAkhirUploadFields('edit', item.berkas || {})}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="sm:col-span-2 relative" id="sidang-akhir-edit-mahasiswa-combobox"><label for="sidang-akhir-edit-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="sidang-akhir-edit-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sidang-akhir-edit-mahasiswa-list" onfocus="filterSidangAkhirMahasiswa('edit', this.value)" oninput="filterSidangAkhirMahasiswa('edit', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('edit', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="sidang-akhir-edit-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="sidang-akhir-edit-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="sidang-akhir-edit-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('edit', item)}${renderSidangAkhirAdminExaminerFields('edit', item)}${renderSidangAkhirGelombangField('edit-sidang', item.gelombang || '1', true)}${renderSidangAkhirUploadFields('edit', item.berkas || {})}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveSidangAkhirEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Perubahan</button>`;
       showModalElement();
       const eligibility = updateSidangAkhirFields('edit', item.nim);
@@ -8814,13 +8936,21 @@
       const berkas = await getSidangAkhirBerkas('edit', item.berkas || {});
       const missingUploads = getSidangAkhirMissingUploads(berkas);
       if (missingUploads.length) { showToast(`Lengkapi semua bukti gambar sebelum menyimpan: ${missingUploads.join(', ')}.`, 'warning'); return; }
+      const judulRevisi = String(document.getElementById('sidang-akhir-edit-judul-revisi')?.value || '').trim();
+      const approvedTitle = eligibility.eligible ? eligibility.title : item.approvedTitle || item.judul;
+      const penguji1 = String(document.getElementById('sidang-akhir-edit-penguji1')?.value || '').trim();
+      const penguji2 = String(document.getElementById('sidang-akhir-edit-penguji2')?.value || '').trim();
       Object.assign(item, {
         nim,
         nama,
-        judul: eligibility.eligible ? eligibility.title : item.judul,
+        approvedTitle,
+        judulRevisi,
+        judul: judulRevisi || (eligibility.eligible ? eligibility.title : item.judul),
         gelombang: document.getElementById('edit-sidang-sidang-gelombang')?.value || item.gelombang || '1',
         pembimbing1: eligibility.eligible ? eligibility.pembimbing1 : item.pembimbing1,
         pembimbing2: eligibility.eligible ? eligibility.pembimbing2 : item.pembimbing2,
+        penguji1,
+        penguji2,
         berkas,
         status: 'MENUNGGU_STAF',
         verificationValid: false
