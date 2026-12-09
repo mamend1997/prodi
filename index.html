@@ -505,24 +505,49 @@
     }
 
     /* Print Styling untuk Dokumen Surat */
-    .document-kop { display: grid; grid-template-columns: 24mm 1fr; align-items: center; min-height: 28mm; text-align: center; }
-    .document-kop-logo { width: 22mm; height: 22mm; }
-    .document-kop-logo img { width: 100%; height: 100%; object-fit: contain; } 
+    .document-kop { display: grid; grid-template-columns: 80px 1fr; align-items: center; min-height: 80px; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+    .document-kop-logo { width: 80px; height: 80px; }
+    .document-kop-logo img,
+    .document-kop > img,
+    .document-kop .kop-logo { display: block; width: 80px; max-width: 80px; height: 80px; max-height: 80px; margin: 0 auto; object-fit: contain; }
+    .document-kop > img[alt="Kop surat"] { width: 100%; max-width: 190mm; height: 24mm; max-height: 24mm; grid-column: 1 / -1; }
     .document-kop-lines { line-height: 1.15; }
     .document-kop-image { text-align: center; }
-    .document-kop-image img { display: block; margin: auto; max-width: 100%; }
+    .document-kop-image img { display: block; margin: auto; max-width: 170mm; max-height: 24mm; object-fit: contain; }
     .document-kop-rule { border-top: 2px solid #111; border-bottom: 1px solid #111; height: 4px; margin: 2mm 0 7mm; }
     @media print {
+      @page { size: A4; margin: 12mm 14mm 15mm; }
+      html, body { width: 210mm; margin: 0; background: #fff; }
       body * { visibility: hidden; }
       #print-preview-area, #print-preview-area * { visibility: visible; }
       #print-preview-area {
         position: fixed;
         left: 0;
         top: 0;
-        width: 100%;
+        width: 190mm;
+        min-height: 0;
         background: white;
-        padding: 20px;
+        padding: 0;
       }
+      .document-kop,
+      .kop-rule,
+      .document-sign,
+      .sign-block,
+      .attachment-sign,
+      .sign-block { break-inside: avoid; page-break-inside: avoid; }
+      .document-kop,
+      .document-kop *,
+      #print-preview-area,
+      #print-preview-area * {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .document-kop { grid-template-columns: 80px 1fr; min-height: 80px; }
+      .document-kop > img,
+      .document-kop .kop-logo,
+      .document-kop-logo img,
+      .document-kop img { width: 80px !important; max-width: 80px !important; height: 80px !important; max-height: 80px !important; object-fit: contain !important; }
+      .document-kop > img[alt="Kop surat"] { width: 100% !important; max-width: 190mm !important; height: 24mm !important; max-height: 24mm !important; }
     }
   </style>
 </head>
@@ -1916,8 +1941,8 @@
       const values = getPersuratanPlaceholderValues(slug, record);
       const body = resolvePersuratanTemplate(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug), values);
       const content = slug === 'formulir-ijazah'
-        ? `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Formulir Ijazah')}</title><style>@page{size:A4;margin:10mm}body{font-family:'Times New Roman',serif;color:#111;font-size:9pt;line-height:1.25}main{max-width:190mm;margin:0 auto}.document-kop{margin-bottom:4mm}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}</style></head><body><main>${renderKopHtml()}${body}</main></body></html>`
-        : `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat')}</title><style>body{font-family:'Times New Roman',serif;color:#111;line-height:1.6}main{max-width:760px;margin:0 auto;padding:24px}.kop{text-align:center}.body{margin-top:28px}.signature{text-align:center;margin:48px auto 0}</style></head><body><main>${renderKopHtml()}<div class="body">${body}</div><div class="signature">${htmlEscape(values.tanggal_surat)}<br><br><br><strong>${htmlEscape(values.nama_penandatangan)}</strong></div></main></body></html>`;
+        ? `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Formulir Ijazah')}</title><style>@page{size:A4;margin:12mm 14mm 15mm}body{font-family:'Times New Roman',serif;color:#111;font-size:9pt;line-height:1.25;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;margin-bottom:4mm;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:100%!important;max-width:190mm!important;height:24mm!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}</style></head><body><main>${renderKopHtml()}${body}</main></body></html>`
+        : `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat')}</title><style>@page{size:A4;margin:12mm 14mm 15mm}body{font-family:'Times New Roman',serif;color:#111;line-height:1.6;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:100%!important;max-width:190mm!important;height:24mm!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.kop{text-align:center}.body{margin-top:28px}.signature{text-align:center;margin:48px auto 0;break-inside:avoid}</style></head><body><main>${renderKopHtml()}<div class="body">${body}</div><div class="signature">${htmlEscape(values.tanggal_surat)}<br><br><br><strong>${htmlEscape(values.nama_penandatangan)}</strong></div></main></body></html>`;
       if (format === 'word') {
         const url = URL.createObjectURL(new Blob(['\ufeff', content], { type: 'application/msword;charset=utf-8' }));
         const link = document.createElement('a');
@@ -4064,7 +4089,7 @@
     function renderKopSettingsEditor() {
       const rowFields = kopSettings.rows.map((row, index) => `<fieldset class="grid grid-cols-1 sm:grid-cols-12 gap-3 p-3 border border-slate-200 rounded-lg"><legend class="px-1 text-xs font-semibold text-slate-600">Baris ${index + 1}</legend><input data-kop-row="${index}" data-kop-key="text" value="${htmlEscape(row.text)}" oninput="updateKopPreview()" placeholder="Teks kop" class="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-200 text-sm"><select data-kop-row="${index}" data-kop-key="font" onchange="updateKopPreview()" class="sm:col-span-2 px-2 py-2 rounded-lg border border-slate-200 text-sm">${['Times New Roman','Arial','Calibri','Georgia','Helvetica'].map(font => `<option ${row.font === font ? 'selected' : ''}>${font}</option>`).join('')}</select><label class="sm:col-span-1 text-xs text-slate-500">pt<input data-kop-row="${index}" data-kop-key="size" type="number" min="8" max="20" value="${Number(row.size) || 10}" oninput="updateKopPreview()" class="mt-1 w-full px-2 py-2 rounded-lg border border-slate-200"></label><select data-kop-row="${index}" data-kop-key="style" onchange="updateKopPreview()" class="sm:col-span-2 px-2 py-2 rounded-lg border border-slate-200 text-sm"><option value="regular" ${row.style === 'regular' ? 'selected' : ''}>Reguler</option><option value="bold" ${row.style === 'bold' ? 'selected' : ''}>Bold</option><option value="italic" ${row.style === 'italic' ? 'selected' : ''}>Italic</option></select><label class="sm:col-span-3 flex items-center gap-2 text-xs text-slate-500">Warna<input data-kop-row="${index}" data-kop-key="color" type="color" value="${/^#[0-9a-f]{6}$/i.test(row.color) ? row.color : '#000000'}" oninput="updateKopPreview()" class="h-9 w-12"></label></fieldset>`).join('');
       return `<div class="space-y-5"><div class="flex flex-wrap gap-2"><button onclick="setKopMode('image')" class="px-4 py-2.5 rounded-lg border text-sm font-semibold ${kopSettings.mode === 'image' ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'}">Mode A · Gambar kop lengkap</button><button onclick="setKopMode('lines')" class="px-4 py-2.5 rounded-lg border text-sm font-semibold ${kopSettings.mode === 'lines' ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'}">Mode B · Logo + 5 baris</button></div>
-        ${kopSettings.mode === 'image' ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div><label class="block text-xs font-semibold mb-2">Gambar kop utuh (PNG/JPG/WEBP)</label><input type="file" accept="image/png,image/jpeg,image/webp" onchange="handleDocumentImageUpload(this,'fullKop')" class="block w-full text-xs"><div class="mt-3 min-h-20 border border-slate-200 p-2 flex items-center justify-center">${kopSettings.fullImage ? `<img src="${kopSettings.fullImage}" style="width:${kopSettings.width}%;height:${kopSettings.height}cm;object-fit:contain">` : '<span class="text-xs text-slate-400">Belum ada gambar kop</span>'}</div><button onclick="resetDocumentImage('fullKop')" class="mt-2 text-xs text-rose-600">Hapus / Reset gambar</button></div><div class="grid grid-cols-2 gap-3"><label class="text-xs font-semibold">Lebar (%)<input data-kop-size="width" type="number" min="30" max="100" value="${kopSettings.width}" oninput="updateKopPreview()" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200"></label><label class="text-xs font-semibold">Tinggi (cm)<input data-kop-size="height" type="number" min="1" max="8" step="0.1" value="${kopSettings.height}" oninput="updateKopPreview()" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200"></label></div></div>` : `<div class="space-y-3"><div><label class="block text-xs font-semibold mb-2">Logo institusi</label><input type="file" accept="image/png,image/jpeg,image/webp" onchange="handleDocumentImageUpload(this,'logo')" class="block w-full text-xs"><div class="mt-2 flex items-center gap-3"><div class="w-16 h-16 border border-slate-200 p-1">${kopSettings.logo ? `<img src="${kopSettings.logo}" class="w-full h-full object-contain">` : '<span class="text-[10px] text-slate-400">Logo</span>'}</div><button onclick="resetDocumentImage('logo')" class="text-xs text-rose-600">Hapus / Reset logo</button></div></div>${rowFields}</div>`}
+        ${kopSettings.mode === 'image' ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div><label class="block text-xs font-semibold mb-2">Gambar kop utuh (PNG/JPG/WEBP)</label><input type="file" accept="image/png,image/jpeg,image/webp" onchange="handleDocumentImageUpload(this,'fullKop')" class="block w-full text-xs"><div class="mt-3 min-h-20 border border-slate-200 p-2 flex items-center justify-center">${kopSettings.fullImage ? `<img src="${kopSettings.fullImage}" style="width:${Math.min(100, Math.max(30, Number(kopSettings.width) || 100))}%;max-width:190mm;height:${Math.min(2.4, Math.max(1, Number(kopSettings.height) || 2.4))}cm;max-height:24mm;object-fit:contain">` : '<span class="text-xs text-slate-400">Belum ada gambar kop</span>'}</div><button onclick="resetDocumentImage('fullKop')" class="mt-2 text-xs text-rose-600">Hapus / Reset gambar</button></div><div class="grid grid-cols-2 gap-3"><label class="text-xs font-semibold">Lebar (%)<input data-kop-size="width" type="number" min="30" max="100" value="${Math.min(100, Math.max(30, Number(kopSettings.width) || 100))}" oninput="updateKopPreview()" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200"></label><label class="text-xs font-semibold">Tinggi (cm)<input data-kop-size="height" type="number" min="1" max="2.4" step="0.1" value="${Math.min(2.4, Math.max(1, Number(kopSettings.height) || 2.4))}" oninput="updateKopPreview()" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200"></label></div></div>` : `<div class="space-y-3"><div><label class="block text-xs font-semibold mb-2">Logo institusi</label><input type="file" accept="image/png,image/jpeg,image/webp" onchange="handleDocumentImageUpload(this,'logo')" class="block w-full text-xs"><div class="mt-2 flex items-center gap-3"><div class="w-16 h-16 border border-slate-200 p-1">${kopSettings.logo ? `<img src="${kopSettings.logo}" class="w-full h-full object-contain">` : '<span class="text-[10px] text-slate-400">Logo</span>'}</div><button onclick="resetDocumentImage('logo')" class="text-xs text-rose-600">Hapus / Reset logo</button></div></div>${rowFields}</div>`}
         <div class="mt-4 border border-slate-200 bg-white p-4"><h3 class="text-xs uppercase font-bold tracking-wide text-slate-500 mb-3">Pratinjau langsung</h3><div id="kop-live-preview">${renderKopHtml()}</div></div><div class="flex flex-wrap justify-end gap-2"><button onclick="resetKopSettings()" class="px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-semibold">Reset Default</button><button onclick="saveDocumentSettings('kop')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-700 text-white text-sm font-semibold"><i data-lucide="save" class="w-4 h-4"></i>Simpan Kop</button></div></div>`;
     }
 
@@ -4079,7 +4104,10 @@
 
     function readKopSettingsForm() {
       document.querySelectorAll('[data-kop-row]').forEach(input => { kopSettings.rows[Number(input.dataset.kopRow)][input.dataset.kopKey] = input.dataset.kopKey === 'size' ? Math.min(20, Math.max(8, Number(input.value) || 10)) : input.value; });
-      document.querySelectorAll('[data-kop-size]').forEach(input => { kopSettings[input.dataset.kopSize] = Number(input.value) || (input.dataset.kopSize === 'height' ? 2.4 : 100); });
+      document.querySelectorAll('[data-kop-size]').forEach(input => {
+        if (input.dataset.kopSize === 'width') kopSettings.width = Math.min(100, Math.max(30, Number(input.value) || 100));
+        if (input.dataset.kopSize === 'height') kopSettings.height = Math.min(2.4, Math.max(1, Number(input.value) || 2.4));
+      });
     }
 
     function updateTemplatePreview() { readSkPplTemplateForm(); }
@@ -10670,7 +10698,7 @@
         };
         let rowCursor = 1;
         const fullKopEmbedded = kopSettings.mode === 'image' && kopSettings.fullImage
-          && addImage(fullKopImage, { tl: { col: 0, row: 0 }, ext: { width: 920 * Math.min(100, Number(kopSettings.width) || 100) / 100, height: Math.max(70, (Number(kopSettings.height) || 2.4) * 37.8) } });
+          && addImage(fullKopImage, { tl: { col: 0, row: 0 }, ext: { width: 920 * Math.min(100, Math.max(30, Number(kopSettings.width) || 100)) / 100, height: Math.min(91, Math.max(38, (Number(kopSettings.height) || 2.4) * 37.8)) } });
         if (fullKopEmbedded) {
           for (let row = 1; row <= 6; row++) worksheet.getRow(row).height = 18;
           rowCursor = 7;
@@ -10776,7 +10804,7 @@
         };
         const headerChildren = [];
         if (kopSettings.mode === 'image' && kopSettings.fullImage) {
-          const image = imageRun(fullKopImage, 680 * Math.min(100, Number(kopSettings.width) || 100) / 100, Math.max(50, (Number(kopSettings.height) || 2.4) * 37.8));
+          const image = imageRun(fullKopImage, 680 * Math.min(100, Math.max(30, Number(kopSettings.width) || 100)) / 100, Math.min(91, Math.max(38, (Number(kopSettings.height) || 2.4) * 37.8)));
           if (image) headerChildren.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [image] }));
         }
         if (!headerChildren.length) {
@@ -10881,7 +10909,11 @@
     }
 
     function renderKopHtml() {
-      if (kopSettings.mode === 'image' && kopSettings.fullImage) return `<div class="document-kop"><img src="${htmlEscape(kopSettings.fullImage)}" alt="Kop surat" style="width:${Math.min(100, Number(kopSettings.width) || 100)}%;height:${Math.max(1, Number(kopSettings.height) || 2.4)}cm;object-fit:contain"></div>`;
+      if (kopSettings.mode === 'image' && kopSettings.fullImage) {
+        const width = Math.min(100, Math.max(30, Number(kopSettings.width) || 100));
+        const height = Math.min(2.4, Math.max(1, Number(kopSettings.height) || 2.4));
+        return `<div class="document-kop"><img src="${htmlEscape(kopSettings.fullImage)}" alt="Kop surat" style="width:${width}%;max-width:190mm;height:${height}cm;max-height:24mm;object-fit:contain"></div>`;
+      }
       const logoUrl = kopSettings.logo || prodiIdentity.logoUrl || '';
       const logo = logoUrl ? `<img src="${htmlEscape(logoUrl)}" alt="Logo institusi" class="kop-logo">` : '';
       const configuredRows = kopSettings.rows || defaultKopSettings.rows;
@@ -10908,7 +10940,7 @@
     }
 
     function getPplDocumentStyles(landscape = false) {
-      return `<style>@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:18mm 18mm 20mm}*{box-sizing:border-box}body{font-family:"Times New Roman",serif;color:#111;font-size:11pt}.document-page{max-width:100%;margin:0 auto}.document-kop{display:flex;align-items:center;justify-content:center;gap:12px;text-align:center}.kop-logo{width:20mm;height:20mm;object-fit:contain}.kop-lines{flex:1}.kop-lines p{margin:0 0 2px;line-height:1.15}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.document-title{text-align:center;font-size:14pt;font-weight:bold;margin:0 0 12px}.document-subtitle{text-align:center;font-size:11pt;font-weight:bold;margin:0 0 16px}.document-body p{line-height:1.45;text-align:justify;margin:5px 0}.document-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:10pt}.document-table th,.document-table td{border:1px solid #222;padding:6px;vertical-align:top}.document-table th{text-align:center;font-weight:bold}.document-sign{width:45%;margin:26px 0 0 auto;text-align:center;line-height:1.4;break-inside:avoid}.document-sign .sign-space{height:22mm;display:flex;align-items:center;justify-content:center}.document-sign img{max-width:42mm;max-height:20mm;object-fit:contain}.document-legal{margin:8px 0}.document-legal h3{margin:12px 0 4px;font-size:11pt}.document-legal ol{padding-left:22px;margin:4px 0}.document-legal li{padding-left:3px;margin:3px 0;line-height:1.35}</style>`;
+      return `<style>@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:12mm 14mm 15mm}*{box-sizing:border-box}body{font-family:"Times New Roman",serif;color:#111;font-size:11pt;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.document-page{max-width:100%;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;gap:12px;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:100%;max-width:190mm;height:24mm;max-height:24mm;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px;line-height:1.15}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.document-title{text-align:center;font-size:14pt;font-weight:bold;margin:0 0 12px}.document-subtitle{text-align:center;font-size:11pt;font-weight:bold;margin:0 0 16px}.document-body p{line-height:1.45;text-align:justify;margin:5px 0}.document-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:10pt}.document-table th,.document-table td{border:1px solid #222;padding:6px;vertical-align:top}.document-table th{text-align:center;font-weight:bold}.document-sign{width:45%;margin:26px 0 0 auto;text-align:center;line-height:1.4;break-inside:avoid}.document-sign .sign-space{height:22mm;display:flex;align-items:center;justify-content:center}.document-sign img{max-width:42mm;max-height:20mm;object-fit:contain}.document-legal{margin:8px 0}.document-legal h3{margin:12px 0 4px;font-size:11pt}.document-legal ol{padding-left:22px;margin:4px 0}.document-legal li{padding-left:3px;margin:3px 0;line-height:1.35}</style>`;
     }
 
     function buildPplAppointmentDocumentHtml(pplId, agendaNumber = '') {
@@ -11734,6 +11766,8 @@
     };
     let skPplTemplate = JSON.parse(localStorage.getItem('pundakprodi-sk-ppl-template') || 'null') || structuredClone(defaultSkPplTemplate);
     let kopSettings = JSON.parse(localStorage.getItem('pundakprodi-kop-settings') || 'null') || structuredClone(defaultKopSettings);
+    kopSettings.width = Math.min(100, Math.max(30, Number(kopSettings.width) || 100));
+    kopSettings.height = Math.min(2.4, Math.max(1, Number(kopSettings.height) || 2.4));
     let attendanceTemplate = JSON.parse(localStorage.getItem('pundakprodi-attendance-template') || 'null') || structuredClone(defaultAttendanceTemplate);
     let documentSettingsLoaded = false;
     let documentSettingsLoading = null;
@@ -11743,6 +11777,8 @@
       skPplTemplate = { ...structuredClone(defaultSkPplTemplate), ...(stored.skPplTemplate || {}) };
       kopSettings = { ...structuredClone(defaultKopSettings), ...(stored.kopSettings || {}) };
       attendanceTemplate = { ...structuredClone(defaultAttendanceTemplate), ...(stored.attendanceTemplate || {}) };
+      kopSettings.width = Math.min(100, Math.max(30, Number(kopSettings.width) || 100));
+      kopSettings.height = Math.min(2.4, Math.max(1, Number(kopSettings.height) || 2.4));
       kopSettings.rows = Array.from({ length: 5 }, (_, index) => ({ ...defaultKopSettings.rows[index], ...(stored.kopSettings?.rows?.[index] || {}) }));
     }
 
