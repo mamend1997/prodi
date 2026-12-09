@@ -27,18 +27,24 @@ Secara lokal database dibuat di `data/pundakprodi.db`. Pada Railway:
 2. Tambahkan variabel:
    - `SQLITE_DIR=/data`
    - `SQLITE_PATH=/data/pundakprodi.db`
-3. Deploy aplikasi. Server akan membuat tabel dan akun seed secara otomatis.
+3. Deploy aplikasi. Server membuat tabel dan membersihkan fixture demo versi lama satu kali. Akun bootstrap hanya dibuat saat database benar-benar baru.
 
 Sesi aplikasi disimpan di `sessionStorage` browser dan divalidasi ulang dari status akun SQLite saat refresh. Logout mengubah status sesi database dan menghapus sesi browser.
 
 Variabel Railway `ADMIN_USERNAME` dan `ADMIN_PASSWORD` dipakai untuk sinkronisasi akun Operator/Staf saat server mulai. Jika variabel belum ada, gunakan username `operator` dan password `123456`.
 
-Akun awal:
+Pada database yang benar-benar baru, akun bootstrap awal:
 
 - Kaprodi: `kaprodi` / `123456`
 - Operator: `operator` / `123456`
 
 Password disimpan sebagai bcrypt hash. Data akun CRUD menggunakan tabel SQLite `accounts`.
+
+Data mahasiswa, dosen, instansi, workflow, survei, dan log aktivitas tidak diisi dengan data contoh. Record lama yang memiliki ID fixture demo dibersihkan satu kali saat migrasi.
+
+## Kotak Sampah
+
+Data akun nonaktif, dosen, instansi PPL, respons survei, dan pengajuan KKN/Sempro/Sidang Akhir yang dihapus disimpan di tab **Pengaturan > Kotak Sampah**. Data dapat dipulihkan atau dihapus permanen. Pemulihan akun meminta kata sandi baru. Kotak Sampah tersimpan pada `app_state` SQLite, sehingga gunakan volume persisten Railway agar isinya bertahan setelah redeploy.
 
 ## API Utama
 

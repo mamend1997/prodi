@@ -753,7 +753,7 @@
           <div class="relative">
             <button id="profile-trigger" onclick="toggleProfileDropdown(event)" class="btn-press flex items-center gap-2.5 pl-2 pr-1.5 py-1.5 rounded-xl border border-transparent hover:border-slate-200 hover:bg-slate-50 transition-all" aria-label="Menu profil" aria-expanded="false">
               <div class="hidden sm:block text-right">
-                <p id="topbar-user-name" class="text-xs font-bold text-slate-900">Dr. Hendra Wijaya, M.Kom.</p>
+                <p id="topbar-user-name" class="text-xs font-bold text-slate-900">Pengguna</p>
                 <p id="topbar-user-nip" class="text-[11px] text-slate-500">NIP. 198204122008011009</p>
               </div>
               <div id="topbar-user-avatar" class="w-9 h-9 rounded-full bg-emerald-50 text-emerald-800 font-bold text-xs flex items-center justify-center border border-emerald-200">HW</div>
@@ -915,6 +915,8 @@
     let prodiIdentityLoaded = false;
     let settingsTab = 'campus';
     let pendingBackupRestore = null;
+    let trashItems = [];
+    let trashLoaded = false;
     let printTemplateTab = 'sk-ppl';
     let selectedLecturerIds = new Set();
     let selectedMahasiswaIds = new Set();
@@ -1129,11 +1131,7 @@
     let selectedServiceIds = {};
     let selectedSuratMonitoringIds = new Set();
     let selectedInstansiIds = new Set();
-    let instansiPpl = [
-      { id: 'INST-001', nama: 'PT Telkom Indonesia (Divisi Digital Service)', lokasi: 'Bandung, Jawa Barat', picName: 'Budi Santoso', picPhone: '081234567890', kuota: 20 },
-      { id: 'INST-002', nama: 'Dinas Komunikasi dan Informatika Kab. Ciamis', lokasi: 'Ciamis, Jawa Barat', picName: 'Siti Nurhayati', picPhone: '081234567891', kuota: 15 },
-      { id: 'INST-003', nama: 'Bank Rakyat Indonesia (Kanwil Jawa Barat)', lokasi: 'Bandung, Jawa Barat', picName: 'Ahmad Fauzi', picPhone: '081234567892', kuota: 10 }
-    ];
+    let instansiPpl = [];
 
     function normalizeInstansiPpl(item) {
       let picName = String(item?.picName || item?.namaPic || '').trim();
@@ -1160,16 +1158,8 @@
     }
     let publicPortalLinks = {};
     let publicStatusSelections = {};
-    let kknLocationOptions = JSON.parse(localStorage.getItem('pundakprodi-kkn-locations') || 'null') || [
-      'Desa Panjalu, Kec. Panjalu, Kab. Ciamis',
-      'Desa Kawali, Kec. Kawali, Kab. Ciamis',
-      'Desa Sindangkasih, Kec. Sindangkasih, Kab. Ciamis'
-    ];
-    let kknGroupOptions = JSON.parse(localStorage.getItem('pundakprodi-kkn-groups') || 'null') || [
-      'Kelompok 02 (12 Mahasiswa)',
-      'Kelompok 04 (12 Mahasiswa)',
-      'Kelompok 07 (11 Mahasiswa)'
-    ];
+    let kknLocationOptions = (JSON.parse(localStorage.getItem('pundakprodi-kkn-locations') || 'null') || []).filter(value => !['Desa Panjalu, Kec. Panjalu, Kab. Ciamis', 'Desa Kawali, Kec. Kawali, Kab. Ciamis', 'Desa Sindangkasih, Kec. Sindangkasih, Kab. Ciamis'].includes(value));
+    let kknGroupOptions = (JSON.parse(localStorage.getItem('pundakprodi-kkn-groups') || 'null') || []).filter(value => !['Kelompok 02 (12 Mahasiswa)', 'Kelompok 04 (12 Mahasiswa)', 'Kelompok 07 (11 Mahasiswa)'].includes(value));
     let pplPaymentProofDraft = null;
     let pplSelectedMahasiswa = null;
     let pplSelectedInstansi = null;
@@ -1263,45 +1253,15 @@
     let satisfactionSurveyFilters = { semester: 'ALL', academicYear: 'ALL', search: '' };
     let satisfactionSurveySelectedIds = new Set();
 
-    function createSatisfactionSurveySeedResponses() {
-      const profiles = [
-        { semester: 'Ganjil', academicYear: '2025/2026', base: [4, 4, 4, 3] },
-        { semester: 'Genap', academicYear: '2025/2026', base: [4, 5, 4, 4] },
-        { semester: 'Ganjil', academicYear: '2026/2027', base: [4, 4, 3, 4] },
-        { semester: 'Genap', academicYear: '2026/2027', base: [5, 4, 4, 4] }
-      ];
-      const suggestions = [
-        { program: 'Informasi jadwal akademik dapat diumumkan lebih awal.', dosen: 'Pertahankan umpan balik tugas yang teratur.', staf: 'Perluas jam layanan administrasi pada masa KRS.', fasilitas: 'Tambahkan titik akses Wi-Fi di area belajar.' },
-        { program: 'Layanan bimbingan akademik sangat membantu.', dosen: 'Tambahkan contoh praktik pada materi.', staf: 'Pertahankan pelayanan yang ramah.', fasilitas: 'Perawatan proyektor kelas perlu dijadwalkan.' },
-        { program: 'Mohon sediakan panduan prosedur akademik yang ringkas.', dosen: 'Diskusi kelas membantu memahami materi.', staf: 'Informasi persyaratan administrasi sudah jelas.', fasilitas: 'Kursi di beberapa ruang kelas perlu diperbarui.' },
-        { program: 'Proses akademik berjalan baik.', dosen: 'Metode pembelajaran cukup bervariasi.', staf: 'Sediakan kanal informasi layanan terpusat.', fasilitas: 'Fasilitas laboratorium mendukung praktik.' }
-      ];
-      return Array.from({ length: 16 }, (_, index) => {
-        const profile = profiles[index % profiles.length];
-        const scores = Object.fromEntries(satisfactionSurveySections.map((section, sectionIndex) => [
-          section.key,
-          section.questions.map((_, questionIndex) => Math.max(1, Math.min(5, profile.base[sectionIndex] + ((index + questionIndex) % 3 === 0 ? -1 : (index + questionIndex) % 3 === 1 ? 0 : 1))))
-        ]));
-        return {
-          id: `SURVEI-DEMO-${String(index + 1).padStart(3, '0')}`,
-          semester: profile.semester,
-          academicYear: profile.academicYear,
-          scores,
-          suggestions: { ...suggestions[index % suggestions.length] },
-          submittedAt: new Date(Date.UTC(2025 + Math.floor(index / 8), (index * 2) % 12, 4 + index)).toISOString()
-        };
-      });
-    }
-
     async function loadStudentSatisfactionSurveyData() {
       if (satisfactionSurveyLoaded) return satisfactionSurveyResponses;
       if (satisfactionSurveyLoading) return satisfactionSurveyLoading;
       satisfactionSurveyLoading = (async () => {
         try {
           const stored = await apiRequest('/api/app-state/student-satisfaction-surveys');
-          satisfactionSurveyResponses = Array.isArray(stored) && stored.length ? stored : createSatisfactionSurveySeedResponses();
+          satisfactionSurveyResponses = Array.isArray(stored) ? stored : [];
         } catch {
-          if (!satisfactionSurveyResponses.length) satisfactionSurveyResponses = createSatisfactionSurveySeedResponses();
+          satisfactionSurveyResponses = [];
         }
         satisfactionSurveyLoaded = true;
         satisfactionSurveyLoading = null;
@@ -1425,7 +1385,10 @@
     function openDeleteSelectedStudentSurveys() {
       const count = satisfactionSurveySelectedIds.size;
       if (!count) return;
-      openConfirmModal('Hapus Respon Survei Terpilih', `${count} hasil survei akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`, 'Hapus Terpilih', async () => {
+      openConfirmModal('Hapus Respon Survei Terpilih', `Pindahkan ${count} hasil survei ke Kotak Sampah?`, 'Hapus Terpilih', async () => {
+        const removed = satisfactionSurveyResponses.filter(response => satisfactionSurveySelectedIds.has(response.id));
+        try { await moveItemsToTrash('survey', 'Hasil Survei', removed); }
+        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         satisfactionSurveyResponses = satisfactionSurveyResponses.filter(response => !satisfactionSurveySelectedIds.has(response.id));
         satisfactionSurveySelectedIds.clear();
         try { await saveStudentSatisfactionSurveyData(); } catch (error) { showToast(`Penghapusan tersimpan sementara, sinkronisasi server gagal: ${error.message}`, 'warning'); }
@@ -1620,19 +1583,15 @@
     };
 
     let activeProfile = {
-      name: 'Dr. Hendra Wijaya, M.Kom.',
-      username: 'kaprodi',
-      password: '123456',
-      position: 'Ketua Program Studi',
-      initials: 'HW',
+      name: '',
+      username: '',
+      position: '',
+      initials: '',
       photoUrl: '',
       status: 'Sesi aktif'
     };
 
-    let accountProfiles = [
-      { role: 'kaprodi', roleLabel: 'Kaprodi', name: 'H. Udin Zaenudin', username: 'kaprodi', position: 'Ketua Program Studi', initials: 'UZ', photoUrl: '', status: 'Sesi aktif' },
-      { role: 'staf', roleLabel: 'Staf Prodi', name: 'Rian Hidayat, S.Kom.', username: 'operator', position: 'Staf Administrasi / Operator Prodi', initials: 'RH', photoUrl: '', status: 'Tidak aktif' }
-    ];
+    let accountProfiles = [];
 
     async function apiRequest(url, options = {}) {
       const response = await fetch(url, {
@@ -1813,7 +1772,7 @@
 
     function renderPersuratanTemplateEditor(slug) {
       const template = getPersuratanTemplate(slug);
-      const sampleValues = getPersuratanPlaceholderValues(slug, { nama: 'Nadia Putri Maharani', nim: '230101014', nomor: getNextPersuratanNumber(slug) });
+      const sampleValues = getPersuratanPlaceholderValues(slug, { nama: 'Nama Mahasiswa', nim: 'NIM', nomor: getNextPersuratanNumber(slug) });
       const preview = resolvePersuratanTemplate(template, sampleValues);
       return `<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Edit Format</h3><p class="mt-1 text-xs text-slate-500">Format tersimpan per jenis surat dan digunakan saat ekspor.</p></div><div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_270px]"><div class="min-w-0 p-3 sm:p-4"><div class="mb-3 flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-[#f7fcf9] p-2"><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('bold')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold">B</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('italic')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs italic">I</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('underline')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs underline">U</button><span class="mx-1 border-l border-slate-200"></span><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyLeft')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Rata kiri</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyCenter')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Tengah</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyRight')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Rata kanan</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('insertUnorderedList')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Daftar</button></div><div id="persuratan-template-editor" contenteditable="true" role="textbox" aria-label="Editor format surat" onkeyup="rememberPersuratanEditorSelection()" onmouseup="rememberPersuratanEditorSelection()" oninput="rememberPersuratanEditorSelection();updatePersuratanTemplatePreview()" class="min-h-[420px] rounded-lg border border-slate-300 bg-white p-5 text-sm leading-7 text-slate-800 outline-none focus:border-emerald-500 sm:p-8" style="font-family:'Times New Roman',serif">${template}</div><div class="mt-3 flex flex-wrap justify-end gap-2"><button type="button" onclick="resetPersuratanTemplate('${htmlEscape(slug)}')" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Reset ke Default</button><button type="button" onclick="savePersuratanTemplate('${htmlEscape(slug)}')" class="btn-press inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white"><i data-lucide="save" class="h-4 w-4"></i>Simpan Format</button></div><div class="mt-4 border-t border-slate-100 pt-4"><h4 class="text-xs font-bold text-slate-800">Pratinjau Data Contoh</h4><div id="persuratan-template-preview" class="mt-2 min-h-28 rounded-lg border border-slate-200 bg-[#fffefb] p-4 text-sm leading-6" style="font-family:'Times New Roman',serif">${preview}</div></div></div><aside class="border-t border-slate-100 bg-[#f7fcf9] p-3 lg:border-l lg:border-t-0"><label for="persuratan-placeholder-search" class="block text-xs font-semibold text-slate-700">Variabel</label><input id="persuratan-placeholder-search" type="search" oninput="filterPersuratanPlaceholders()" placeholder="Cari variabel..." class="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-500"><div id="persuratan-placeholder-list" class="mt-3 max-h-[560px] space-y-4 overflow-y-auto pr-1">${renderPersuratanPlaceholders()}</div></aside></div></section>`;
     }
@@ -1847,7 +1806,7 @@
       const editor = document.getElementById('persuratan-template-editor');
       const preview = document.getElementById('persuratan-template-preview');
       if (!editor || !preview || !currentPersuratanSlug) return;
-      preview.innerHTML = resolvePersuratanTemplate(editor.innerHTML, getPersuratanPlaceholderValues(currentPersuratanSlug, { nama: 'Nadia Putri Maharani', nim: '230101014', nomor: getNextPersuratanNumber(currentPersuratanSlug) }));
+      preview.innerHTML = resolvePersuratanTemplate(editor.innerHTML, getPersuratanPlaceholderValues(currentPersuratanSlug, { nama: 'Nama Mahasiswa', nim: 'NIM', nomor: getNextPersuratanNumber(currentPersuratanSlug) }));
     }
 
     async function savePersuratanTemplate(slug) {
@@ -2005,20 +1964,8 @@
     async function loadInstansiPpl() {
       try {
         const stored = await apiRequest('/api/app-state/ppl-instansi');
-        if (Array.isArray(stored)) {
-          instansiPpl = stored.map(normalizeInstansiPpl).map(item => {
-            const seed = instansiPpl.find(seedItem => seedItem.nama === item.nama);
-            return seed ? {
-              ...item,
-              picName: item.picName || seed.picName,
-              picPhone: item.picPhone || seed.picPhone,
-              kuota: item.kuota || seed.kuota
-            } : item;
-          });
-        }
-      } catch {
-        // Seed instansi remains available if state is unavailable.
-      }
+        instansiPpl = Array.isArray(stored) ? stored.map(normalizeInstansiPpl) : [];
+      } catch { instansiPpl = []; }
     }
 
     async function saveInstansiPpl() {
@@ -2309,9 +2256,7 @@
             }
           });
         }
-      } catch {
-        // Seed data remains available if persisted state is unavailable.
-      }
+      } catch {}
       publicStatusSearchCache = new WeakMap();
       invalidateWorkflowEligibilityCache();
     }
@@ -2393,395 +2338,13 @@
       periodeKeluar: 'ALL'
     };
 
-    const daftarDosen = [
-      { id: 'DSN-01', nama: 'Dr. Hendra Wijaya, M.Kom.', bidang: 'Data Science & AI', beban: 6, kuota: 10 },
-      { id: 'DSN-02', nama: 'Dr. Siti Aminah, S.T., M.T.', bidang: 'Rekayasa Perangkat Lunak', beban: 8, kuota: 10 },
-      { id: 'DSN-03', nama: 'Budi Santoso, M.Cs.', bidang: 'Jaringan & Keamanan Siber', beban: 5, kuota: 10 },
-      { id: 'DSN-04', nama: 'Rina Marlina, S.Kom., M.Kom.', bidang: 'Sistem Informasi & UI/UX', beban: 9, kuota: 10 },
-      { id: 'DSN-05', nama: 'Ahmad Fauzi, Ph.D.', bidang: 'Machine Learning & IoT', beban: 4, kuota: 10 },
-      { id: 'DSN-06', nama: 'Dewi Lestari, M.T.', bidang: 'Sistem Cerdas & Big Data', beban: 7, kuota: 10 }
-    ];
+    const daftarDosen = [];
+    let appData = { ppl: [], kkn: [], ujikom: [], skripsiJudul: [], skripsiSempro: [], sidangAkhir: [], mahasiswaAktif: [] };
+    let activityLog = [];
 
-    let appData = {
-      ppl: [
-        {
-          id: 'PPL-2026-001',
-          nim: '230101014',
-          nama: 'Nadia Putri Maharani',
-          semester: 7,
-          ipk: 3.78,
-          sksLulus: 118,
-          instansi: 'PT Telkom Indonesia (Divisi Digital Service)',
-          lokasi: 'Bandung, Jawa Barat',
-          periode: '1 Feb 2026 – 30 Apr 2026',
-          berkas: { transkrip: true, suratPengantar: true, proposalPPL: true },
-          status: 'MENUNGGU_KAPRODI',
-          keteranganKerja: 'Sudah Kerja',
-          catatan: 'Berkas transkrip dan surat balasan instansi telah diverifikasi Staf.',
-          tanggalAjuan: '05 Des 2026'
-        },
-        {
-          id: 'PPL-2026-002',
-          nim: '230101029',
-          nama: 'Rizky Ramadhan Pratama',
-          semester: 7,
-          ipk: 3.45,
-          sksLulus: 112,
-          instansi: 'Dinas Komunikasi dan Informatika Kab. Ciamis',
-          lokasi: 'Ciamis, Jawa Barat',
-          periode: '1 Feb 2026 – 30 Apr 2026',
-          berkas: { transkrip: true, suratPengantar: false, proposalPPL: true },
-          status: 'MENUNGGU_STAF',
-          keteranganKerja: 'Belum Kerja',
-          catatan: 'Menunggu pengecekan kelengkapan draft surat pengantar oleh Staf Prodi.',
-          tanggalAjuan: '06 Des 2026'
-        },
-        {
-          id: 'PPL-2026-003',
-          nim: '230101041',
-          nama: 'Fajar Nugraha',
-          semester: 7,
-          ipk: 3.62,
-          sksLulus: 116,
-          instansi: 'Bank Rakyat Indonesia (Kanwil Jawa Barat)',
-          lokasi: 'Bandung, Jawa Barat',
-          periode: '1 Feb 2026 – 30 Apr 2026',
-          berkas: { transkrip: true, suratPengantar: true, proposalPPL: true },
-          status: 'DISETUJUI',
-          keteranganKerja: 'Sudah Kerja',
-          catatan: 'Disetujui Kaprodi. Surat tugas PPL siap dicetak oleh Staf.',
-          tanggalAjuan: '01 Des 2026'
-        }
-      ],
-      kkn: [
-        {
-          id: 'KKN-2026-101',
-          nim: '230101008',
-          nama: 'Dimas Arya Saputra',
-          lokasiDesa: 'Desa Panjalu, Kec. Panjalu, Kab. Ciamis',
-          kelompok: 'Kelompok 04 (12 Mahasiswa)',
-          dpl: 'Dr. Siti Aminah, S.T., M.T.',
-          status: 'MENUNGGU_KAPRODI',
-          catatan: 'Data pengajuan sedang ditinjau oleh Kaprodi.',
-          tanggalAjuan: '04 Des 2026'
-        },
-        {
-          id: 'KKN-2026-102',
-          nim: '230101019',
-          nama: 'Aulia Rahmawati',
-          lokasiDesa: 'Desa Kawali, Kec. Kawali, Kab. Ciamis',
-          kelompok: 'Kelompok 07 (11 Mahasiswa)',
-          dpl: 'Dr. Hendra Wijaya, M.Kom.',
-          status: 'MENUNGGU_STAF',
-          catatan: 'Pengajuan menunggu pemeriksaan data oleh Staf Prodi.',
-          tanggalAjuan: '07 Des 2026'
-        },
-        {
-          id: 'KKN-2026-103',
-          nim: '230101033',
-          nama: 'Galih Permana',
-          lokasiDesa: 'Desa Sindangkasih, Kec. Sindangkasih, Kab. Ciamis',
-          kelompok: 'Kelompok 02 (12 Mahasiswa)',
-          dpl: 'Budi Santoso, M.Cs.',
-          status: 'DISETUJUI',
-          catatan: 'Pengajuan disetujui dan mahasiswa terdaftar sebagai peserta KKN.',
-          tanggalAjuan: '29 Nov 2026'
-        }
-      ],
-      ujikom: [
-        {
-          id: 'UJK-2026-081',
-          nim: '220101012',
-          nama: 'Muhammad Ilham Akbar',
-          gelombang: '1',
-          penguji1: 'Dr. Siti Aminah, S.T., M.T.',
-          penguji2: 'Dr. Hendra Wijaya, M.Kom.',
-          berkas: { ktm: true, transkrip: true, portofolio: true, sertifikatPendamping: true },
-          status: 'MENUNGGU_KAPRODI',
-          tanggalAjuan: '05 Des 2026'
-        },
-        {
-          id: 'UJK-2026-082',
-          nim: '220101025',
-          nama: 'Putri Indah Lestari',
-          gelombang: '2',
-          penguji1: 'Belum Ditentukan',
-          penguji2: 'Belum Ditentukan',
-          berkas: { ktm: true, transkrip: true, portofolio: true, sertifikatPendamping: false },
-          status: 'MENUNGGU_STAF',
-          tanggalAjuan: '06 Des 2026'
-        },
-        {
-          id: 'UJK-2026-083',
-          nim: '220101044',
-          nama: 'Reza Pahlevi',
-          gelombang: '3',
-          penguji1: 'Budi Santoso, M.Cs.',
-          penguji2: 'Ahmad Fauzi, Ph.D.',
-          berkas: { ktm: true, transkrip: true, portofolio: true, sertifikatPendamping: true },
-          status: 'DISETUJUI',
-          tanggalAjuan: '02 Des 2026'
-        }
-      ],
-      skripsiJudul: [
-        {
-          id: 'JDL-2026-301',
-          nim: '220101003',
-          nama: 'Anisa Nurul Hidayah',
-          ipk: 3.85,
-          sksLulus: 134,
-          judul: 'Implementasi Algoritma XGBoost dan SHAP untuk Prediksi Risiko Dropout Mahasiswa Berbasis Aktivitas LMS',
-          bidangKajian: 'Data Science & Machine Learning',
-          abstrak: 'Penelitian ini bertujuan membangun model prediktif tingkat risiko putus studi mahasiswa menggunakan log aktivitas Learning Management System (LMS) dengan pendekatan Explainable AI (SHAP).',
-          kemiripanTopik: '12% (Aman)',
-          pembimbing1: '',
-          pembimbing2: '',
-          status: 'MENUNGGU_KAPRODI',
-          catatan: 'Berkas syarat SKS (>130 SKS) dan cek kemiripan judul sudah diverifikasi Staf.',
-          tanggalAjuan: '05 Des 2026'
-        },
-        {
-          id: 'JDL-2026-302',
-          nim: '220101017',
-          nama: 'Bagas Prakoso',
-          ipk: 3.51,
-          sksLulus: 132,
-          judul: 'Rancang Bangun Sistem Monitoring Kualitas Udara Berbasis IoT LoRaWAN dengan Notifikasi Real-Time',
-          bidangKajian: 'Internet of Things (IoT)',
-          abstrak: 'Merancang perangkat node sensor PM2.5 dan CO2 berbasis mikrokontroler ESP32 dengan komunikasi jarak jauh LoRaWAN untuk pemantauan kualitas udara area kampus.',
-          kemiripanTopik: '8% (Aman)',
-          pembimbing1: '',
-          pembimbing2: '',
-          status: 'MENUNGGU_STAF',
-          catatan: 'Perlu pengecekan transkrip nilai mata kuliah Metodologi Penelitian oleh Staf.',
-          tanggalAjuan: '07 Des 2026'
-        },
-        {
-          id: 'JDL-2026-303',
-          nim: '220101038',
-          nama: 'Citra Kirana Dewi',
-          ipk: 3.74,
-          sksLulus: 136,
-          judul: 'Evaluasi Usability dan Redesain Antarmuka Aplikasi Layanan Publik Daerah Menggunakan Metode Design Thinking',
-          bidangKajian: 'UI/UX & Sistem Informasi',
-          abstrak: 'Melakukan evaluasi pengalaman pengguna menggunakan System Usability Scale (SUS) serta merancang ulang prototipe antarmuka berbasis kebutuhan pengguna.',
-          kemiripanTopik: '15% (Aman)',
-          pembimbing1: 'Rina Marlina, S.Kom., M.Kom.',
-          pembimbing2: 'Dr. Siti Aminah, S.T., M.T.',
-          status: 'DISETUJUI',
-          catatan: 'Judul disetujui Kaprodi. SK Pembimbing siap dicetak oleh Staf Prodi.',
-          tanggalAjuan: '28 Nov 2026'
-        }
-      ],
-      skripsiSempro: [
-        {
-          id: 'SMP-2026-401',
-          nim: '210101011',
-          nama: 'Taufik Hidayat',
-          judul: 'Deteksi Serangan DDoS pada Jaringan Software-Defined Networking (SDN) Menggunakan Deep Learning',
-          pembimbing1: 'Budi Santoso, M.Cs.',
-          pembimbing2: 'Ahmad Fauzi, Ph.D.',
-          gelombang: '1',
-          jumlahBimbingan: '8x Bimbingan (Memenuhi)',
-          berkas: { accPembimbing: true, draftProposal: true, kartuBimbingan: true, bebasPlagiasi: true },
-          penguji1: '',
-          penguji2: '',
-          status: 'MENUNGGU_KAPRODI',
-          catatan: 'Berkas Sempro lengkap & lolos uji turnitin (14%). Menunggu penunjukan dosen penguji.',
-          tanggalAjuan: '05 Des 2026'
-        },
-        {
-          id: 'SMP-2026-402',
-          nim: '210101024',
-          nama: 'Nabila Syifa',
-          judul: 'Sistem Rekomendasi Pemilihan Mata Kuliah Pilihan Berbasis Collaborative Filtering',
-          pembimbing1: 'Dr. Hendra Wijaya, M.Kom.',
-          pembimbing2: 'Dewi Lestari, M.T.',
-          gelombang: '1',
-          jumlahBimbingan: '7x Bimbingan (Memenuhi)',
-          berkas: { accPembimbing: true, draftProposal: true, kartuBimbingan: true, bebasPlagiasi: false },
-          penguji1: '',
-          penguji2: '',
-          status: 'MENUNGGU_STAF',
-          catatan: 'Menunggu Staf Prodi memvalidasi lembar hasil cek plagiasi (Turnitin).',
-          tanggalAjuan: '06 Des 2026'
-        },
-        {
-          id: 'SMP-2026-403',
-          nim: '210101049',
-          nama: 'Kevin Sanjaya',
-          judul: 'Optimasi Rute Distribusi Logistik Menggunakan Algoritma Ant Colony Optimization',
-          pembimbing1: 'Dewi Lestari, M.T.',
-          pembimbing2: 'Dr. Siti Aminah, S.T., M.T.',
-          gelombang: '1',
-          jumlahBimbingan: '9x Bimbingan (Memenuhi)',
-          berkas: { accPembimbing: true, draftProposal: true, kartuBimbingan: true, bebasPlagiasi: true },
-          penguji1: 'Dr. Hendra Wijaya, M.Kom.',
-          penguji2: 'Ahmad Fauzi, Ph.D.',
-          status: 'DISETUJUI',
-          catatan: 'Gelombang dan dosen penguji telah ditetapkan.',
-          tanggalAjuan: '01 Des 2026'
-        }
-      ],
-      sidangAkhir: [
-        {
-          id: 'SDG-2026-501',
-          nim: '210101005',
-          nama: 'Rendra Kurniawan',
-          judul: 'Klasifikasi Citra Penyakit Daun Padi Menggunakan Arsitektur MobileNetV3 Berbasis Android',
-          pembimbing1: 'Dr. Hendra Wijaya, M.Kom.',
-          pembimbing2: 'Ahmad Fauzi, Ph.D.',
-          gelombang: '1',
-          sksLulus: 144,
-          ipk: 3.79,
-          berkas: { accSidang: true, bebasPustaka: true, bebasKeuangan: true, bebasPlagiasi: true },
-          penguji1: '',
-          penguji2: '',
-          status: 'MENUNGGU_KAPRODI',
-          catatan: 'Pengajuan menunggu pemeriksaan akhir dan penetapan penguji.',
-          tanggalAjuan: '06 Des 2026'
-        },
-        {
-          id: 'SDG-2026-502',
-          nim: '210101031',
-          nama: 'Siska Amelia Putri',
-          judul: 'Pengembangan Sistem E-Arsip Persuratan Akademik dengan Tanda Tangan Digital QR Code',
-          pembimbing1: 'Rina Marlina, S.Kom., M.Kom.',
-          pembimbing2: 'Budi Santoso, M.Cs.',
-          gelombang: '1',
-          sksLulus: 144,
-          ipk: 3.68,
-          berkas: { accSidang: true, bebasPustaka: false, bebasKeuangan: true, bebasPlagiasi: true },
-          penguji1: '',
-          penguji2: '',
-          status: 'MENUNGGU_STAF',
-          catatan: 'Menunggu verifikasi berkas gambar oleh Staf Prodi.',
-          tanggalAjuan: '07 Des 2026'
-        },
-        {
-          id: 'SDG-2026-503',
-          nim: '210101018',
-          nama: 'Dedi Setiawan',
-          judul: 'Analisis Sentimen Kebijakan Publik Menggunakan IndoBERT pada Media Sosial X',
-          pembimbing1: 'Dr. Siti Aminah, S.T., M.T.',
-          pembimbing2: 'Dewi Lestari, M.T.',
-          gelombang: '1',
-          sksLulus: 146,
-          ipk: 3.84,
-          berkas: { accSidang: true, bebasPustaka: true, bebasKeuangan: true, bebasPlagiasi: true },
-          penguji1: 'Dr. Hendra Wijaya, M.Kom.',
-          penguji2: 'Budi Santoso, M.Cs.',
-          status: 'DISETUJUI',
-          catatan: 'Penguji Sidang Akhir telah ditetapkan.',
-          tanggalAjuan: '02 Des 2026'
-        }
-      ],
-      // DATA MASTER -> DATA MAHASISWA AKTIF (DENGAN 10 ATRIBUT LENGKAP)
-      mahasiswaAktif: [
-        {
-          nim: '230101014',
-          nama: 'Nadia Putri Maharani',
-          tanggalLahir: '2005-04-12',
-          angkatan: '2023',
-          kelas: 'Reguler A',
-          jenisPendaftaran: 'Peserta Didik Baru',
-          jalurPendaftaran: 'SNBP',
-          gelombang: 'Gelombang 1',
-          kurikulum: 'Kurikulum OBE 2024',
-          kelasPerkuliahan: 'Kelas A',
-          ipk: 3.78,
-          periodeMasuk: '2023/2024 Ganjil',
-          periodeKeluar: 'Belum Lulus'
-        },
-        {
-          nim: '230101029',
-          nama: 'Rizky Ramadhan Pratama',
-          tanggalLahir: '2004-11-23',
-          angkatan: '2023',
-          kelas: 'Kelas B',
-          sistemKuliah: 'Reguler',
-          jenisPendaftaran: 'Peserta Didik Baru',
-          jalurPendaftaran: 'SNBT',
-          gelombang: 'Gelombang 2',
-          kurikulum: 'Kurikulum OBE 2024',
-          kelasPerkuliahan: 'Kelas B',
-          ipk: 3.45,
-          periodeMasuk: '2023/2024 Ganjil',
-          periodeKeluar: 'Belum Lulus'
-        },
-        {
-          nim: '220101003',
-          nama: 'Anisa Nurul Hidayah',
-          angkatan: '2022',
-          kelas: 'Kelas C',
-          sistemKuliah: 'Reguler',
-          jenisPendaftaran: 'Peserta Didik Baru',
-          jalurPendaftaran: 'Beasiswa KIP',
-          gelombang: 'Gelombang 1',
-          kurikulum: 'Kurikulum KKNI 2020',
-          kelasPerkuliahan: 'Kelas A',
-          ipk: 3.85,
-          periodeMasuk: '2022/2023 Ganjil',
-          periodeKeluar: 'Belum Lulus',
-          tempatLahir: 'Tasikmalaya',
-          tanggalLahir: '2004-09-08',
-          jenisKelamin: 'Perempuan',
-          namaIbuKandung: 'Rina Marlina'
-        },
-        {
-          nim: '220102011',
-          nama: 'Hendra Gunawan',
-          tanggalLahir: '2005-05-10',
-          angkatan: '2022',
-          kelas: 'Non Reguler (Kelas Karyawan)',
-          jenisPendaftaran: 'Alih Jenjang',
-          jalurPendaftaran: 'Mandiri',
-          gelombang: 'Gelombang 3',
-          kurikulum: 'Kurikulum KKNI 2020',
-          kelasPerkuliahan: 'Kelas C',
-          ipk: 3.32,
-          periodeMasuk: '2022/2023 Genap',
-          periodeKeluar: 'Belum Lulus'
-        },
-        {
-          nim: '240101007',
-          nama: 'Zahra Khairunnisa',
-          tanggalLahir: '2006-01-15',
-          angkatan: '2024',
-          kelas: 'Reguler A',
-          jenisPendaftaran: 'Peserta Didik Baru',
-          jalurPendaftaran: 'SNBP',
-          gelombang: 'Gelombang 1',
-          kurikulum: 'Kurikulum OBE 2024',
-          kelasPerkuliahan: 'Kelas A',
-          ipk: 3.91,
-          periodeMasuk: '2024/2025 Ganjil',
-          periodeKeluar: 'Belum Lulus'
-        },
-        {
-          nim: '210101018',
-          nama: 'Dedi Setiawan',
-          tanggalLahir: '2003-08-19',
-          angkatan: '2021',
-          kelas: 'Reguler B',
-          jenisPendaftaran: 'Pindahan',
-          jalurPendaftaran: 'Mandiri',
-          gelombang: 'Gelombang 2',
-          kurikulum: 'Kurikulum KKNI 2020',
-          kelasPerkuliahan: 'Kelas B',
-          ipk: 2.94,
-          periodeMasuk: '2021/2022 Ganjil',
-          periodeKeluar: '2026/2027 Ganjil'
-        }
-      ]
-    };
-
-    let activityLog = [
-      { time: '10 menit lalu', actor: 'Staf Prodi', text: 'Memverifikasi berkas PPL Nadia Putri Maharani (230101014)', type: 'info' },
-      { time: '45 menit lalu', actor: 'Kaprodi', text: 'Menetapkan Dewan Penguji Sidang Akhir a.n. Dedi Setiawan', type: 'success' },
-      { time: '2 jam lalu', actor: 'Kaprodi', text: 'Menyetujui Pengajuan Judul & pembimbing untuk Citra Kirana Dewi', type: 'success' },
-      { time: '3 jam lalu', actor: 'Staf Prodi', text: 'Menetapkan Gelombang dan dosen penguji Sempro a.n. Kevin Sanjaya', type: 'success' }
-    ];
+    ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'mahasiswaAktif'].forEach(key => {
+      appData[key] = [];
+    });
 
     // =========================================================================
     // 2. NAVIGATION, SUBMENU & ROLE SWITCHING
@@ -3056,7 +2619,7 @@
         openConfirmModal('Hapus Akun Aktif', 'Akun yang sedang digunakan tidak dapat dihapus.', 'Mengerti', () => {});
         return;
       }
-      openConfirmModal('Hapus Akun', `Hapus akun ${account.name} secara permanen?`, 'Hapus', () => deleteAccount(username));
+      openConfirmModal('Hapus Akun', `Pindahkan akun ${account.name} ke Kotak Sampah?`, 'Hapus', () => deleteAccount(username));
     }
 
     async function deleteAccount(username) {
@@ -3065,6 +2628,7 @@
       const account = accountProfiles[index];
       if (account.status === 'Sesi aktif') return;
       try {
+        await moveItemsToTrash('account', 'Akun Pengguna', [account]);
         await apiRequest(`/api/accounts/${account.id}`, { method: 'DELETE' });
       } catch (error) {
         showToast(error.message, 'error');
@@ -4125,6 +3689,17 @@
           </div>
         </section>`;
 
+      const trashTab = `
+        <section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft">
+          <div class="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div><h2 class="text-sm font-bold text-slate-900">Kotak Sampah</h2><p class="mt-1 text-xs text-slate-500">${trashItems.length} data tersimpan</p></div>
+            <button type="button" onclick="confirmEmptyTrash()" ${trashItems.length ? '' : 'disabled'} class="btn-press inline-flex items-center gap-2 self-start rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"><i data-lucide="trash-2" class="h-4 w-4"></i>Kosongkan Sampah</button>
+          </div>
+          <div class="divide-y divide-slate-100">
+            ${trashItems.length ? trashItems.map(entry => `<div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div class="min-w-0"><p class="truncate text-sm font-semibold text-slate-900">${htmlEscape(entry.name || entry.label)}</p><p class="mt-1 text-xs text-slate-500">${htmlEscape(entry.label)} · Dihapus ${new Date(entry.deletedAt).toLocaleString('id-ID')}</p></div><div class="flex shrink-0 gap-2"><button type="button" onclick="restoreTrashItem('${htmlEscape(entry.id)}')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>Pulihkan</button><button type="button" onclick="permanentlyDeleteTrashItem('${htmlEscape(entry.id)}')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Hapus Permanen</button></div></div>`).join('') : '<p class="px-5 py-10 text-center text-sm text-slate-500">Kotak Sampah kosong.</p>'}
+          </div>
+        </section>`;
+
       const printTemplateSection = `
         <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
           <div class="px-5 py-4 border-b border-slate-100"><h2 class="font-display text-base font-bold text-slate-900">Template Cetak</h2></div>
@@ -4141,8 +3716,9 @@
             <button onclick="switchSettingsTab('print')" class="${tabClass('print')} whitespace-nowrap">Template Cetak</button>
             <button onclick="switchSettingsTab('activity')" class="${tabClass('activity')} whitespace-nowrap">Log Aktivitas</button>
             <button onclick="switchSettingsTab('backup')" class="${tabClass('backup')} whitespace-nowrap">Backup dan Restore</button>
+            <button onclick="switchSettingsTab('trash')" class="${tabClass('trash')} whitespace-nowrap">Kotak Sampah${trashItems.length ? ` (${trashItems.length})` : ''}</button>
           </div>
-          ${settingsTab === 'account' ? accountTab : settingsTab === 'campus' ? campusTab : settingsTab === 'prodi' ? prodiTab : settingsTab === 'print' ? printTemplateSection : settingsTab === 'activity' ? activityLogTab : backupRestoreTab}
+          ${settingsTab === 'account' ? accountTab : settingsTab === 'campus' ? campusTab : settingsTab === 'prodi' ? prodiTab : settingsTab === 'print' ? printTemplateSection : settingsTab === 'activity' ? activityLogTab : settingsTab === 'trash' ? trashTab : backupRestoreTab}
         </div>`;
     }
 
@@ -4463,9 +4039,134 @@
       }
     }
 
+    async function loadTrashItems() {
+      if (trashLoaded) return true;
+      try {
+        const stored = await apiRequest('/api/app-state/trash-bin');
+        trashItems = Array.isArray(stored) ? stored : [];
+      } catch {
+        trashItems = [];
+        return false;
+      }
+      trashLoaded = true;
+      return true;
+    }
+
+    async function saveTrashItems() {
+      await apiRequest('/api/app-state/trash-bin', {
+        method: 'PUT',
+        body: JSON.stringify(trashItems)
+      });
+    }
+
+    async function moveItemsToTrash(type, label, items, dataKey = '') {
+      if (!items.length) return;
+      if (!await loadTrashItems()) throw new Error('Kotak Sampah belum dapat dimuat.');
+      const previous = trashItems;
+      const entries = items.map(item => ({
+        id: `TRASH-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        type,
+        label,
+        dataKey,
+        name: item.nama || item.name || item.nim || item.id || label,
+        item: structuredClone(item),
+        deletedAt: new Date().toISOString()
+      }));
+      trashItems = [...entries, ...trashItems];
+      try {
+        await saveTrashItems();
+      } catch (error) {
+        trashItems = previous;
+        throw error;
+      }
+    }
+
+    async function restoreTrashItem(id) {
+      const entry = trashItems.find(item => item.id === id);
+      if (!entry) return;
+      try {
+        if (entry.type === 'workflow') {
+          const records = appData[entry.dataKey] || [];
+          if (!records.some(item => item.id === entry.item.id)) records.push(entry.item);
+          appData[entry.dataKey] = records;
+          await saveAcademicWorkflows();
+        } else if (entry.type === 'account') {
+          const password = window.prompt(`Buat kata sandi baru untuk ${entry.item.username} (minimal 6 karakter):`);
+          if (!password) return;
+          await apiRequest('/api/accounts', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: entry.item.name,
+              username: entry.item.username,
+              password,
+              position: entry.item.position,
+              roleLabel: entry.item.roleLabel
+            })
+          });
+          await loadAccountsFromDatabase();
+        } else if (entry.type === 'student') {
+          await apiRequest('/api/students', { method: 'POST', body: JSON.stringify(entry.item) });
+          await loadMahasiswaFromDatabase();
+        } else if (entry.type === 'lecturer') {
+          const { id: ignoredId, ...lecturer } = entry.item;
+          await apiRequest('/api/lecturers', { method: 'POST', body: JSON.stringify(lecturer) });
+          await loadLecturersFromDatabase();
+        } else if (entry.type === 'instansi') {
+          if (!instansiPpl.some(item => item.id === entry.item.id)) instansiPpl.push(entry.item);
+          await saveInstansiPpl();
+        } else if (entry.type === 'survey') {
+          await loadStudentSatisfactionSurveyData();
+          if (!satisfactionSurveyResponses.some(item => item.id === entry.item.id)) satisfactionSurveyResponses.push(entry.item);
+          await saveStudentSatisfactionSurveyData();
+        }
+        trashItems = trashItems.filter(item => item.id !== id);
+        await saveTrashItems();
+        renderCurrentView(false);
+        showToast('Data berhasil dipulihkan.', 'success');
+      } catch (error) {
+        showToast(`Data belum dapat dipulihkan: ${error.message}`, 'error');
+      }
+    }
+
+    async function permanentlyDeleteTrashItem(id) {
+      const entry = trashItems.find(item => item.id === id);
+      if (!entry) return;
+      openConfirmModal('Hapus Permanen', `Hapus ${entry.name || entry.label} secara permanen? Tindakan ini tidak dapat dibatalkan.`, 'Hapus Permanen', async () => {
+      const previous = trashItems;
+      trashItems = trashItems.filter(item => item.id !== id);
+      try {
+        await saveTrashItems();
+        renderCurrentView(false);
+        showToast('Data dihapus permanen.', 'success');
+      } catch (error) {
+        trashItems = previous;
+        showToast(error.message, 'error');
+      }
+      });
+    }
+
+    function confirmEmptyTrash() {
+      if (!trashItems.length) return;
+      openConfirmModal('Kosongkan Kotak Sampah', `Hapus permanen ${trashItems.length} data di Kotak Sampah?`, 'Kosongkan', async () => {
+        const previous = trashItems;
+        trashItems = [];
+        try {
+          await saveTrashItems();
+          renderCurrentView(false);
+          showToast('Kotak Sampah berhasil dikosongkan.', 'success');
+        } catch (error) {
+          trashItems = previous;
+          showToast(error.message, 'error');
+        }
+      });
+    }
+
     function switchSettingsTab(tab) {
       settingsTab = tab;
       renderCurrentView(false);
+      if (tab === 'trash') loadTrashItems().then(() => {
+        if (currentView === 'pengaturan' && settingsTab === 'trash') renderCurrentView(false);
+      });
     }
 
     function toggleLecturerSelection(id, checked) {
@@ -4489,6 +4190,8 @@
       let deleted = 0;
       try {
         for (const id of ids) {
+          const lecturer = lecturers.find(item => item.id === id);
+          if (lecturer) await moveItemsToTrash('lecturer', 'Data Dosen', [lecturer]);
           await apiRequest(`/api/lecturers/${id}`, { method: 'DELETE' });
           deleted++;
         }
@@ -4577,6 +4280,8 @@
 
     async function deleteDosen(id) {
       try {
+        const lecturer = lecturers.find(item => item.id === id);
+        if (lecturer) await moveItemsToTrash('lecturer', 'Data Dosen', [lecturer]);
         await apiRequest(`/api/lecturers/${id}`, { method: 'DELETE' });
         await loadLecturersFromDatabase();
         renderCurrentView(false);
@@ -5086,6 +4791,9 @@
     }
 
     async function deleteInstansi(id) {
+      const removed = instansiPpl.find(item => item.id === id);
+      try { if (removed) await moveItemsToTrash('instansi', 'Instansi PPL', [removed]); }
+      catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
       instansiPpl = instansiPpl.filter(item => item.id !== id);
       selectedInstansiIds.delete(id);
       try {
@@ -5101,6 +4809,9 @@
     }
 
     async function deleteSelectedInstansi() {
+      const removed = instansiPpl.filter(item => selectedInstansiIds.has(item.id));
+      try { await moveItemsToTrash('instansi', 'Instansi PPL', removed); }
+      catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
       instansiPpl = instansiPpl.filter(item => !selectedInstansiIds.has(item.id));
       selectedInstansiIds.clear();
       try {
@@ -7887,6 +7598,8 @@
       if (!guardWorkflowRecordMutation('kkn', itemId, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan KKN', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
         if (!guardWorkflowRecordMutation('kkn', itemId, 'menghapus')) return;
+        try { await moveItemsToTrash('workflow', 'Pengajuan KKN', [item], 'kkn'); }
+        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         appData.kkn = appData.kkn.filter(record => record.id !== itemId);
         try {
           await saveAcademicWorkflows();
@@ -8128,6 +7841,8 @@
       if (!guardWorkflowRecordMutation('skripsiSempro', itemId, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan Sempro', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
         if (!guardWorkflowRecordMutation('skripsiSempro', itemId, 'menghapus')) return;
+        try { await moveItemsToTrash('workflow', 'Pengajuan Sempro', [item], 'skripsiSempro'); }
+        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         appData.skripsiSempro = appData.skripsiSempro.filter(record => record.id !== itemId);
         try {
           await saveAcademicWorkflows();
@@ -8974,6 +8689,8 @@
       if (!guardWorkflowRecordMutation('sidangAkhir', itemId, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan Sidang Akhir', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
         if (!guardWorkflowRecordMutation('sidangAkhir', itemId, 'menghapus')) return;
+        try { await moveItemsToTrash('workflow', 'Pengajuan Sidang Akhir', [item], 'sidangAkhir'); }
+        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         appData.sidangAkhir = appData.sidangAkhir.filter(record => record.id !== itemId);
         try {
           await saveAcademicWorkflows();

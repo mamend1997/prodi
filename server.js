@@ -78,6 +78,8 @@ async function initializeDatabase() {
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
 
+  const initialized = await get("SELECT value FROM app_state WHERE key = 'bootstrap-initialized'");
+
   await run(`CREATE TABLE IF NOT EXISTS campus_identity (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     name TEXT NOT NULL DEFAULT '',
@@ -135,57 +137,82 @@ async function initializeDatabase() {
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
 
-  const studentCount = await get('SELECT COUNT(*) AS total FROM mahasiswa');
-  if (studentCount.total === 0) {
-    const seedStudents = [
-      ['230101014','Nadia Putri Maharani','2023','Aktif','2005-04-12'],['230101029','Rizky Ramadhan Pratama','2023','Aktif','2004-11-23'],
-      ['220101003','Anisa Nurul Hidayah','2022','Aktif','2004-09-08'],['220101017','Maya Sari Dewi','2022','Aktif','2004-06-14'],
-      ['240101007','Zahra Khairunnisa','2024','Aktif','2006-01-15'],['210101018','Dedi Setiawan','2021','Aktif','2003-08-19']
-    ];
-    for (const [nim, nama, angkatan, status, tanggalLahir] of seedStudents) {
-      await run('INSERT OR IGNORE INTO mahasiswa (nim, name, data_json) VALUES (?, ?, ?)', [nim, nama, JSON.stringify({ nim, nama, status, tanggalLahir, angkatan, sistemKuliah: 'Reguler', jenisPendaftaran: 'Peserta Didik Baru', jalurPendaftaran: 'Mandiri', gelombang: 'Gelombang 1', kurikulum: 'Kurikulum OBE 2024', kelasPerkuliahan: 'TI-A Pagi', ipk: 3.5, periodeMasuk: '2023/2024 Ganjil', periodeKeluar: 'Belum Lulus' })]);
-    }
-  }
-
-  const seedBirthDates = {
-    '230101014': '2005-04-12',
-    '230101029': '2004-11-23',
-    '220101003': '2004-09-08',
-    '220101017': '2004-06-14',
-    '240101007': '2006-01-15',
-    '210101018': '2003-08-19'
-  };
-  for (const [nim, tanggalLahir] of Object.entries(seedBirthDates)) {
-    const row = await get('SELECT data_json FROM mahasiswa WHERE nim = ?', [nim]);
-    if (!row) continue;
-    let data = {};
-    try { data = JSON.parse(row.data_json || '{}'); } catch {}
-    if (!String(data.tanggalLahir || '').trim()) {
-      await run('UPDATE mahasiswa SET data_json=?, updated_at=CURRENT_TIMESTAMP WHERE nim=?', [JSON.stringify({ ...data, nim, tanggalLahir }), nim]);
-    }
-  }
-
   await run(`INSERT OR IGNORE INTO campus_identity (id, name, abbreviation, address, website, phone, email)
-    VALUES (1, 'Universitas Pundak Prodi', 'UPP', '', '', '', '')`);
+    VALUES (1, '', '', '', '', '', '')`);
   await run(`INSERT OR IGNORE INTO prodi_identity (id, name, degree, faculty, code, address, phone, email, logo_url)
-    VALUES (1, 'Teknik Informatika', 'S1', 'Fakultas Teknik', '', '', '', '', '')`);
+    VALUES (1, '', '', '', '', '', '', '', '')`);
+  if (!initialized) {
+    await run("UPDATE campus_identity SET name = '', abbreviation = '' WHERE name = 'Universitas Pundak Prodi' AND abbreviation = 'UPP'");
+    await run("UPDATE prodi_identity SET name = '', degree = '', faculty = '' WHERE name = 'Teknik Informatika' AND faculty = 'Fakultas Teknik'");
+
+    const legacyDemoStudentNims = ['230101014', '230101029', '220101003', '220101017', '240101007', '210101018'];
+    await run(`DELETE FROM mahasiswa WHERE nim IN (${legacyDemoStudentNims.map(() => '?').join(',')})`, legacyDemoStudentNims);
+
+    const legacyWorkflowIds = new Set([
+      'PPL-2026-001', 'PPL-2026-002', 'PPL-2026-003',
+      'KKN-2026-101', 'KKN-2026-102', 'KKN-2026-103',
+      'UJK-2026-081', 'UJK-2026-082', 'UJK-2026-083',
+      'JDL-2026-301', 'JDL-2026-302', 'JDL-2026-303',
+      'SMP-2026-401', 'SMP-2026-402', 'SMP-2026-403',
+      'SDG-2026-501', 'SDG-2026-502', 'SDG-2026-503'
+    ]);
+    const savedStates = await all('SELECT key, value FROM app_state');
+    for (const state of savedStates) {
+      let value;
+      try { value = JSON.parse(state.value); } catch { continue; }
+      let changed = false;
+      if (state.key === 'academic-workflows' && value && typeof value === 'object') {
+        for (const key of ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir']) {
+          if (!Array.isArray(value[key])) continue;
+          const cleaned = value[key].filter(item => !legacyWorkflowIds.has(item.id));
+          if (cleaned.length !== value[key].length) {
+            value[key] = cleaned;
+            changed = true;
+          }
+        }
+      } else if (state.key === 'student-satisfaction-surveys' && Array.isArray(value)) {
+        const cleaned = value.filter(item => !String(item.id || '').startsWith('SURVEI-DEMO-'));
+        if (cleaned.length !== value.length) {
+          value = cleaned;
+          changed = true;
+        }
+      } else if (state.key === 'ppl-instansi' && Array.isArray(value)) {
+        const cleaned = value.filter(item => !['INST-001', 'INST-002', 'INST-003'].includes(item.id));
+        if (cleaned.length !== value.length) {
+          value = cleaned;
+          changed = true;
+        }
+      }
+      if (changed) {
+        await run('UPDATE app_state SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?', [JSON.stringify(value), state.key]);
+      }
+    }
+  }
 
   const count = await get('SELECT COUNT(*) AS total FROM accounts');
   const adminUsername = String(process.env.ADMIN_USERNAME || 'operator').trim().toLowerCase();
   const adminPassword = String(process.env.ADMIN_PASSWORD || '123456');
+  const existingData = await get(`SELECT
+    (SELECT COUNT(*) FROM mahasiswa) +
+    (SELECT COUNT(*) FROM lecturers) +
+    (SELECT COUNT(*) FROM app_state) AS total`);
+  await run(`UPDATE accounts SET name = role_label,
+    initials = CASE WHEN role = 'kaprodi' THEN 'KP' WHEN role = 'staf' THEN 'OP' ELSE initials END,
+    updated_at = CURRENT_TIMESTAMP
+    WHERE (username = 'kaprodi' AND name IN ('H. Udin Zaenudin', 'Dr. Hendra Wijaya, M.Kom.'))
+      OR (username = ? AND name = 'Rian Hidayat, S.Kom.')`, [adminUsername]);
 
-  if (count.total === 0) {
+  if (!initialized && count.total === 0 && existingData.total === 0) {
     const kaprodiHash = await bcrypt.hash('123456', 12);
     const stafHash = await bcrypt.hash(adminPassword, 12);
     await run(`INSERT INTO accounts (role, role_label, name, username, password_hash, position, initials, photo_url, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ['kaprodi', 'Kaprodi', 'H. Udin Zaenudin', 'kaprodi', kaprodiHash, 'Ketua Program Studi', 'UZ', '', 'Sesi aktif']);
+      ['kaprodi', 'Kaprodi', 'Kaprodi', 'kaprodi', kaprodiHash, 'Ketua Program Studi', 'KP', '', 'Sesi aktif']);
     await run(`INSERT INTO accounts (role, role_label, name, username, password_hash, position, initials, photo_url, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ['staf', 'Staf Prodi', 'Rian Hidayat, S.Kom.', adminUsername, stafHash, 'Staf Administrasi / Operator Prodi', 'RH', '', 'Aktif']);
-  } else {
+      ['staf', 'Staf Prodi', 'Operator Prodi', adminUsername, stafHash, 'Staf Administrasi / Operator Prodi', 'OP', '', 'Aktif']);
+  } else if (count.total > 0) {
     await run("UPDATE accounts SET status = 'Aktif', updated_at = CURRENT_TIMESTAMP WHERE role = 'kaprodi' AND status = 'Tidak aktif'");
-    await run("UPDATE accounts SET name = 'H. Udin Zaenudin', initials = 'UZ', updated_at = CURRENT_TIMESTAMP WHERE role = 'kaprodi' AND name = 'Dr. Hendra Wijaya, M.Kom.'");
     const operator = await get("SELECT * FROM accounts WHERE role = 'staf' ORDER BY id ASC LIMIT 1");
     if (operator) {
       const stafHash = await bcrypt.hash(adminPassword, 12);
@@ -193,6 +220,8 @@ async function initializeDatabase() {
         [adminUsername, stafHash, operator.id]);
     }
   }
+
+  await run("INSERT OR IGNORE INTO app_state (key, value) VALUES ('bootstrap-initialized', 'true')");
 }
 
 const QRCode = require('qrcode');
