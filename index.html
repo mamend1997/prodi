@@ -1140,6 +1140,7 @@
     const defaultSidangAkhirGelombangSettings = structuredClone(defaultUjikomGelombangSettings);
     let sidangAkhirGelombangSettings = { ...structuredClone(defaultSidangAkhirGelombangSettings), ...(JSON.parse(localStorage.getItem('pundakprodi-sidang-akhir-gelombang') || 'null') || {}) };
     let publicBuktiPembayaran = null;
+    let ujikomPaymentProofDraft = null;
     let publicUjikomIjazahFormOpen = false;
     let layananBuktiPembayaran = null;
     let publicBuktiPembayaranPreviewUrl = '';
@@ -5712,6 +5713,10 @@
       const reader = new FileReader();
       reader.onload = () => {
         kknPaymentProofDraft = String(reader.result || '');
+        if (input.id === 'kkn-edit-bukti') {
+          const preview = document.getElementById('kkn-edit-bukti-preview');
+          if (preview) preview.innerHTML = `<div class="flex items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(kknPaymentProofDraft)}" alt="Pratinjau bukti pembayaran KKN baru" class="h-24 w-24 rounded-lg border border-slate-200 bg-white object-contain"><div><p class="text-xs font-semibold text-emerald-800">${htmlEscape(file.name)}</p><p class="mt-1 text-[11px] text-slate-500">File baru siap disimpan.</p></div></div>`;
+        }
         if (input.id === 'kkn-public-bukti') saveKknPublicDraft();
       };
       reader.onerror = () => { kknPaymentProofDraft = null; showToast('Bukti pembayaran gagal dibaca.', 'error'); };
@@ -5726,7 +5731,7 @@
       document.getElementById('modal-title').textContent = 'Edit Pengajuan KKN';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="h-5 w-5"></i>';
       const existingProof = getKknProof(item);
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderKknIdentityFields('kkn-edit', item)}${renderKknDatalistField('kkn-edit-lokasi', 'Lokasi Desa / Posko', item.lokasiDesa, kknLocationOptions)}${renderKknDatalistField('kkn-edit-kelompok', 'Kelompok', item.kelompok, kknGroupOptions)}${renderKknDatalistField('kkn-edit-dpl', 'Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan, getKknDplOptions())}<label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Upload Bukti Pembayaran <span class="text-rose-600">Wajib JPG, maks. 500 KB</span><input id="kkn-edit-bukti" type="file" accept=".jpg,.jpeg,image/jpeg" onchange="handleKknPaymentProofChange(this)" class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${existingProof ? '<span class="mt-1 block text-[11px] font-medium text-emerald-700">Bukti pembayaran tersimpan; pilih file baru untuk menggantinya.</span>' : '<span class="mt-1 block text-[11px] text-rose-700">Belum ada bukti pembayaran. File wajib diunggah sebelum menyimpan.</span>'}</label></div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderKknIdentityFields('kkn-edit', item)}${renderKknDatalistField('kkn-edit-lokasi', 'Lokasi Desa / Posko', item.lokasiDesa, kknLocationOptions)}${renderKknDatalistField('kkn-edit-kelompok', 'Kelompok', item.kelompok, kknGroupOptions)}${renderKknDatalistField('kkn-edit-dpl', 'Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan, getKknDplOptions())}<div class="sm:col-span-2"><label for="kkn-edit-bukti" class="block text-xs font-semibold text-slate-600">Upload Bukti Pembayaran <span class="text-rose-600">Wajib JPG, maks. 500 KB</span></label><input id="kkn-edit-bukti" type="file" accept=".jpg,.jpeg,image/jpeg" onchange="handleKknPaymentProofChange(this)" class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><div id="kkn-edit-bukti-preview" class="mt-2">${existingProof ? `<div class="flex items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(existingProof)}" alt="Pratinjau bukti pembayaran KKN" class="h-24 w-24 rounded-lg border border-slate-200 bg-white object-contain"><div><p class="text-xs font-semibold text-emerald-800">Bukti pembayaran tersimpan</p><p class="mt-1 text-[11px] text-slate-500">Pilih JPG baru hanya jika ingin menggantinya.</p></div></div>` : '<p class="rounded-lg border border-dashed border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Belum ada bukti pembayaran. Unggah file JPG sebelum menyimpan.</p>'}</div></div></div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveKknEdit('${htmlEscape(itemId)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Perubahan</button>`;
       showModalElement();
       refreshIcons();
@@ -6812,6 +6817,56 @@
       catch (error) { appData.ujikom = appData.ujikom.filter(record => record !== item); showToast(error.message, 'error'); }
     }
 
+    async function openUjikomEditModal(itemId) {
+      await Promise.all([loadMahasiswaFromDatabase(), loadLecturersFromDatabase(), loadAcademicWorkflows(['ujikom']), loadUjikomGelombangSettings()]);
+      const item = (appData.ujikom || []).find(record => String(record.id) === String(itemId));
+      if (!item || !guardWorkflowRecordMutation('ujikom', itemId, 'mengedit')) return;
+      const normalized = normalizeUjikomRecord(item);
+      ujikomPaymentProofDraft = null;
+      publicBuktiPembayaran = getUjikomPaymentProof(normalized.buktiPembayaran || '') || null;
+      document.getElementById('modal-title').textContent = 'Edit Pengajuan Uji Komprehensif';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderUjikomIdentityFields('ujikom-edit', normalized)}${renderUjikomGelombangField('ujikom-edit', getUjikomGelombang(normalized), true)}${renderUjikomPaymentProofField('ujikom-edit', publicBuktiPembayaran || '')}<div class="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2"><div><label for="ujikom-edit-penguji1" class="block text-xs font-semibold text-slate-600">Penguji 1</label><input id="ujikom-edit-penguji1" list="ujikom-edit-penguji1-options" value="${htmlEscape(normalized.penguji1 === 'Belum Ditentukan' ? '' : normalized.penguji1)}" autocomplete="off" oninput="refreshUjikomEditValidation()" placeholder="Ketik nama dosen (min. 3 karakter)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><datalist id="ujikom-edit-penguji1-options">${getSemproLecturerNames('ujikom-edit-penguji1').map(name => `<option value="${htmlEscape(name)}"></option>`).join('')}</datalist></div><div><label for="ujikom-edit-penguji2" class="block text-xs font-semibold text-slate-600">Penguji 2</label><input id="ujikom-edit-penguji2" list="ujikom-edit-penguji2-options" value="${htmlEscape(normalized.penguji2 === 'Belum Ditentukan' ? '' : normalized.penguji2)}" autocomplete="off" oninput="refreshUjikomEditValidation()" placeholder="Ketik nama dosen (min. 3 karakter)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><datalist id="ujikom-edit-penguji2-options">${getSemproLecturerNames('ujikom-edit-penguji2').map(name => `<option value="${htmlEscape(name)}"></option>`).join('')}</datalist></div><p id="ujikom-edit-penguji-warning" class="hidden sm:col-span-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700" role="alert">Penguji 1 dan Penguji 2 tidak boleh menggunakan nama dosen yang sama.</p></div></div>`;
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveUjikomEdit('${htmlEscape(itemId)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Perubahan</button>`;
+      showModalElement();
+      refreshUjikomEditValidation();
+      refreshIcons();
+    }
+
+    function refreshUjikomEditValidation() {
+      const penguji1 = String(document.getElementById('ujikom-edit-penguji1')?.value || '').trim();
+      const penguji2 = String(document.getElementById('ujikom-edit-penguji2')?.value || '').trim();
+      document.getElementById('ujikom-edit-penguji-warning')?.classList.toggle('hidden', !areSameLecturers(penguji1, penguji2));
+    }
+
+    async function saveUjikomEdit(itemId) {
+      const item = (appData.ujikom || []).find(record => String(record.id) === String(itemId));
+      if (!item || !guardWorkflowRecordMutation('ujikom', itemId, 'mengedit')) return;
+      const nim = document.getElementById('ujikom-edit-nim')?.value.trim() || '';
+      const nama = document.getElementById('ujikom-edit-nama')?.value.trim() || '';
+      const gelombang = document.getElementById('ujikom-edit-gelombang')?.value.trim() || '';
+      const penguji1 = String(document.getElementById('ujikom-edit-penguji1')?.value || '').trim();
+      const penguji2 = String(document.getElementById('ujikom-edit-penguji2')?.value || '').trim();
+      if (!nim || !nama) { showToast('Nama Mahasiswa dan NIM wajib terisi.', 'warning'); return; }
+      if (!validateUjikomGelombangSelection(gelombang, item.gelombang || null)) return;
+      if (areSameLecturers(penguji1, penguji2)) { showToast('Penguji 1 dan Penguji 2 tidak boleh menggunakan nama dosen yang sama.', 'error'); return; }
+      const buktiPembayaran = ujikomPaymentProofDraft || getUjikomPaymentProof(item.buktiPembayaran || '') || '';
+      if (!buktiPembayaran) { showToast('Unggah bukti pembayaran JPG (maks. 500 KB) sebelum menyimpan.', 'warning'); return; }
+      const identityChanged = normalizeWorkflowIdentity(nim) !== normalizeWorkflowIdentity(item.nim) || normalizeWorkflowIdentity(nama) !== normalizeWorkflowIdentity(item.nama);
+      if (identityChanged && rejectDuplicateWorkflowIdentity('ujikom', nim, nama, itemId)) return;
+      Object.assign(item, { nim, nama, gelombang, penguji1: penguji1 || 'Belum Ditentukan', penguji2: penguji2 || 'Belum Ditentukan', buktiPembayaran, status: 'MENUNGGU_STAF', isVerifiedValid: false });
+      delete item.verifiedAt;
+      appendPortalStatusHistory(item, item.status, getApprovalActorName(), '', 'Data Uji Komprehensif diperbarui');
+      try {
+        await saveAcademicWorkflows();
+        ujikomPaymentProofDraft = null;
+        publicBuktiPembayaran = null;
+        closeModal();
+        renderCurrentView(false);
+        showToast('Data pengajuan Uji Komprehensif berhasil diperbarui.', 'success');
+      } catch (error) { showToast(error.message, 'error'); }
+    }
+
     async function saveKknSubmission(source = 'staf') {
       const nim = document.getElementById('kkn-add-nim')?.value.trim() || '';
       const nama = document.getElementById('kkn-add-nama')?.value.trim() || '';
@@ -7705,13 +7760,13 @@
     function renderUjikomPaymentProofPreview(proof = '') {
       const validProof = getUjikomPaymentProof(proof);
       return validProof
-        ? `<div class="flex items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(validProof)}" alt="Pratinjau bukti pembayaran Uji Komprehensif" class="h-24 w-24 rounded-lg border border-slate-200 bg-white object-contain"><p class="self-center text-xs font-semibold text-emerald-800">Pratinjau bukti JPG</p></div>`
+        ? `<div class="flex items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(validProof)}" alt="Pratinjau bukti pembayaran Uji Komprehensif" class="h-24 w-24 rounded-lg border border-slate-200 bg-white object-contain"><div><p class="text-xs font-semibold text-emerald-800">Bukti pembayaran tersimpan</p><p class="mt-1 text-[11px] text-slate-500">Pilih JPG baru hanya jika ingin menggantinya.</p></div></div>`
         : '<p class="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-xs text-slate-500">Belum ada bukti pembayaran dipilih.</p>';
     }
 
     function renderUjikomPaymentProofField(prefix, proof = '') {
       const validProof = getUjikomPaymentProof(proof);
-      return `<div class="sm:col-span-2"><label for="${prefix}-bukti" class="block text-xs font-semibold text-slate-600">Upload Bukti Pembayaran <span class="text-rose-600">Wajib JPG, maks. 500 KB</span><input id="${prefix}-bukti" type="file" accept=".jpg,.jpeg,image/jpeg" ${validProof ? '' : 'required'} onchange="handleUjikomPaymentProofChange(this, '${prefix}')" class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><div id="${prefix}-bukti-preview" class="mt-2">${renderUjikomPaymentProofPreview(validProof)}</div></div>`;
+      return `<div class="sm:col-span-2"><label for="${prefix}-bukti" class="block text-xs font-semibold text-slate-600">Upload Bukti Pembayaran <span class="text-rose-600">Wajib JPG, maks. 500 KB</span><input id="${prefix}-bukti" type="file" accept=".jpg,.jpeg,image/jpeg" ${validProof ? '' : 'required'} onchange="handleUjikomPaymentProofChange(this, '${prefix}')" class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><p class="mt-1.5 text-[11px] ${validProof ? 'text-emerald-800' : 'text-slate-500'}">${validProof ? 'Bukti pembayaran tersimpan dan tetap dipertahankan jika tidak ada file baru.' : 'Belum ada bukti pembayaran dipilih.'}</p><div id="${prefix}-bukti-preview" class="mt-2">${renderUjikomPaymentProofPreview(validProof)}</div></div>`;
     }
 
     function handleUjikomPaymentProofChange(input, prefix) {
@@ -7719,13 +7774,13 @@
       if (!file) return;
       if (file.type !== 'image/jpeg' || !/\.jpe?g$/i.test(file.name) || file.size > 500 * 1024) {
         input.value = '';
-        publicBuktiPembayaran = null;
-        showToast('Bukti pembayaran wajib JPG dengan ukuran maksimal 500 KB.', 'error');
+        showToast('Bukti pembayaran wajib JPG dengan ukuran maksimal 500 KB. File lama tetap dipertahankan.', 'error');
         return;
       }
       const reader = new FileReader();
       reader.onload = () => {
         publicBuktiPembayaran = String(reader.result || '');
+        if (prefix === 'ujikom-edit') ujikomPaymentProofDraft = publicBuktiPembayaran;
         const preview = document.getElementById(`${prefix}-bukti-preview`);
         if (preview) preview.innerHTML = renderUjikomPaymentProofPreview(publicBuktiPembayaran);
         if (prefix === 'public-workflow') saveGenericPublicDraft('ujikom');
@@ -7891,8 +7946,7 @@
       if (!file) return;
       if (file.type !== 'image/jpeg' || !/\.jpe?g$/i.test(file.name) || file.size > 500 * 1024) {
         input.value = '';
-        pplPaymentProofDraft = null;
-        showToast('Bukti pembayaran wajib JPG dengan ukuran maksimal 500 KB.', 'error');
+        showToast('Bukti pembayaran wajib JPG dengan ukuran maksimal 500 KB. File lama tetap dipertahankan.', 'error');
         return;
       }
       const reader = new FileReader();
