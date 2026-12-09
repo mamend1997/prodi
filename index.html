@@ -1596,7 +1596,8 @@
       'surat-aktif': { title: 'Surat Keterangan Aktif Kuliah', description: 'Submit dan monitoring Surat Keterangan Aktif Kuliah.', nomor: '041/UN.TI/KM/XII/2026', icon: 'file-check-2' },
       'surat-ppl': { title: 'Surat Pengantar Permohonan PPL / Magang', description: 'Submit dan monitoring surat pengantar PPL atau magang.', nomor: '042/UN.TI/AK/XII/2026', icon: 'briefcase' },
       'sk-pembimbing-ppl': { title: 'SK Penetapan Pembimbing PPL', description: 'Penerbitan dan monitoring SK penetapan dosen pembimbing PPL.', nomor: '054/UN.TI/SK/XII/2026', icon: 'stamp' },
-      'daftar-hadir-ppl': { title: 'Daftar Hadir Pembekalan PPL', description: 'Cetak dan unduh daftar hadir pembekalan PPL.', nomor: '001/UN.TI/DA/XII/2026', icon: 'clipboard-check' }
+      'daftar-hadir-ppl': { title: 'Daftar Hadir Pembekalan PPL', description: 'Cetak dan unduh daftar hadir pembekalan PPL.', nomor: '001/UN.TI/DA/XII/2026', icon: 'clipboard-check' },
+      'formulir-ijazah': { title: 'Formulir Permohonan Ijazah', description: 'Buat formulir permohonan ijazah otomatis dari data mahasiswa dan kelengkapan berkas.', nomor: '001/UN.TI/IJZ/XII/2026', icon: 'graduation-cap' }
     };
 
     const persuratanCategoryOrder = [
@@ -1613,7 +1614,8 @@
       'sk-pembimbing-ppl': 'ppl', 'daftar-hadir-ppl': 'ppl', 'surat-ppl': 'ppl',
       'sk-pergantian': 'skripsiJudul', 'sk-perpanjangan': 'skripsiJudul',
       'sk-sempro': 'skripsiSempro', 'sk-semhas': 'skripsiSempro', 'jadwal-sempro': 'skripsiSempro', 'jadwal-semhas': 'skripsiSempro',
-      'sk-sidang': 'sidangAkhir', 'jadwal-sidang': 'sidangAkhir'
+      'sk-sidang': 'sidangAkhir', 'jadwal-sidang': 'sidangAkhir',
+      'formulir-ijazah': 'umum'
     };
 
     let activeProfile = {
@@ -1727,6 +1729,10 @@
     const persuratanPlaceholderCategories = [
       { title: 'Data Mahasiswa', items: [
         ['nama_mahasiswa', 'Nama lengkap mahasiswa'], ['nim', 'Nomor induk mahasiswa'], ['nik', 'Nomor induk kependudukan'],
+        ['nama_ijazah', 'Nama lengkap sesuai ijazah terakhir'], ['tempat_lahir', 'Tempat lahir'], ['nama_ibu', 'Nama ibu kandung'],
+        ['alamat_ktp', 'Alamat sesuai KTP'], ['alamat_domisili', 'Alamat domisili'], ['tanggal_yudisium', 'Tanggal yudisium'],
+        ['ipk', 'IPK'], ['predikat_kelulusan', 'Predikat kelulusan'], ['judul_tugas_akhir', 'Judul skripsi/tesis/disertasi'],
+        ['kota_tanggal_pernyataan', 'Kota dan tanggal pernyataan'], ['tanggal_titik_titik', 'Titik-titik tanggal yang dapat disesuaikan'],
         ['tempat_tanggal_lahir', 'Tempat dan tanggal lahir'], ['no_hp', 'Nomor telepon mahasiswa'], ['alamat', 'Alamat mahasiswa']
       ] },
       { title: 'Data Akademik & Pembimbing', items: [
@@ -1742,6 +1748,9 @@
     ];
 
     function getDefaultPersuratanTemplate(slug) {
+      if (slug === 'formulir-ijazah') {
+        return `<h1 style="text-align:center;margin:0;font-size:15pt"><strong>UNIVERSITAS ISLAM TASIKMALAYA</strong></h1><h2 style="text-align:center;margin:4px 0 14px;font-size:14pt"><strong>FORMULIR PERMOHONAN IJAZAH</strong></h2><h3 style="margin:10px 0 4px;font-size:11pt">A. IDENTITAS MAHASISWA</h3><table class="doc-table" style="font-size:10pt"><tbody><tr><td style="width:28%">Nama Lengkap (Sesuai Ijazah Terakhir)</td><td>{{nama_ijazah}}</td></tr><tr><td>NIM</td><td>{{nim}}</td></tr><tr><td>Tempat / Tanggal Lahir</td><td>{{tempat_tanggal_lahir}}</td></tr><tr><td>Program Studi</td><td>{{nama_prodi}}</td></tr><tr><td>Fakultas</td><td>{{nama_fakultas}}</td></tr><tr><td>Nomor HP / WA</td><td>{{no_hp}}</td></tr><tr><td>Nomor Induk Kependudukan</td><td>{{nik}}</td></tr><tr><td>Nama Ibu Kandung</td><td>{{nama_ibu}}</td></tr><tr><td>Alamat Sesuai KTP</td><td>{{alamat_ktp}}</td></tr><tr><td>Alamat Domisili</td><td>{{alamat_domisili}}</td></tr><tr><td>Tanggal Yudisium</td><td>{{tanggal_yudisium}}</td></tr><tr><td>IPK</td><td>{{ipk}}</td></tr><tr><td>Predikat Kelulusan</td><td>{{predikat_kelulusan}}</td></tr><tr><td>Judul Skripsi/Tesis/Disertasi</td><td>{{judul_tugas_akhir}}</td></tr></tbody></table><h3 style="margin:10px 0 4px;font-size:11pt">B. PERSYARATAN YANG DISERAHKAN</h3><table class="doc-table" style="font-size:9pt"><thead><tr><th style="width:8%">No.</th><th>Jenis Persyaratan</th><th style="width:22%">Keterangan</th></tr></thead><tbody><tr><td>1</td><td>Scan Ijazah SMA Sederajat.</td><td>{{persyaratan_ijazah_sma}}</td></tr><tr><td>2</td><td>Pas Foto 3x4 latar biru.</td><td>{{persyaratan_pas_foto}}</td></tr><tr><td>3</td><td>Scan KTP / Scan KK</td><td>{{persyaratan_ktp_kk}}</td></tr><tr><td>4</td><td>Scan Akta Kelahiran.</td><td>{{persyaratan_akta}}</td></tr><tr><td>5</td><td>Transkrip Nilai Asli</td><td>{{persyaratan_transkrip}}</td></tr><tr><td>6</td><td>Bukti Lunas Biaya Administrasi</td><td>{{persyaratan_lunas}}</td></tr><tr><td>7</td><td>Bebas Perpustakaan / Repository</td><td>{{persyaratan_perpus_repository}}</td></tr><tr><td>8</td><td>Bukti Melakukan Penginputan Daftar Tugas Akhir</td><td>{{persyaratan_tugas_akhir}}</td></tr></tbody></table><h3 style="margin:10px 0 4px;font-size:11pt">C. PERNYATAAN</h3><p style="font-size:10pt;text-align:justify;line-height:1.35">Saya yang bertanda tangan di bawah ini menyatakan bahwa seluruh data dan dokumen yang saya isi dan serahkan adalah benar dan dapat dipertanggungjawabkan. Apabila dikemudian hari terdapat ketidaksesuaian, saya bersedia mempertanggungjawabkan sesuai ketentuan yang berlaku.</p><p style="font-size:10pt">{{kota_tanggal_pernyataan}}</p><table style="width:100%;margin-top:12px;font-size:10pt"><tr><td style="width:50%;text-align:center">Mengetahui,<br>Kaprodi {{nama_prodi}}<br><br><br><strong>{{nama_penandatangan}}</strong></td><td style="width:50%;text-align:center">Pemohon,<br><br><br><strong>{{nama_ijazah}}</strong></td></tr></table>`;
+      }
       const title = persuratanSlugs[slug]?.title || 'Surat';
       return `<p style="text-align:center"><strong>${htmlEscape(title.toUpperCase())}</strong></p><p style="text-align:center">Nomor: {{nomor_surat}}</p><p>&nbsp;</p><p>Yang bertanda tangan di bawah ini menerangkan bahwa:</p><p>Nama: {{nama_mahasiswa}}<br>NIM: {{nim}}</p><p>&nbsp;</p><p>Demikian surat ini dibuat untuk dipergunakan sebagaimana mestinya.</p><p>&nbsp;</p><p style="text-align:center">{{tanggal_surat}}</p><p style="text-align:center">{{nama_penandatangan}}</p>`;
     }
@@ -1832,17 +1841,38 @@
     }
 
     function getPersuratanPlaceholderValues(slug, record = {}) {
-      const identity = String(record.nim || record.nama || '').toLocaleLowerCase('id-ID');
-      const related = Object.values(appData).flat().find(item => [item.nim, item.nama].some(value => String(value || '').toLocaleLowerCase('id-ID') === identity)) || {};
+      const identity = String(record.nim || record.nama || record.ijazahId || '').toLocaleLowerCase('id-ID');
+      const ijazahRecord = (appData.ijazah || []).find(item => String(item.id) === String(record.ijazahId || '')
+        || (identity && [item.nim, item.nama, item.namaLengkap].some(value => String(value || '').toLocaleLowerCase('id-ID') === identity)));
+      const related = ijazahRecord || Object.values(appData).flat().find(item => [item.nim, item.nama].some(value => String(value || '').toLocaleLowerCase('id-ID') === identity)) || {};
+      const kelengkapan = ijazahRecord?.kelengkapan || {};
+      const files = ijazahRecord?.files || {};
+      const kelengkapanFiles = kelengkapan.files || {};
+      const statusAda = file => file?.data ? '[x] Ada' : '[ ] Tidak';
       const today = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      const kaprodi = (accountProfiles || []).find(account => String(account.roleLabel || '').toLowerCase().includes('kaprodi'))
+        || activeProfile;
+      const statementDate = record.tanggalPernyataan ? `Tasikmalaya, ${record.tanggalPernyataan}` : 'Tasikmalaya, ............................';
       return {
-        nama_mahasiswa: record.nama || related.nama || 'Nama Mahasiswa', nim: record.nim || related.nim || 'NIM', nik: related.nik || '',
-        tempat_tanggal_lahir: [related.tempatLahir, related.tanggalLahir].filter(Boolean).join(', '), no_hp: related.noHp || related.telepon || '', alamat: related.alamat || '',
+        nama_mahasiswa: record.nama || ijazahRecord?.nama || related.nama || 'Nama Mahasiswa',
+        nama_ijazah: ijazahRecord?.namaLengkap || record.namaLengkap || related.namaLengkap || record.nama || 'Nama Sesuai Ijazah',
+        nim: record.nim || ijazahRecord?.nim || related.nim || 'NIM', nik: ijazahRecord?.nik || record.nik || related.nik || '',
+        tempat_lahir: ijazahRecord?.tempatLahir || related.tempatLahir || '',
+        tempat_tanggal_lahir: [ijazahRecord?.tempatLahir || related.tempatLahir, ijazahRecord?.tanggalLahir || related.tanggalLahir].filter(Boolean).join(', '),
+        no_hp: ijazahRecord?.noHp || record.noHp || related.noHp || related.telepon || '',
+        alamat: ijazahRecord?.alamatDomisili || related.alamatDomisili || related.alamat || '', alamat_ktp: ijazahRecord?.alamatKtp || '', alamat_domisili: ijazahRecord?.alamatDomisili || '', nama_ibu: ijazahRecord?.namaIbu || '',
+        tanggal_yudisium: kelengkapan.tanggalYudisium || '', ipk: kelengkapan.ipk || '', predikat_kelulusan: kelengkapan.predikat || '', judul_tugas_akhir: kelengkapan.judulTugasAkhir || '',
+        persyaratan_ijazah_sma: statusAda(files.ijazahSma), persyaratan_pas_foto: statusAda(files.pasFoto),
+        persyaratan_ktp_kk: statusAda(files.ktp) === '[x] Ada' || statusAda(files.kk) === '[x] Ada' ? '[x] Ada' : '[ ] Tidak',
+        persyaratan_akta: statusAda(files.aktaKelahiran), persyaratan_transkrip: statusAda(kelengkapanFiles.transkripNilai),
+        persyaratan_lunas: statusAda(kelengkapanFiles.buktiLunas), persyaratan_perpus_repository: statusAda(kelengkapanFiles.bebasPerpustakaan) === '[x] Ada' || statusAda(kelengkapanFiles.repository) === '[x] Ada' ? '[x] Ada' : '[ ] Tidak',
+        persyaratan_tugas_akhir: statusAda(kelengkapanFiles.buktiDaftarTugasAkhir),
         pembimbing_1: related.pembimbing1 || '', pembimbing_2: related.pembimbing2 || '', penguji_1: related.penguji1 || '', penguji_2: related.penguji2 || '',
         dpl: related.dpl || related.pembimbingLapangan || '', lokasi: related.lokasiDesa || related.lokasi || '', kelompok: related.kelompok || '', instansi_ppl: related.instansi || '', judul: related.judul || '',
-        nomor_surat: record.nomor || getNextPersuratanNumber(slug), tanggal_surat: today, tahun_akademik: `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`,
-        nama_prodi: prodiIdentity.name || '', nama_fakultas: prodiIdentity.faculty || '', nama_kampus: campusIdentity.name || campusIdentity.abbreviation || '',
-        nama_penandatangan: activeProfile?.name || 'Pejabat Penandatangan'
+        nomor_surat: record.nomor || getNextPersuratanNumber(slug), tanggal_surat: record.tanggalPernyataan || today,
+        tahun_akademik: ijazahRecord?.academicYearId || activeAcademicYear?.id || `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`,
+        nama_prodi: prodiIdentity.name || prodiIdentity.faculty || 'Program Studi', nama_fakultas: prodiIdentity.faculty || prodiIdentity.name || 'Fakultas', nama_kampus: campusIdentity.name || campusIdentity.abbreviation || 'Universitas',
+        nama_penandatangan: kaprodi?.name || activeProfile?.name || 'Kaprodi', kota_tanggal_pernyataan: statementDate, tanggal_titik_titik: record.tanggalPernyataan || '............................'
       };
     }
 
@@ -1885,7 +1915,9 @@
       if (!record) return;
       const values = getPersuratanPlaceholderValues(slug, record);
       const body = resolvePersuratanTemplate(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug), values);
-      const content = `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat')}</title><style>body{font-family:'Times New Roman',serif;color:#111;line-height:1.6}main{max-width:760px;margin:0 auto;padding:24px}.kop{text-align:center}.body{margin-top:28px}.signature{text-align:center;margin:48px auto 0}</style></head><body><main>${renderKopHtml()}<div class="body">${body}</div><div class="signature">${htmlEscape(values.tanggal_surat)}<br><br><br><strong>${htmlEscape(values.nama_penandatangan)}</strong></div></main></body></html>`;
+      const content = slug === 'formulir-ijazah'
+        ? `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Formulir Ijazah')}</title><style>@page{size:A4;margin:10mm}body{font-family:'Times New Roman',serif;color:#111;font-size:9pt;line-height:1.25}main{max-width:190mm;margin:0 auto}.document-kop{margin-bottom:4mm}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}</style></head><body><main>${renderKopHtml()}${body}</main></body></html>`
+        : `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat')}</title><style>body{font-family:'Times New Roman',serif;color:#111;line-height:1.6}main{max-width:760px;margin:0 auto;padding:24px}.kop{text-align:center}.body{margin-top:28px}.signature{text-align:center;margin:48px auto 0}</style></head><body><main>${renderKopHtml()}<div class="body">${body}</div><div class="signature">${htmlEscape(values.tanggal_surat)}<br><br><br><strong>${htmlEscape(values.nama_penandatangan)}</strong></div></main></body></html>`;
       if (format === 'word') {
         const url = URL.createObjectURL(new Blob(['\ufeff', content], { type: 'application/msword;charset=utf-8' }));
         const link = document.createElement('a');
@@ -1909,7 +1941,7 @@
     }
 
     function renderPersuratanCategoryView() {
-      const preferredOrder = ['sk-pembimbing-ppl', 'daftar-hadir-ppl', 'surat-ppl', 'sk-pergantian', 'sk-perpanjangan', 'sk-sempro', 'jadwal-sempro', 'sk-semhas', 'jadwal-semhas', 'sk-sidang', 'jadwal-sidang', 'surat-aktif'];
+      const preferredOrder = ['sk-pembimbing-ppl', 'daftar-hadir-ppl', 'surat-ppl', 'sk-pergantian', 'sk-perpanjangan', 'sk-sempro', 'jadwal-sempro', 'sk-semhas', 'jadwal-semhas', 'sk-sidang', 'jadwal-sidang', 'surat-aktif', 'formulir-ijazah'];
       const documents = Object.entries(persuratanSlugs).sort(([slugA], [slugB]) => preferredOrder.indexOf(slugA) - preferredOrder.indexOf(slugB));
       const documentsByCategory = new Map(persuratanCategoryOrder.map(category => [category.id, documents.filter(([slug]) => (persuratanDocumentCategories[slug] || 'umum') === category.id)]));
       const totalCount = documents.length;
@@ -1987,6 +2019,37 @@
       catch (error) { suratMonitoring = suratMonitoring.filter(item => item !== record); showToast(error.message, 'error'); }
     }
 
+    function previewFormulirIjazahPersuratan() {
+      const recordId = document.getElementById('persuratan-ijazah-record')?.value || '';
+      const record = (appData.ijazah || []).find(item => String(item.id) === String(recordId));
+      const preview = document.getElementById('persuratan-ijazah-preview');
+      if (!preview) return;
+      if (!record) { preview.classList.add('hidden'); preview.innerHTML = ''; return; }
+      const tanggal = document.getElementById('persuratan-ijazah-tanggal')?.value.trim() || '';
+      const values = getPersuratanPlaceholderValues('formulir-ijazah', { ijazahId: record.id, nama: record.nama, nim: record.nim, tanggalPernyataan: tanggal });
+      preview.innerHTML = `<article class="document-page">${renderKopHtml()}${resolvePersuratanTemplate(getPersuratanTemplate('formulir-ijazah'), values)}</article>`;
+      preview.classList.remove('hidden');
+    }
+
+    async function createFormulirIjazahPersuratan(event) {
+      event.preventDefault();
+      const recordId = document.getElementById('persuratan-ijazah-record')?.value || '';
+      const record = (appData.ijazah || []).find(item => String(item.id) === String(recordId));
+      if (!record) { showToast('Pilih mahasiswa dari data Permohonan Ijazah pada Tahun Akademik aktif.', 'warning'); return; }
+      const tanggalPernyataan = document.getElementById('persuratan-ijazah-tanggal')?.value.trim() || '';
+      const item = {
+        id: `SURAT-IJAZAH-${Date.now()}`,
+        slug: 'formulir-ijazah', ijazahId: record.id,
+        nama: record.namaLengkap || record.nama || '-', nim: record.nim || '',
+        tanggalPernyataan,
+        nomor: getNextPersuratanNumber('formulir-ijazah'),
+        status: 'Diterbitkan', createdAt: new Date().toISOString(), academicYearId: record.academicYearId || activeAcademicYear?.id || ''
+      };
+      suratMonitoring.unshift(item);
+      try { await saveSuratMonitoring(); renderCurrentView(false); showToast('Formulir Permohonan Ijazah ditambahkan ke monitoring.', 'success'); }
+      catch (error) { suratMonitoring = suratMonitoring.filter(entry => entry !== item); showToast(error.message, 'error'); }
+    }
+
     async function issuePplAppointmentSk(event) {
       event.preventDefault();
       const students = getFilteredWorkflowRecords('ppl');
@@ -2003,7 +2066,13 @@
       const records = suratMonitoring.filter(item => item.slug === slug);
       const action = slug === 'sk-pembimbing-ppl'
         ? `<form onsubmit="issuePplAppointmentSk(event)" class="flex flex-col gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs leading-relaxed text-slate-600">Keputusan memakai data PPL aktif dan melampirkan daftar mahasiswa yang dikelompokkan menurut DPL.</p><button type="submit" class="btn-press inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="stamp" class="h-4 w-4"></i>Buat &amp; Monitoring</button></form>`
-        : `<form onsubmit="createPersuratanMonitoring(event,'${htmlEscape(slug)}')" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Nama / NIM mahasiswa<input id="persuratan-student-identity" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" placeholder="Nama atau NIM"></label><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button></form>`;
+        : slug === 'formulir-ijazah'
+          ? (() => {
+              const records = getFormulirIjazahRecords();
+              const options = records.map(record => `<option value="${htmlEscape(record.id)}">${htmlEscape(`${record.namaLengkap || record.nama || '-'} — ${record.nim || '-'}`)}</option>`).join('');
+              return `<form onsubmit="createFormulirIjazahPersuratan(event)" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-2"><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Mahasiswa / Permohonan Ijazah<select id="persuratan-ijazah-record" required onchange="previewFormulirIjazahPersuratan()" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih mahasiswa pada Tahun Akademik aktif</option>${options}</select></label><label class="block text-xs font-semibold text-slate-600">Kota &amp; Tanggal Pernyataan<input id="persuratan-ijazah-tanggal" value="" placeholder="Contoh: Tasikmalaya, 15 Juli 2026" oninput="previewFormulirIjazahPersuratan()" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><button type="submit" class="btn-press self-end rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button><div id="persuratan-ijazah-preview" class="sm:col-span-2 hidden max-h-[420px] overflow-auto rounded-xl border border-slate-200 bg-white p-4"></div></form>`;
+            })()
+          : `<form onsubmit="createPersuratanMonitoring(event,'${htmlEscape(slug)}')" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Nama / NIM mahasiswa<input id="persuratan-student-identity" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" placeholder="Nama atau NIM"></label><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button></form>`;
       const rows = records.map(record => `<tr><td class="px-3 py-3 font-mono text-xs">${htmlEscape(record.nomor || '-')}</td><td class="px-3 py-3 text-sm font-semibold">${htmlEscape(record.nama || record.nim || '-')}</td><td class="px-3 py-3 text-xs text-slate-600">${htmlEscape(record.createdAt ? new Date(record.createdAt).toLocaleDateString('id-ID') : '-')}</td><td class="px-3 py-3"><span class="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">${htmlEscape(record.status || 'Diterbitkan')}</span></td><td class="px-3 py-3"><div class="flex justify-end gap-1.5"><button type="button" onclick="downloadPersuratanDocument('${htmlEscape(slug)}','${htmlEscape(record.id)}','word')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadPersuratanDocument('${htmlEscape(slug)}','${htmlEscape(record.id)}','pdf')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div></td></tr>`).join('');
       const monitoring = records.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[640px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="px-3 py-3">No. Agenda</th><th class="px-3 py-3">Mahasiswa</th><th class="px-3 py-3">Dibuat</th><th class="px-3 py-3">Status</th><th class="px-3 py-3 text-right">Dokumen</th></tr></thead><tbody class="divide-y divide-slate-100">${rows}</tbody></table></div>` : '<p class="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Belum ada dokumen dalam monitoring.</p>';
       return `<div class="space-y-4"><section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">${action}</section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Monitoring Penerbitan</h3></div><div class="p-4 sm:p-5">${monitoring}</div></section><div><button type="button" onclick="navigate('persuratan')" class="btn-press inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke Persuratan</button></div></div>`;
