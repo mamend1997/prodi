@@ -111,8 +111,30 @@
     html.public-portal-loading body { overflow: hidden; }
     #public-portal-loader.is-leaving { opacity: 0; pointer-events: none; }
 
-    @keyframes publicPortalSpin {
-      to { transform: rotate(360deg); }
+    .public-portal-progress-track {
+      width: min(22rem, calc(100vw - 3rem));
+      height: 0.75rem;
+      overflow: hidden;
+      border: 1px solid #a7f3d0;
+      border-radius: 9999px;
+      background: #d1fae5;
+      box-shadow: 0 8px 24px rgba(6, 95, 70, 0.12), 0 2px 6px rgba(6, 95, 70, 0.08);
+    }
+
+    .public-portal-progress-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #047857, #10b981, #6ee7b7);
+      background-size: 180% 100%;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.3);
+      transition: width 90ms linear;
+      animation: publicPortalProgressGlow 1.4s ease-in-out infinite alternate;
+    }
+
+    @keyframes publicPortalProgressGlow {
+      from { background-position: 0% 50%; }
+      to { background-position: 100% 50%; }
     }
 
     html.public-portal-route form button:not([type="button"]):not([type="reset"]),
@@ -466,11 +488,14 @@
 <body class="h-full text-slate-800 antialiased selection:bg-emerald-100 selection:text-emerald-950">
 
   <div id="public-portal-loader" role="status" aria-live="polite" aria-label="Memuat portal">
-    <div class="flex flex-col items-center px-6 text-center">
-      <div class="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-800 text-xl font-extrabold text-white shadow-lg">P<div class="absolute -inset-2 rounded-full border-2 border-emerald-200 border-t-emerald-700" style="animation:publicPortalSpin 1s linear infinite"></div></div>
+    <div class="flex w-full flex-col items-center px-6 text-center">
+      <div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-800 text-xl font-extrabold text-white shadow-lg">P</div>
       <p class="mt-5 font-display text-lg font-bold text-emerald-950">PundakProdi</p>
       <p class="mt-1 text-sm text-slate-600">Menyiapkan portal dan memuat data...</p>
-      <p class="mt-4 text-xs font-semibold text-emerald-800">100%</p>
+      <div class="mt-6 flex w-full max-w-[22rem] items-center gap-3">
+        <div class="public-portal-progress-track" aria-hidden="true"><div id="public-portal-progress-fill" class="public-portal-progress-fill"></div></div>
+        <p id="public-portal-progress-percent" class="w-10 shrink-0 text-right text-xs font-bold tabular-nums text-emerald-800" aria-live="off">0%</p>
+      </div>
     </div>
   </div>
 
@@ -3435,16 +3460,69 @@
       });
     }
 
+    let publicPortalProgressValue = 0;
+    let publicPortalProgressFrame = 0;
+    let publicPortalProgressStartedAt = 0;
+    let publicPortalProgressFinishing = false;
+
+    function renderPublicPortalProgress(value) {
+      publicPortalProgressValue = Math.max(0, Math.min(100, value));
+      const fill = document.getElementById('public-portal-progress-fill');
+      const percent = document.getElementById('public-portal-progress-percent');
+      if (fill) fill.style.width = `${publicPortalProgressValue}%`;
+      if (percent) percent.textContent = `${Math.floor(publicPortalProgressValue)}%`;
+    }
+
+    function startPublicPortalProgress() {
+      if (publicPortalProgressStartedAt || !document.documentElement.classList.contains('public-portal-loading')) return;
+      publicPortalProgressStartedAt = performance.now();
+      publicPortalProgressFinishing = false;
+      renderPublicPortalProgress(0);
+      const tick = now => {
+        if (publicPortalProgressFinishing || !document.documentElement.classList.contains('public-portal-loading')) return;
+        const elapsed = now - publicPortalProgressStartedAt;
+        renderPublicPortalProgress(Math.min(88, elapsed / 9));
+        publicPortalProgressFrame = requestAnimationFrame(tick);
+      };
+      publicPortalProgressFrame = requestAnimationFrame(tick);
+    }
+
     function finishPublicPortalLoad() {
       const loader = document.getElementById('public-portal-loader');
-      loader?.classList.add('is-leaving');
-      document.documentElement.classList.remove('public-portal-loading');
-      window.setTimeout(() => loader?.remove(), 220);
+      if (!loader) {
+        document.documentElement.classList.remove('public-portal-loading');
+        return;
+      }
+      startPublicPortalProgress();
+      publicPortalProgressFinishing = true;
+      cancelAnimationFrame(publicPortalProgressFrame);
+      const initialValue = publicPortalProgressValue;
+      const duration = Math.min(650, Math.max(260, (100 - initialValue) * 6));
+      const startedAt = performance.now();
+      const finish = now => {
+        const progress = Math.min(1, (now - startedAt) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        renderPublicPortalProgress(initialValue + (100 - initialValue) * eased);
+        if (progress < 1) {
+          publicPortalProgressFrame = requestAnimationFrame(finish);
+          return;
+        }
+        renderPublicPortalProgress(100);
+        loader.classList.add('is-leaving');
+        window.setTimeout(() => {
+          document.documentElement.classList.remove('public-portal-loading');
+          loader.remove();
+          publicPortalProgressStartedAt = 0;
+          publicPortalProgressFinishing = false;
+        }, 200);
+      };
+      publicPortalProgressFrame = requestAnimationFrame(finish);
     }
 
     async function syncRouteFromUrl(initial = false) {
       const statusMatch = window.location.pathname.match(/^\/portal-status\/([^/]+)\/?$/i);
       if (statusMatch) {
+        startPublicPortalProgress();
         await loadPublicPortalLinks();
         const requestedStatusSlug = statusMatch[1].toLowerCase();
         const dataKey = Object.keys(publicServiceNames).find(key => {
@@ -3471,6 +3549,7 @@
 
       const publicMatch = window.location.pathname.match(/^\/portal\/([^/]+)\/([^/]+)\/?$/i);
       if (publicMatch) {
+        startPublicPortalProgress();
         const dataKey = publicMatch[1];
         const workflowKeys = dataKey === 'skripsiJudul' ? ['ujikom', 'skripsiJudul']
           : dataKey === 'skripsiSempro' ? ['skripsiJudul', 'skripsiSempro']
