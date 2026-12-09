@@ -2012,8 +2012,74 @@
       printWindow.addEventListener('load', () => printWindow.print(), { once: true });
     }
 
+    function getActivePersuratanRecords(slug) {
+      const activeYear = activeAcademicYear?.id || '';
+      return suratMonitoring.filter(item => String(item.slug || '') === String(slug)
+        && (!activeYear || !item.academicYearId || String(item.academicYearId) === String(activeYear)));
+    }
+
+    function togglePersuratanSelection(recordId, checked) {
+      const id = String(recordId);
+      checked ? selectedSuratMonitoringIds.add(id) : selectedSuratMonitoringIds.delete(id);
+      document.querySelectorAll('input[aria-label="Pilih semua riwayat persuratan"]').forEach(header => {
+        const table = header.closest('table');
+        const rowChecks = table ? [...table.querySelectorAll('tbody input[type="checkbox"]')] : [];
+        header.checked = rowChecks.length > 0 && rowChecks.every(input => input.checked);
+      });
+      syncFloatingSelectionBar(selectedSuratMonitoringIds.size, 'data persuratan', 'clearPersuratanSelection()', 'openBulkDeletePersuratanConfirm()');
+    }
+
+    function toggleAllPersuratanSelection(slug, checked) {
+      getActivePersuratanRecords(slug).forEach(record => {
+        const id = String(record.id);
+        checked ? selectedSuratMonitoringIds.add(id) : selectedSuratMonitoringIds.delete(id);
+      });
+      renderCurrentView(false);
+    }
+
+    function clearPersuratanSelection() {
+      selectedSuratMonitoringIds.clear();
+      syncFloatingSelectionBar(0, 'data persuratan', 'clearPersuratanSelection()', 'openBulkDeletePersuratanConfirm()');
+      renderCurrentView(false);
+    }
+
+    async function deletePersuratanRecord(recordId) {
+      const id = String(recordId);
+      const record = suratMonitoring.find(item => String(item.id) === id);
+      if (!record) return;
+      openConfirmModal('Hapus Riwayat Persuratan', `Hapus riwayat ${record.nomor || 'surat'} milik ${record.nama || record.nim || 'mahasiswa'} secara permanen?`, 'Hapus', async () => {
+        const activeYear = activeAcademicYear?.id || '';
+        suratMonitoring = suratMonitoring.filter(item => !(String(item.id) === id
+          && (!activeYear || !item.academicYearId || String(item.academicYearId) === String(activeYear))));
+        selectedSuratMonitoringIds.delete(id);
+        try { await saveSuratMonitoring(); } catch (error) { showToast(error.message, 'error'); }
+        syncFloatingSelectionBar(selectedSuratMonitoringIds.size, 'data persuratan', 'clearPersuratanSelection()', 'openBulkDeletePersuratanConfirm()');
+        renderCurrentView(false);
+        showToast('Riwayat persuratan berhasil dihapus.', 'success');
+      });
+    }
+
+    function openBulkDeletePersuratanConfirm() {
+      if (!selectedSuratMonitoringIds.size) return;
+      openConfirmModal('Hapus Persuratan Terpilih', `Hapus ${selectedSuratMonitoringIds.size} riwayat persuratan terpilih pada Tahun Akademik aktif?`, 'Hapus Terpilih', deleteSelectedPersuratanRecords);
+    }
+
+    async function deleteSelectedPersuratanRecords() {
+      const activeYear = activeAcademicYear?.id || '';
+      suratMonitoring = suratMonitoring.filter(item => {
+        const belongsToActiveYear = !activeYear || !item.academicYearId || String(item.academicYearId) === String(activeYear);
+        return !(belongsToActiveYear && selectedSuratMonitoringIds.has(String(item.id)));
+      });
+      selectedSuratMonitoringIds.clear();
+      try { await saveSuratMonitoring(); } catch (error) { showToast(error.message, 'error'); }
+      syncFloatingSelectionBar(0, 'data persuratan', 'clearPersuratanSelection()', 'openBulkDeletePersuratanConfirm()');
+      renderCurrentView(false);
+      showToast('Riwayat persuratan terpilih berhasil dihapus.', 'success');
+    }
+
     function setPersuratanCategory(category) {
       persuratanActiveCategory = category === 'all' || persuratanCategoryOrder.some(item => item.id === category) ? category : 'all';
+      selectedSuratMonitoringIds.clear();
       renderCurrentView(false);
     }
 
@@ -2082,7 +2148,10 @@
         : isAttendance
           ? `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="text-sm font-bold text-slate-900">Daftar Hadir Pembekalan PPL</h3><p class="mt-1 text-xs leading-relaxed text-slate-600">Dokumen dibuat dari data mahasiswa PPL dan template kop/tanda tangan terpusat.</p><div class="mt-4 flex flex-wrap gap-2"><button type="button" onclick="downloadPplDocument('attendance','word')" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="file-text" class="h-4 w-4"></i>Unduh Word</button><button type="button" onclick="downloadPplDocument('attendance','pdf')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="printer" class="h-4 w-4"></i>Cetak / PDF</button></div></section>`
           : `<form onsubmit="createPersuratanMonitoring(event,'${htmlEscape(slug)}')" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Nama / NIM mahasiswa<input id="persuratan-student-identity" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" placeholder="Nama atau NIM"></label><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button></form>`;
-      const monitoringMarkup = records.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[640px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="px-3 py-3">No. Agenda</th><th class="px-3 py-3">Mahasiswa</th><th class="px-3 py-3">Dibuat</th><th class="px-3 py-3">Status</th><th class="px-3 py-3 text-right">Dokumen</th></tr></thead><tbody class="divide-y divide-slate-100">${records.map(record => `<tr><td class="px-3 py-3 font-mono text-xs">${htmlEscape(record.nomor || '-')}</td><td class="px-3 py-3 text-sm font-semibold">${htmlEscape(record.nama || record.nim || '-')}</td><td class="px-3 py-3 text-xs text-slate-600">${htmlEscape(record.createdAt ? new Date(record.createdAt).toLocaleDateString('id-ID') : '-')}</td><td class="px-3 py-3"><span class="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">${htmlEscape(record.status || 'Diterbitkan')}</span></td><td class="px-3 py-3"><div class="flex justify-end gap-1.5"><button type="button" onclick="downloadPplDocument('sk','word','${htmlEscape(record.pplId || '')}','${htmlEscape(record.nomor || '')}')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadPplDocument('sk','pdf','${htmlEscape(record.pplId || '')}','${htmlEscape(record.nomor || '')}')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div></td></tr>`).join('')}</tbody></table></div>` : '<p class="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Belum ada dokumen dalam monitoring.</p>';
+      const activeRecords = getActivePersuratanRecords(slug);
+      const allVisibleSelected = activeRecords.length > 0 && activeRecords.every(record => selectedSuratMonitoringIds.has(String(record.id)));
+      const monitoringMarkup = activeRecords.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[640px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-12 px-3 py-3 text-center"><input type="checkbox" onchange="toggleAllPersuratanSelection('${htmlEscape(slug)}',this.checked)" ${allVisibleSelected ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih semua riwayat persuratan"></th><th class="px-3 py-3">No. Agenda</th><th class="px-3 py-3">Mahasiswa</th><th class="px-3 py-3">Dibuat</th><th class="px-3 py-3">Status</th><th class="px-3 py-3 text-right">Dokumen</th></tr></thead><tbody class="divide-y divide-slate-100">${activeRecords.map(record => `<tr><td class="px-3 py-3 text-center"><input type="checkbox" onchange="togglePersuratanSelection('${htmlEscape(record.id)}',this.checked)" ${selectedSuratMonitoringIds.has(String(record.id)) ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih riwayat ${htmlEscape(record.nomor || record.id)}"></td><td class="px-3 py-3 font-mono text-xs">${htmlEscape(record.nomor || '-')}</td><td class="px-3 py-3 text-sm font-semibold">${htmlEscape(record.nama || record.nim || '-')}</td><td class="px-3 py-3 text-xs text-slate-600">${htmlEscape(record.createdAt ? new Date(record.createdAt).toLocaleDateString('id-ID') : '-')}</td><td class="px-3 py-3"><span class="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">${htmlEscape(record.status || 'Diterbitkan')}</span></td><td class="px-3 py-3"><div class="flex justify-end gap-1.5"><button type="button" onclick="downloadPplDocument('sk','word','${htmlEscape(record.pplId || '')}','${htmlEscape(record.nomor || '')}')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadPplDocument('sk','pdf','${htmlEscape(record.pplId || '')}','${htmlEscape(record.nomor || '')}')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button><button type="button" onclick="deletePersuratanRecord('${htmlEscape(record.id)}')" class="btn-press rounded-lg border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-700">Hapus</button></div></td></tr>`).join('')}</tbody></table></div>` : '<p class="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Belum ada dokumen dalam monitoring.</p>';
+      syncFloatingSelectionBar(selectedSuratMonitoringIds.size, 'data persuratan', 'clearPersuratanSelection()', 'openBulkDeletePersuratanConfirm()');
       return `<div class="space-y-4"><section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><div class="mb-4"><p class="text-xs font-semibold text-emerald-800">Persuratan / ${htmlEscape(config.title)}</p><h2 class="mt-1 font-display text-base font-bold text-slate-900">${htmlEscape(config.title)}</h2><p class="mt-1 text-xs leading-relaxed text-slate-600">${htmlEscape(config.description)}</p></div>${actionMarkup}</section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Monitoring Penerbitan</h3></div><div class="p-4 sm:p-5">${monitoringMarkup}</div></section><div class="flex justify-start"><button type="button" onclick="navigate('persuratan')" class="btn-press rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="arrow-left" class="mr-1 inline h-4 w-4"></i>Kembali ke Persuratan</button></div></div>`;
     }
 
@@ -2090,7 +2159,7 @@
       event.preventDefault();
       const identity = document.getElementById('persuratan-student-identity')?.value.trim() || '';
       if (!identity) return;
-      const record = { id: `SURAT-${Date.now()}`, slug, nama: identity, nomor: getNextPersuratanNumber(slug), status: 'Diterbitkan', createdAt: new Date().toISOString() };
+      const record = { id: `SURAT-${Date.now()}`, slug, academicYearId: activeAcademicYear?.id || '', nama: identity, nomor: getNextPersuratanNumber(slug), status: 'Diterbitkan', createdAt: new Date().toISOString() };
       suratMonitoring.unshift(record);
       try { await saveSuratMonitoring(); renderCurrentView(false); showToast('Dokumen ditambahkan ke monitoring.', 'success'); }
       catch (error) { suratMonitoring = suratMonitoring.filter(item => item !== record); showToast(error.message, 'error'); }
@@ -2116,7 +2185,7 @@
       const tanggalPernyataan = document.getElementById('persuratan-ijazah-tanggal')?.value.trim() || '';
       const item = {
         id: `SURAT-IJAZAH-${Date.now()}`,
-        slug: 'formulir-ijazah', ijazahId: record.id,
+        slug: 'formulir-ijazah', academicYearId: activeAcademicYear?.id || record.academicYearId || '', ijazahId: record.id,
         nama: record.namaLengkap || record.nama || '-', nim: record.nim || '',
         tanggalPernyataan,
         nomor: getNextPersuratanNumber('formulir-ijazah'),
@@ -2131,7 +2200,7 @@
       event.preventDefault();
       const students = getFilteredWorkflowRecords('ppl');
       if (!students.length) { showToast('Tidak ada data PPL yang dapat dimuat ke dalam SK.', 'warning'); return; }
-      const record = { id: `SURAT-${Date.now()}`, slug: 'sk-pembimbing-ppl', nama: `SK PPL (${students.length} mahasiswa)`, nomor: getNextPersuratanNumber('sk-pembimbing-ppl'), status: 'Diterbitkan', createdAt: new Date().toISOString() };
+      const record = { id: `SURAT-${Date.now()}`, slug: 'sk-pembimbing-ppl', academicYearId: activeAcademicYear?.id || '', nama: `SK PPL (${students.length} mahasiswa)`, nomor: getNextPersuratanNumber('sk-pembimbing-ppl'), status: 'Diterbitkan', createdAt: new Date().toISOString() };
       suratMonitoring.unshift(record);
       try { await saveSuratMonitoring(); renderCurrentView(false); showToast('SK Penetapan Pembimbing PPL masuk ke monitoring.', 'success'); }
       catch (error) { suratMonitoring = suratMonitoring.filter(item => item !== record); showToast(error.message, 'error'); }
@@ -2150,8 +2219,11 @@
               return `<form onsubmit="createFormulirIjazahPersuratan(event)" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-2"><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Mahasiswa / Permohonan Ijazah<select id="persuratan-ijazah-record" required onchange="previewFormulirIjazahPersuratan()" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih mahasiswa pada Tahun Akademik aktif</option>${options}</select></label><label class="block text-xs font-semibold text-slate-600">Kota &amp; Tanggal Pernyataan<input id="persuratan-ijazah-tanggal" value="" placeholder="Contoh: Tasikmalaya, 15 Juli 2026" oninput="previewFormulirIjazahPersuratan()" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><button type="submit" class="btn-press self-end rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button><div id="persuratan-ijazah-preview" class="sm:col-span-2 hidden max-h-[420px] overflow-auto rounded-xl border border-slate-200 bg-white p-4"></div></form>`;
             })()
           : `<form onsubmit="createPersuratanMonitoring(event,'${htmlEscape(slug)}')" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Nama / NIM mahasiswa<input id="persuratan-student-identity" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" placeholder="Nama atau NIM"></label><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button></form>`;
-      const rows = records.map(record => `<tr><td class="px-3 py-3 font-mono text-xs">${htmlEscape(record.nomor || '-')}</td><td class="px-3 py-3 text-sm font-semibold">${htmlEscape(record.nama || record.nim || '-')}</td><td class="px-3 py-3 text-xs text-slate-600">${htmlEscape(record.createdAt ? new Date(record.createdAt).toLocaleDateString('id-ID') : '-')}</td><td class="px-3 py-3"><span class="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">${htmlEscape(record.status || 'Diterbitkan')}</span></td><td class="px-3 py-3"><div class="flex justify-end gap-1.5"><button type="button" onclick="downloadPersuratanDocument('${htmlEscape(slug)}','${htmlEscape(record.id)}','word')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadPersuratanDocument('${htmlEscape(slug)}','${htmlEscape(record.id)}','pdf')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div></td></tr>`).join('');
-      const monitoring = records.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[640px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="px-3 py-3">No. Agenda</th><th class="px-3 py-3">Mahasiswa</th><th class="px-3 py-3">Dibuat</th><th class="px-3 py-3">Status</th><th class="px-3 py-3 text-right">Dokumen</th></tr></thead><tbody class="divide-y divide-slate-100">${rows}</tbody></table></div>` : '<p class="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Belum ada dokumen dalam monitoring.</p>';
+      const activeRecords = getActivePersuratanRecords(slug);
+      const allVisibleSelected = activeRecords.length > 0 && activeRecords.every(record => selectedSuratMonitoringIds.has(String(record.id)));
+      const rows = activeRecords.map(record => `<tr><td class="px-3 py-3 text-center"><input type="checkbox" onchange="togglePersuratanSelection('${htmlEscape(record.id)}',this.checked)" ${selectedSuratMonitoringIds.has(String(record.id)) ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih riwayat ${htmlEscape(record.nomor || record.id)}"></td><td class="px-3 py-3 font-mono text-xs">${htmlEscape(record.nomor || '-')}</td><td class="px-3 py-3 text-sm font-semibold">${htmlEscape(record.nama || record.nim || '-')}</td><td class="px-3 py-3 text-xs text-slate-600">${htmlEscape(record.createdAt ? new Date(record.createdAt).toLocaleDateString('id-ID') : '-')}</td><td class="px-3 py-3"><span class="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">${htmlEscape(record.status || 'Diterbitkan')}</span></td><td class="px-3 py-3"><div class="flex justify-end gap-1.5"><button type="button" onclick="downloadPersuratanDocument('${htmlEscape(slug)}','${htmlEscape(record.id)}','word')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadPersuratanDocument('${htmlEscape(slug)}','${htmlEscape(record.id)}','pdf')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button><button type="button" onclick="deletePersuratanRecord('${htmlEscape(record.id)}')" class="btn-press rounded-lg border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-700">Hapus</button></div></td></tr>`).join('');
+      const monitoring = activeRecords.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[640px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-12 px-3 py-3 text-center"><input type="checkbox" onchange="toggleAllPersuratanSelection('${htmlEscape(slug)}',this.checked)" ${allVisibleSelected ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih semua riwayat persuratan"></th><th class="px-3 py-3">No. Agenda</th><th class="px-3 py-3">Mahasiswa</th><th class="px-3 py-3">Dibuat</th><th class="px-3 py-3">Status</th><th class="px-3 py-3 text-right">Dokumen</th></tr></thead><tbody class="divide-y divide-slate-100">${rows}</tbody></table></div>` : '<p class="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Belum ada dokumen dalam monitoring.</p>';
+      syncFloatingSelectionBar(selectedSuratMonitoringIds.size, 'data persuratan', 'clearPersuratanSelection()', 'openBulkDeletePersuratanConfirm()');
       return `<div class="space-y-4"><section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">${action}</section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Monitoring Penerbitan</h3></div><div class="p-4 sm:p-5">${monitoring}</div></section><div><button type="button" onclick="navigate('persuratan')" class="btn-press inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke Persuratan</button></div></div>`;
     };
 
@@ -3444,6 +3516,7 @@
       if (view !== 'persuratan') selectedSuratMonitoringIds.clear();
       selectedServiceIds = {};
       if (view === 'persuratan') {
+        selectedSuratMonitoringIds.clear();
         const pathname = window.location.pathname.toLowerCase();
         const slugMatch = pathname.match(/^\/persuratan\/([^/]+)(?:\/edit-format)?\/?$/);
         currentPersuratanSlug = slugMatch ? slugMatch[1] : null;
@@ -4867,6 +4940,7 @@
       appData = { ...appData, ppl: [], kkn: [], ujikom: [], skripsiJudul: [], skripsiSempro: [], sidangAkhir: [], ijazah: [], mahasiswaAktif: [] };
       kknStudentsCache = [];
       satisfactionSurveyResponses = [];
+      selectedSuratMonitoringIds.clear();
       suratMonitoring = [];
       renderAcademicYearSwitcher();
       await Promise.all([
