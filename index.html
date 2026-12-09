@@ -6243,6 +6243,7 @@
       document.getElementById('modal-title').textContent = 'Tambah Pengajuan — PPL';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="user-plus" class="h-5 w-5"></i>';
       document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderPplApplicationFields('ppl-add')}</div>`;
+      normalizePplWorkFields('ppl-add');
       document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="savePplSubmission('${htmlEscape(source)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Pengajuan</button>`;
       showModalElement();
       refreshIcons();
@@ -6251,26 +6252,22 @@
     async function savePplSubmission(source = 'staf') {
       const nim = document.getElementById('ppl-add-nim')?.value.trim() || '';
       const nama = document.getElementById('ppl-add-nama')?.value.trim() || '';
-      const instansi = document.getElementById('ppl-add-instansi')?.value.trim() || '';
-      const lokasi = document.getElementById('ppl-add-lokasi')?.value.trim() || '';
-      const tanggalMulai = document.getElementById('ppl-add-tanggal-mulai')?.value || '';
-      const tanggalAkhir = document.getElementById('ppl-add-tanggal-akhir')?.value || '';
-      const statusKerja = document.getElementById('ppl-add-status-kerja')?.value || '';
+      const statusKerja = document.getElementById('ppl-add-status-kerja')?.value || 'Belum Bekerja';
+      const tempatBekerja = statusKerja === 'Sudah Bekerja' ? (document.getElementById('ppl-add-tempat-bekerja')?.value.trim() || '') : '';
       const alamat = document.getElementById('ppl-add-alamat')?.value.trim() || '';
       const desaKelurahan = document.getElementById('ppl-add-desa')?.value.trim() || '';
       const kecamatan = document.getElementById('ppl-add-kecamatan')?.value.trim() || '';
       const kotaKabupaten = document.getElementById('ppl-add-kota')?.value.trim() || '';
       const catatan = document.getElementById('ppl-add-catatan')?.value.trim() || '';
-      if (!nim || !nama || !instansi || !lokasi || !tanggalMulai || !tanggalAkhir || !statusKerja || !alamat || !desaKelurahan || !kecamatan || !kotaKabupaten) {
+      if (!nim || !nama || !statusKerja || !alamat || !desaKelurahan || !kecamatan || !kotaKabupaten || (statusKerja === 'Sudah Bekerja' && !tempatBekerja)) {
         showToast('Lengkapi seluruh field PPL sebelum menyimpan.', 'warning'); return;
       }
-      if (tanggalAkhir < tanggalMulai) { showToast('Tanggal Akhir tidak boleh mendahului Tanggal Mulai.', 'warning'); return; }
       if (!pplPaymentProofDraft) { showToast('Unggah bukti pembayaran JPG (maks. 500 KB) sebelum menyimpan.', 'warning'); return; }
       if (rejectDuplicateWorkflowIdentity('ppl', nim, nama)) return;
       const item = {
-        id: `PPL-${Date.now()}`, nim, nama, instansi, lokasi, tanggalMulai, tanggalAkhir,
-        periode: `${formatPplDateForDisplay(tanggalMulai)} – ${formatPplDateForDisplay(tanggalAkhir)}`,
-        statusKerja, keteranganKerja: statusKerja, tempatTinggalSaatIni: { alamat, desaKelurahan, kecamatan, kotaKabupaten },
+        id: `PPL-${Date.now()}`, nim, nama, instansi: '', lokasi: '', tanggalMulai: '', tanggalAkhir: '', periode: '',
+        statusKerja, keteranganKerja: statusKerja, tempatBekerja,
+        tempatTinggalSaatIni: { alamat, desaKelurahan, kecamatan, kotaKabupaten },
         buktiPembayaran: pplPaymentProofDraft, catatan, dpl: '', pembimbingLapangan: '',
         status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString(), statusHistory: []
       };
@@ -6672,7 +6669,7 @@
       const status = String(value || '').trim().toLocaleLowerCase('id-ID');
       if (status.includes('sudah')) return 'Sudah Bekerja';
       if (status.includes('belum')) return 'Belum Bekerja';
-      return 'Mahasiswa';
+      return 'Belum Bekerja';
     }
 
     function filterPplPortalMahasiswa(prefix, query) {
@@ -6724,6 +6721,46 @@
       if (!instansiInput || !lokasiInput) return;
       const instansi = instansiPpl.find(item => item.nama === instansiInput.value);
       if (instansi) lokasiInput.value = instansi.lokasi;
+      if (prefix === 'public-ppl') saveGenericPublicDraft('ppl');
+    }
+
+    function normalizePplWorkFields(prefix) {
+      const instansi = document.getElementById(`${prefix}-instansi`)?.closest('label');
+      const lokasi = document.getElementById(`${prefix}-lokasi`)?.closest('label');
+      const tanggalMulai = document.getElementById(`${prefix}-tanggal-mulai`)?.closest('label');
+      const tanggalAkhir = document.getElementById(`${prefix}-tanggal-akhir`)?.closest('label');
+      instansi?.remove();
+      lokasi?.remove();
+      tanggalMulai?.remove();
+      tanggalAkhir?.remove();
+
+      const statusSelect = document.getElementById(`${prefix}-status-kerja`);
+      if (statusSelect) {
+        [...statusSelect.options].forEach(option => {
+          if (!['Belum Bekerja', 'Sudah Bekerja'].includes(option.value)) option.remove();
+        });
+          if (!['Belum Bekerja', 'Sudah Bekerja'].includes(statusSelect.value)) statusSelect.value = 'Belum Bekerja';
+        statusSelect.onchange = () => handlePplStatusChange(prefix);
+        statusSelect.setAttribute('onchange', `handlePplStatusChange('${prefix}')`);
+      }
+      handlePplStatusChange(prefix);
+    }
+
+    function handlePplStatusChange(prefix) {
+      const status = document.getElementById(`${prefix}-status-kerja`)?.value || 'Belum Bekerja';
+      let container = document.getElementById(`${prefix}-tempat-bekerja-container`);
+      if (status === 'Sudah Bekerja') {
+        if (!container) {
+          container = document.createElement('label');
+          container.id = `${prefix}-tempat-bekerja-container`;
+          container.className = 'block text-xs font-semibold text-slate-600 sm:col-span-2';
+          container.innerHTML = `Lokasi Bekerja<input id="${prefix}-tempat-bekerja" type="text" required placeholder="Masukkan lokasi/tempat bekerja" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">`;
+          const statusSelect = document.getElementById(`${prefix}-status-kerja`);
+          statusSelect?.closest('label')?.after(container);
+        }
+      } else if (container) {
+        container.remove();
+      }
       if (prefix === 'public-ppl') saveGenericPublicDraft('ppl');
     }
 
@@ -6825,6 +6862,7 @@
       const title = publicPortalSubmissionTitles[dataKey] || `Pengajuan ${publicServiceNames[dataKey]}`;
       const statusSlug = getPublicPortalSlugs(dataKey).status;
       mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${PublicPortalHeader(dataKey, 'submission')}<form id="public-workflow-form" oninput="saveGenericPublicDraft('${htmlEscape(dataKey)}')" onsubmit="submitPublicWorkflow(event,'${htmlEscape(dataKey)}')" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><section class="grid grid-cols-1 gap-4 sm:grid-cols-2">${fields}</section><div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onclick="clearGenericPublicDraft('${htmlEscape(dataKey)}')" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Bersihkan Draft</button><a href="/portal-status/${htmlEscape(statusSlug)}" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Cek Status</a><button type="submit" class="public-primary-action rounded-xl px-4 py-2.5 text-xs font-semibold">Kirim Pengajuan</button></div><p id="public-workflow-draft-saved" class="text-right text-[11px] text-slate-400" aria-live="polite"></p></form></div></div>`;
+      if (dataKey === 'ppl') normalizePplWorkFields('public-ppl');
       if (dataKey === 'sidangAkhir' && draft.nim) updateSidangAkhirFields('public', draft.nim);
       stylePublicPortalActions(mainContent);
       refreshIcons();
@@ -6841,8 +6879,8 @@
       if (dataKey === 'skripsiSempro') Object.assign(draft, { approvedTitle: read('public-sempro-approved-title'), gelombang: read('public-sempro-gelombang'), pembimbing1: read('public-sempro-pembimbing1'), pembimbing2: read('public-sempro-pembimbing2'), buktiPembayaran: semproPaymentProofDraft || '' });
       if (dataKey === 'ppl') {
         Object.assign(draft, {
-          nim: read('public-ppl-nim'), nama: read('public-ppl-nama-value') || read('public-ppl-nama'), instansi: read('public-ppl-instansi'), lokasi: read('public-ppl-lokasi'),
-          tanggalMulai: read('public-ppl-tanggal-mulai'), tanggalAkhir: read('public-ppl-tanggal-akhir'), statusKerja: read('public-ppl-status-kerja'),
+          nim: read('public-ppl-nim'), nama: read('public-ppl-nama-value') || read('public-ppl-nama'), instansi: '', lokasi: '',
+          tanggalMulai: '', tanggalAkhir: '', statusKerja: read('public-ppl-status-kerja') || 'Belum Bekerja', tempatBekerja: read('public-ppl-tempat-bekerja'),
           tempatTinggalSaatIni: { alamat: read('public-ppl-alamat'), desaKelurahan: read('public-ppl-desa'), kecamatan: read('public-ppl-kecamatan'), kotaKabupaten: read('public-ppl-kota') },
           alamat: read('public-ppl-alamat'), desaKelurahan: read('public-ppl-desa'), kecamatan: read('public-ppl-kecamatan'), kotaKabupaten: read('public-ppl-kota'),
           buktiPembayaran: pplPaymentProofDraft || '', catatan: read('public-ppl-catatan')
@@ -6918,21 +6956,18 @@
       } else {
                 if (!nim || !nama) { showToast('NIM dan Nama Mahasiswa wajib diisi.', 'warning'); return; }
         if (dataKey === 'ppl') {
-          const tanggalMulai = getValue('public-ppl-tanggal-mulai');
-          const tanggalAkhir = getValue('public-ppl-tanggal-akhir');
-          const statusKerja = getValue('public-ppl-status-kerja');
+          const statusKerja = getValue('public-ppl-status-kerja') || 'Belum Bekerja';
+          const tempatBekerja = statusKerja === 'Sudah Bekerja' ? getValue('public-ppl-tempat-bekerja') : '';
           const alamat = getValue('public-ppl-alamat');
           const desaKelurahan = getValue('public-ppl-desa');
           const kecamatan = getValue('public-ppl-kecamatan');
           const kotaKabupaten = getValue('public-ppl-kota');
           const catatan = getValue('public-ppl-catatan');
-          if (!tanggalMulai || !tanggalAkhir || !statusKerja || !alamat || !desaKelurahan || !kecamatan || !kotaKabupaten) { showToast('Lengkapi tanggal, status kerja, dan tempat tinggal PPL.', 'warning'); return; }
-          if (tanggalAkhir < tanggalMulai) { showToast('Tanggal Akhir tidak boleh mendahului Tanggal Mulai.', 'warning'); return; }
+          if (!statusKerja || !alamat || !desaKelurahan || !kecamatan || !kotaKabupaten || (statusKerja === 'Sudah Bekerja' && !tempatBekerja)) { showToast('Lengkapi status kerja, lokasi bekerja bila sudah bekerja, dan tempat tinggal PPL.', 'warning'); return; }
           if (!pplPaymentProofDraft) { showToast('Unggah bukti pembayaran JPG (maks. 500 KB) sebelum mengirim.', 'warning'); return; }
           Object.assign(data, {
-            instansi: getValue('public-ppl-instansi'), lokasi: getValue('public-ppl-lokasi'), tanggalMulai, tanggalAkhir,
-            periode: `${formatPplDateForDisplay(tanggalMulai)} – ${formatPplDateForDisplay(tanggalAkhir)}`,
-            statusKerja, keteranganKerja: statusKerja,
+            instansi: '', lokasi: '', tanggalMulai: '', tanggalAkhir: '', periode: '',
+            statusKerja, keteranganKerja: statusKerja, tempatBekerja,
             tempatTinggalSaatIni: { alamat, desaKelurahan, kecamatan, kotaKabupaten }, buktiPembayaran: pplPaymentProofDraft,
             catatan, dpl: '', pembimbingLapangan: ''
           });
