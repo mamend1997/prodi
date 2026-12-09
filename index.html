@@ -505,6 +505,24 @@
     }
 
     /* Print Styling untuk Dokumen Surat */
+    html:has(#pundak-print-container),
+    body:has(#pundak-print-container),
+    #pundak-print-container,
+    #pundak-print-container .document-page,
+    #pundak-print-container .document-page *,
+    #persuratan-ijazah-preview,
+    #persuratan-ijazah-preview .document-page,
+    #persuratan-ijazah-preview .document-page *,
+    #persuratan-template-preview,
+    #persuratan-template-preview .document-page,
+    #persuratan-template-preview .document-page *,
+    .signature-table,
+    .signature-table tr,
+    .signature-table td,
+    .signature-table th {
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+    }
     #persuratan-template-preview,
     #persuratan-template-editor,
     #persuratan-ijazah-preview,
@@ -625,7 +643,9 @@
     .document-kop-rule { border-top: 2px solid #111; border-bottom: 1px solid #111; height: 4px; margin: 2mm 0 7mm; }
     @media print {
       @page { size: A4; margin: 12mm 14mm 15mm; }
-      html, body { width: 210mm; margin: 0; background: #fff; }
+      html, body { width: 210mm; margin: 0; background: #ffffff !important; background-color: #ffffff !important; }
+      body, body * { background-image: none !important; }
+      #pundak-print-container, #pundak-print-container * { background: #ffffff !important; background-color: #ffffff !important; }
       body * { visibility: hidden; }
       #print-preview-area, #print-preview-area * { visibility: visible; }
       #print-preview-area {
@@ -1625,7 +1645,7 @@
       }
       const previousTitle = document.title;
       document.title = title;
-      container.innerHTML = `<style>@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:12mm 14mm 15mm}*{box-sizing:border-box}body{font-family:'Times New Roman',serif;color:#111}#pundak-print-container{font-family:'Times New Roman',serif;font-size:11pt}</style>${content}`;
+      container.innerHTML = `<style>@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:12mm 14mm 15mm}*{box-sizing:border-box}html,body{margin:0;background:#ffffff!important;background-color:#ffffff!important}body{font-family:'Times New Roman',serif;color:#111}#pundak-print-container,#pundak-print-container *,body>.document-page,body>.document-page *,.document-page,.document-page *,.signature-table,.signature-table tr,.signature-table td,.signature-table th{background:#ffffff!important;background-color:#ffffff!important;background-image:none!important}</style>${content}`;
       window.requestAnimationFrame(() => {
         const cleanup = () => {
           document.title = previousTitle;
@@ -1917,7 +1937,7 @@
           .replace(/\[\s*\]\s*Tidak/gi, 'Belum Upload')
           .replace(/<tr[^>]*><td[^>]*>Tempat \/ Tanggal Lahir<\/td><td[^>]*>(?:<[^>]+>)?{{tempat_tanggal_lahir}}(?:<\/[^>]+>)?<\/td><\/tr>/gi, '<tr><td style="width:28%;text-align:left;vertical-align:top">Tempat / Tanggal Lahir</td><td style="text-align:left;vertical-align:top;padding:2.5mm">{{tempat_tanggal_lahir}}</td></tr>')
           .replace(/<p\s+style="font-size:10pt(?:;text-align:right)?;margin:18px 0 8px">{{kota_tanggal_pernyataan}}<\/p>/gi, '<p style="font-size:10pt;text-align:center;margin:18px 0 8px">{{kota_tanggal_pernyataan}}</p>')
-          .replace(/<table\s+[^>]*>[\s\S]*?Mengetahui,[\s\S]*?Pemohon,[\s\S]*?<\/table>/gi, '<table class="signature-table" style="width:100%;margin-top:8px;table-layout:fixed;border-collapse:collapse;border:0;outline:0;font-size:10pt"><tr><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Mengetahui,<br><span>Kaprodi {{nama_prodi}}</span><div style="height:29mm"></div><strong style="display:block;line-height:1.2">{{nama_penandatangan}}</strong></td><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Pemohon,<div style="height:29mm"></div><strong style="display:block;line-height:1.2">{{nama_ijazah}}</strong></td></tr></table>')
+          .replace(/<table\s+[^>]*>[\s\S]*?Mengetahui,[\s\S]*?Pemohon,[\s\S]*?<\/table>/gi, '<table class="signature-table" style="width:100%;margin-top:8px;table-layout:fixed;border-collapse:collapse;border:0;outline:0;background:#ffffff;font-size:10pt"><tr><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Mengetahui,<br><span>Kaprodi {{nama_prodi}}</span><div style="height:29mm"></div><strong style="display:block;line-height:1.2">{{nama_penandatangan}}</strong></td><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Pemohon,<div style="height:29mm"></div><strong style="display:block;line-height:1.2">{{nama_ijazah}}</strong></td></tr></table>')
           .replace(/<table\s+style="width:100%;margin-top:12px;font-size:10pt"[^>]*>\s*<tr><td style="width:50%;text-align:center">Mengetahui,<br>Kaprodi {{nama_prodi}}<br><br><br><strong>{{nama_penandatangan}}<\/strong><\/td><td style="width:50%;text-align:center">Pemohon,<br><br><br><strong>{{nama_ijazah}}<\/strong><\/td><\/tr><\/table>/gi, '<table style="width:100%;margin-top:8px;table-layout:fixed;font-size:10pt"><tr><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Mengetahui,<br>Kaprodi {{nama_prodi}}<div style="height:32mm"></div><strong>{{nama_penandatangan}}</strong></td><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Pemohon,<div style="height:32mm"></div><strong>{{nama_ijazah}}</strong></td></tr></table>');
       }
       return template;
@@ -2335,7 +2355,7 @@
       if (!record) { preview.classList.add('hidden'); preview.innerHTML = ''; return; }
       const tanggal = document.getElementById('persuratan-ijazah-tanggal')?.value.trim() || '';
       const values = getPersuratanPlaceholderValues('formulir-ijazah', { ijazahId: record.id, nama: record.nama, nim: record.nim, tanggalPernyataan: tanggal });
-      preview.innerHTML = `<article class="document-page">${renderKopHtml()}${resolvePersuratanTemplate(getPersuratanTemplate('formulir-ijazah'), values)}</article>`;
+      preview.innerHTML = `<article class="document-page" style="background:#ffffff;background-color:#ffffff">${renderKopHtml()}${resolvePersuratanTemplate(getPersuratanTemplate('formulir-ijazah'), values)}</article>`;
       preview.classList.remove('hidden');
     }
 
