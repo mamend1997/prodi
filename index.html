@@ -6724,7 +6724,7 @@
       if (prefix === 'public-ppl') saveGenericPublicDraft('ppl');
     }
 
-    function normalizePplWorkFields(prefix) {
+    function normalizePplWorkFields(prefix, draft = {}) {
       const instansi = document.getElementById(`${prefix}-instansi`)?.closest('label');
       const lokasi = document.getElementById(`${prefix}-lokasi`)?.closest('label');
       const tanggalMulai = document.getElementById(`${prefix}-tanggal-mulai`)?.closest('label');
@@ -6743,10 +6743,10 @@
         statusSelect.onchange = () => handlePplStatusChange(prefix);
         statusSelect.setAttribute('onchange', `handlePplStatusChange('${prefix}')`);
       }
-      handlePplStatusChange(prefix);
+      handlePplStatusChange(prefix, draft.tempatBekerja || '');
     }
 
-    function handlePplStatusChange(prefix) {
+    function handlePplStatusChange(prefix, initialTempatBekerja = '') {
       const status = document.getElementById(`${prefix}-status-kerja`)?.value || 'Belum Bekerja';
       let container = document.getElementById(`${prefix}-tempat-bekerja-container`);
       if (status === 'Sudah Bekerja') {
@@ -6754,7 +6754,7 @@
           container = document.createElement('label');
           container.id = `${prefix}-tempat-bekerja-container`;
           container.className = 'block text-xs font-semibold text-slate-600 sm:col-span-2';
-          container.innerHTML = `Lokasi Bekerja<input id="${prefix}-tempat-bekerja" type="text" required placeholder="Masukkan lokasi/tempat bekerja" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">`;
+          container.innerHTML = `Lokasi Bekerja<input id="${prefix}-tempat-bekerja" type="text" value="${htmlEscape(initialTempatBekerja)}" required placeholder="Masukkan lokasi/tempat bekerja" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">`;
           const statusSelect = document.getElementById(`${prefix}-status-kerja`);
           statusSelect?.closest('label')?.after(container);
         }
@@ -6810,7 +6810,7 @@
     function renderPplApplicationFields(prefix, draft = {}) {
       const residence = draft.tempatTinggalSaatIni || {};
       const instansiOptions = instansiPpl.map(item => `<option value="${htmlEscape(item.nama)}"></option>`).join('');
-      const statusKerja = normalizeStatusKerja(draft.statusKerja || draft.keteranganKerja || 'Mahasiswa');
+      const statusKerja = normalizeStatusKerja(draft.statusKerja || draft.keteranganKerja || 'Belum Bekerja');
       return `<div class="relative sm:col-span-2"><label for="${prefix}-nama" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa</label><input id="${prefix}-nama" type="text" value="${htmlEscape(draft.nama || '')}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-nama-list" onfocus="filterPplPortalMahasiswa('${prefix}', this.value)" oninput="filterPplPortalMahasiswa('${prefix}', this.value)" placeholder="Ketik nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><input id="${prefix}-nim" type="hidden" value="${htmlEscape(draft.nim || '')}"><input id="${prefix}-nama-value" type="hidden" value="${htmlEscape(draft.nama || '')}"><div id="${prefix}-nama-list" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim-display" value="${htmlEscape(draft.nim || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Instansi PPL<input id="${prefix}-instansi" list="${prefix}-instansi-options" value="${htmlEscape(draft.instansi || '')}" required onchange="handlePplInstansiChange('${prefix}')" oninput="handlePplInstansiChange('${prefix}')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><datalist id="${prefix}-instansi-options">${instansiOptions}</datalist></label><label class="block text-xs font-semibold text-slate-600">Lokasi PPL<input id="${prefix}-lokasi" value="${htmlEscape(draft.lokasi || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Tanggal Mulai<input id="${prefix}-tanggal-mulai" type="date" value="${htmlEscape(draft.tanggalMulai || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Tanggal Akhir<input id="${prefix}-tanggal-akhir" type="date" value="${htmlEscape(draft.tanggalAkhir || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Status Kerja<select id="${prefix}-status-kerja" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih status kerja</option>${['Mahasiswa','Sudah Bekerja','Belum Bekerja'].map(status => `<option value="${htmlEscape(status)}" ${statusKerja === status ? 'selected' : ''}>${htmlEscape(status)}</option>`).join('')}</select></label><div class="sm:col-span-2 grid grid-cols-1 gap-4 sm:grid-cols-2"><p class="sm:col-span-2 text-xs font-bold text-slate-700">Tempat Tinggal Saat Ini</p><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Alamat<textarea id="${prefix}-alamat" rows="2" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${htmlEscape(residence.alamat || draft.alamat || '')}</textarea></label><label class="block text-xs font-semibold text-slate-600">Desa/Kelurahan<input id="${prefix}-desa" value="${htmlEscape(residence.desaKelurahan || draft.desaKelurahan || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Kecamatan<input id="${prefix}-kecamatan" value="${htmlEscape(residence.kecamatan || draft.kecamatan || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Kota/Kabupaten<input id="${prefix}-kota" value="${htmlEscape(residence.kotaKabupaten || draft.kotaKabupaten || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label></div>${renderPplPaymentProofField(prefix, pplPaymentProofDraft || draft.buktiPembayaran || '')}<label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Catatan / Keterangan<textarea id="${prefix}-catatan" rows="3" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${htmlEscape(draft.catatan || '')}</textarea></label>`;
     }
 
@@ -6862,7 +6862,7 @@
       const title = publicPortalSubmissionTitles[dataKey] || `Pengajuan ${publicServiceNames[dataKey]}`;
       const statusSlug = getPublicPortalSlugs(dataKey).status;
       mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${PublicPortalHeader(dataKey, 'submission')}<form id="public-workflow-form" oninput="saveGenericPublicDraft('${htmlEscape(dataKey)}')" onsubmit="submitPublicWorkflow(event,'${htmlEscape(dataKey)}')" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><section class="grid grid-cols-1 gap-4 sm:grid-cols-2">${fields}</section><div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onclick="clearGenericPublicDraft('${htmlEscape(dataKey)}')" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Bersihkan Draft</button><a href="/portal-status/${htmlEscape(statusSlug)}" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Cek Status</a><button type="submit" class="public-primary-action rounded-xl px-4 py-2.5 text-xs font-semibold">Kirim Pengajuan</button></div><p id="public-workflow-draft-saved" class="text-right text-[11px] text-slate-400" aria-live="polite"></p></form></div></div>`;
-      if (dataKey === 'ppl') normalizePplWorkFields('public-ppl');
+      if (dataKey === 'ppl') normalizePplWorkFields('public-ppl', draft);
       if (dataKey === 'sidangAkhir' && draft.nim) updateSidangAkhirFields('public', draft.nim);
       stylePublicPortalActions(mainContent);
       refreshIcons();
