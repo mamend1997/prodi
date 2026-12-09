@@ -6202,6 +6202,7 @@
     async function openLayananSubmissionModal(dataKey, source = 'staf') {
       if (dataKey === 'skripsiSempro') { await openSemproSubmissionModal(source); return; }
       if (dataKey === 'sidangAkhir') { await openSidangAkhirSubmissionModal(source); return; }
+      if (dataKey === 'ujikom') { await openUjikomSubmissionModal(source); return; }
       if (dataKey !== 'kkn') { showToast('Form tambah modul ini belum tersedia.', 'warning'); return; }
       await Promise.all([loadKknListOptions(), loadMahasiswaFromDatabase(), loadLecturersFromDatabase()]);
       kknPaymentProofDraft = null;
@@ -6210,6 +6211,33 @@
       document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderKknIdentityFields('kkn-add')}${renderKknSharedFields('kkn-add')}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveKknSubmission('${htmlEscape(source)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Pengajuan</button>`;
       showModalElement();
+    }
+
+    async function openUjikomSubmissionModal(source = 'staf') {
+      await Promise.all([loadMahasiswaFromDatabase(), loadAcademicWorkflows(['ujikom']), loadUjikomGelombangSettings()]);
+      publicBuktiPembayaran = null;
+      document.getElementById('modal-title').textContent = 'Tambah Pengajuan — Uji Komprehensif';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="user-plus" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderUjikomIdentityFields('ujikom-add')}${renderUjikomGelombangField('ujikom-add', '', true)}${renderUjikomPaymentProofField('ujikom-add')}</div>`;
+      document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveUjikomSubmission('${htmlEscape(source)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Pengajuan</button>`;
+      showModalElement();
+      refreshIcons();
+    }
+
+    async function saveUjikomSubmission(source = 'staf') {
+      const nim = document.getElementById('ujikom-add-nim')?.value.trim() || '';
+      const nama = document.getElementById('ujikom-add-nama')?.value.trim() || '';
+      const gelombang = document.getElementById('ujikom-add-gelombang')?.value.trim() || '';
+      const activeWave = getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings)[0] || '';
+      if (!nim || !nama) { showToast('Pilih Nama Mahasiswa dan pastikan NIM tersinkron.', 'warning'); return; }
+      if (!activeWave || !gelombang || gelombang !== activeWave || isUjikomGelombangPast(gelombang)) { showToast('Pilih Gelombang Uji Komprehensif yang masih aktif.', 'warning'); return; }
+      if (!publicBuktiPembayaran) { showToast('Unggah bukti pembayaran JPG (maks. 500 KB) sebelum menyimpan.', 'warning'); return; }
+      if (rejectDuplicateWorkflowIdentity('ujikom', nim, nama)) return;
+      const item = { id: `UJIKOM-${Date.now()}`, nim, nama, gelombang, buktiPembayaran: publicBuktiPembayaran, penguji1: '', penguji2: '', status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString(), statusHistory: [] };
+      appendPortalStatusHistory(item, item.status, source === 'mandiri' ? nama : getApprovalActorName(), '', 'Pengajuan awal');
+      appData.ujikom.unshift(item);
+      try { await saveAcademicWorkflows(); publicBuktiPembayaran = null; closeModal(); renderCurrentView(false); showToast('Pengajuan Uji Komprehensif berhasil ditambahkan.', 'success'); }
+      catch (error) { appData.ujikom = appData.ujikom.filter(record => record !== item); showToast(error.message, 'error'); }
     }
 
     async function saveKknSubmission(source = 'staf') {
@@ -6470,6 +6498,107 @@
       refreshIcons();
     }
 
+    function openAutocompleteDropdown(input, list) {
+      if (!input || !list) return;
+      list.classList.remove('hidden');
+      list.style.zIndex = '50';
+      list.setAttribute('role', 'listbox');
+      input.setAttribute('aria-expanded', 'true');
+    }
+
+    function hideAutocompleteDropdown(listOrId) {
+      const list = typeof listOrId === 'string' ? document.getElementById(listOrId) : listOrId;
+      if (!list) return;
+      list.classList.add('hidden');
+      const parent = list.parentElement;
+      const input = parent?.querySelector('[role="combobox"]');
+      input?.setAttribute('aria-expanded', 'false');
+    }
+
+    function getActiveMahasiswaList() {
+      return (appData.mahasiswaAktif || []).filter(student => normalizeMahasiswaStatus(student.status) !== 'Nonaktif');
+    }
+
+    function renderUjikomIdentityFields(prefix, draft = {}) {
+      const nim = String(draft.nim || '');
+      const nama = String(draft.nama || '');
+      return `<div class="relative sm:col-span-2"><label for="${prefix}-nama" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa</label><input id="${prefix}-nama" type="text" value="${htmlEscape(nama)}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-nama-list" oninput="handleUjikomStudentInput('${prefix}')" onkeydown="handleUjikomStudentKeydown(event, '${prefix}')" onblur="window.setTimeout(() => hideAutocompleteDropdown('${prefix}-nama-list'), 140)" placeholder="Ketik nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><div id="${prefix}-nama-list" class="hidden absolute left-0 right-0 z-[50] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label for="${prefix}-nim" class="block text-xs font-semibold text-slate-600 sm:col-span-2">NIM<input id="${prefix}-nim" type="text" value="${htmlEscape(nim)}" readonly autocomplete="off" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label>`;
+    }
+
+    let ujikomIdentityMatches = {};
+
+    function handleUjikomStudentInput(prefix) {
+      const input = document.getElementById(`${prefix}-nama`);
+      const nimInput = document.getElementById(`${prefix}-nim`);
+      const list = document.getElementById(`${prefix}-nama-list`);
+      if (!input || !nimInput || !list) return;
+      const query = String(input.value || '').trim().toLocaleLowerCase('id-ID');
+      nimInput.value = '';
+      const matches = getActiveMahasiswaList().filter(student => !query || [student.nama, student.nim].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(query))).slice(0, 8);
+      ujikomIdentityMatches[prefix] = matches;
+      list.innerHTML = matches.length
+        ? matches.map((student, index) => `<button type="button" role="option" onmousedown="event.preventDefault()" onclick="selectUjikomStudent('${prefix}', ${index})" class="block w-full px-3.5 py-2.5 text-left hover:bg-emerald-50"><span class="block text-sm font-semibold text-slate-800">${htmlEscape(student.nama)}</span><span class="mt-0.5 block font-mono text-xs text-slate-500">${htmlEscape(student.nim)}</span></button>`).join('')
+        : `<div class="px-3.5 py-3 text-xs font-medium text-amber-800">${query ? 'Tidak ada mahasiswa aktif yang cocok.' : 'Belum ada data mahasiswa aktif.'}</div>`;
+      openAutocompleteDropdown(input, list);
+    }
+
+    function handleUjikomStudentKeydown(event, prefix) {
+      if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) return;
+      const matches = ujikomIdentityMatches[prefix] || [];
+      if (event.key === 'Escape') { hideAutocompleteDropdown(`${prefix}-nama-list`); return; }
+      if (!matches.length) return;
+      event.preventDefault();
+      selectUjikomStudent(prefix, 0);
+    }
+
+    function selectUjikomStudent(prefix, index) {
+      const student = ujikomIdentityMatches[prefix]?.[index];
+      if (!student) return;
+      const nameInput = document.getElementById(`${prefix}-nama`);
+      const nimInput = document.getElementById(`${prefix}-nim`);
+      if (nameInput) nameInput.value = String(student.nama || '');
+      if (nimInput) nimInput.value = String(student.nim || '');
+      hideAutocompleteDropdown(`${prefix}-nama-list`);
+      if (prefix === 'public-workflow') saveGenericPublicDraft('ujikom');
+    }
+
+    function getUjikomPaymentProof(proof = '') {
+      if (typeof proof !== 'string') return '';
+      return /^data:image\/jpe?g;base64,/i.test(proof) ? proof : '';
+    }
+
+    function renderUjikomPaymentProofPreview(proof = '') {
+      const validProof = getUjikomPaymentProof(proof);
+      return validProof
+        ? `<div class="flex items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(validProof)}" alt="Pratinjau bukti pembayaran Uji Komprehensif" class="h-24 w-24 rounded-lg border border-slate-200 bg-white object-contain"><p class="self-center text-xs font-semibold text-emerald-800">Pratinjau bukti JPG</p></div>`
+        : '<p class="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-xs text-slate-500">Belum ada bukti pembayaran dipilih.</p>';
+    }
+
+    function renderUjikomPaymentProofField(prefix, proof = '') {
+      const validProof = getUjikomPaymentProof(proof);
+      return `<div class="sm:col-span-2"><label for="${prefix}-bukti" class="block text-xs font-semibold text-slate-600">Upload Bukti Pembayaran <span class="text-rose-600">Wajib JPG, maks. 500 KB</span><input id="${prefix}-bukti" type="file" accept=".jpg,.jpeg,image/jpeg" ${validProof ? '' : 'required'} onchange="handleUjikomPaymentProofChange(this, '${prefix}')" class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><div id="${prefix}-bukti-preview" class="mt-2">${renderUjikomPaymentProofPreview(validProof)}</div></div>`;
+    }
+
+    function handleUjikomPaymentProofChange(input, prefix) {
+      const file = input?.files?.[0];
+      if (!file) return;
+      if (file.type !== 'image/jpeg' || !/\.jpe?g$/i.test(file.name) || file.size > 500 * 1024) {
+        input.value = '';
+        publicBuktiPembayaran = null;
+        showToast('Bukti pembayaran wajib JPG dengan ukuran maksimal 500 KB.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        publicBuktiPembayaran = String(reader.result || '');
+        const preview = document.getElementById(`${prefix}-bukti-preview`);
+        if (preview) preview.innerHTML = renderUjikomPaymentProofPreview(publicBuktiPembayaran);
+        if (prefix === 'public-workflow') saveGenericPublicDraft('ujikom');
+      };
+      reader.onerror = () => showToast('Bukti pembayaran gagal dibaca.', 'error');
+      reader.readAsDataURL(file);
+    }
+
     function getGenericPublicDraftKey(dataKey) {
       return `pundakprodi-public-draft-${dataKey}-${normalizePortalSlug(window.location.pathname.split('/').pop())}`;
     }
@@ -6505,7 +6634,10 @@
       } else {
         fields = `${input('public-workflow-nim', 'NIM', draft.nim || '')}${input('public-workflow-name', 'Nama Mahasiswa', draft.nama || '')}`;
         if (dataKey === 'ppl') fields += `${input('public-workflow-instansi', 'Instansi PPL', draft.instansi || '')}${input('public-workflow-lokasi', 'Lokasi PPL', draft.lokasi || '')}${input('public-workflow-periode', 'Periode PPL', draft.periode || '')}`;
-        if (dataKey === 'ujikom') fields += `${renderUjikomGelombangField('public-workflow', draft.gelombang || '', false)}${input('public-workflow-ipk', 'IPK', draft.ipk || '', 'number')}${input('public-workflow-sks', 'SKS Lulus', draft.sksLulus || '', 'number')}`;
+        if (dataKey === 'ujikom') {
+          publicBuktiPembayaran = getUjikomPaymentProof(draft.buktiPembayaran || '');
+          fields = `${renderUjikomIdentityFields('public-workflow', draft)}${renderUjikomGelombangField('public-workflow', draft.gelombang || '', false)}${renderUjikomPaymentProofField('public-workflow', publicBuktiPembayaran)}`;
+        }
       }
       const title = publicPortalSubmissionTitles[dataKey] || `Pengajuan ${publicServiceNames[dataKey]}`;
       const statusSlug = getPublicPortalSlugs(dataKey).status;
@@ -6525,7 +6657,14 @@
       if (dataKey === 'skripsiJudul') [1, 2, 3].forEach(index => { draft[`title${index}`] = read(`public-judul-title-${index}`); });
       if (dataKey === 'skripsiSempro') Object.assign(draft, { approvedTitle: read('public-sempro-approved-title'), gelombang: read('public-sempro-gelombang'), pembimbing1: read('public-sempro-pembimbing1'), pembimbing2: read('public-sempro-pembimbing2'), buktiPembayaran: semproPaymentProofDraft || '' });
       if (dataKey === 'ppl') Object.assign(draft, { instansi: read('public-workflow-instansi'), lokasi: read('public-workflow-lokasi'), periode: read('public-workflow-periode') });
-      if (dataKey === 'ujikom') Object.assign(draft, { gelombang: read('public-workflow-gelombang'), ipk: read('public-workflow-ipk'), sksLulus: read('public-workflow-sks') });
+      if (dataKey === 'ujikom') {
+        Object.assign(draft, {
+          nim: read('public-workflow-nim'),
+          nama: read('public-workflow-nama'),
+          gelombang: read('public-workflow-gelombang'),
+          buktiPembayaran: publicBuktiPembayaran || ''
+        });
+      }
       if (dataKey === 'sidangAkhir') Object.assign(draft, { nim: read('public-sidang-student'), gelombang: read('public-sidang-sidang-gelombang') });
       if (dataKey === 'sidangAkhir') draft.sidangAkhirBerkas = { ...sidangAkhirFilesByTarget.public };
       try { localStorage.setItem(getGenericPublicDraftKey(dataKey), JSON.stringify(draft)); } catch {}
@@ -6546,7 +6685,7 @@
       event.preventDefault();
       const getValue = id => document.getElementById(id)?.value.trim() || '';
       let nim = getValue('public-workflow-nim');
-      let nama = getValue('public-workflow-name');
+      let nama = dataKey === 'ujikom' ? getValue('public-workflow-nama') : getValue('public-workflow-name');
       const data = {};
       if (dataKey === 'skripsiJudul' || dataKey === 'skripsiSempro') {
         const prefix = dataKey === 'skripsiJudul' ? 'public-judul' : 'public-sempro';
@@ -6593,7 +6732,8 @@
           const activeWave = getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings)[0] || '';
           if (!activeWave) { showToast('Tidak ada Gelombang Uji Komprehensif yang masih terbuka untuk pengajuan.', 'warning'); return; }
           if (!gelombang || gelombang !== activeWave || isUjikomGelombangPast(gelombang)) { showToast('Pilih Gelombang Uji Komprehensif yang masih aktif.', 'warning'); return; }
-          Object.assign(data, { gelombang, ipk: getValue('public-workflow-ipk'), sksLulus: getValue('public-workflow-sks') });
+          if (!publicBuktiPembayaran) { showToast('Unggah bukti pembayaran JPG (maks. 500 KB) sebelum mengirim.', 'warning'); return; }
+          Object.assign(data, { gelombang, buktiPembayaran: publicBuktiPembayaran, penguji1: '', penguji2: '' });
         }
       }
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'warning'); return; }
@@ -7788,7 +7928,7 @@
       const emptyNotice = activeWaves.length
         ? ''
         : '<p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Tidak ada Gelombang Uji Komprehensif yang masih terbuka untuk pengajuan.</p>';
-      return `<div><label for="${prefix}-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang Uji Komprehensif</label><select id="${prefix}-gelombang" required ${includeAddOption ? '' : ''} class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><option value="" ${selected ? '' : 'selected'} disabled>Pilih Gelombang</option>${options}</select><p id="${prefix}-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(selected ? getUjikomGelombangSchedule(selected) : 'Pilih gelombang untuk melihat jadwal')}</p>${emptyNotice}</div>`;
+      return `<div><label for="${prefix}-gelombang" class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang Uji Komprehensif</label><select id="${prefix}-gelombang" required onchange="updateUjikomGelombangDisplay('${prefix}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><option value="" ${selected ? '' : 'selected'} disabled>Pilih Gelombang</option>${options}</select><p id="${prefix}-gelombang-jadwal" class="mt-1 text-[11px] text-slate-500">${htmlEscape(selected ? getUjikomGelombangSchedule(selected) : 'Pilih gelombang untuk melihat jadwal')}</p>${emptyNotice}</div>`;
     }
 
     function getUjikomGelombangNumbers() {
@@ -7833,6 +7973,14 @@
         return `<option value="${htmlEscape(wave)}" ${String(selectedWave) === wave ? 'selected' : ''} ${disabledAttributes}>${htmlEscape(getUjikomGelombangLabel(wave))}${isPast ? ' (Sudah Terlewat)' : ''}</option>`;
       }).join('');
       return includeAddOption ? `${options}<option value="__add_gelombang__" class="font-semibold text-emerald-700">+ Tambah Gelombang</option>` : `<option value="" ${selectedWave ? '' : 'selected'} disabled>Pilih Gelombang</option>${options}`;
+    }
+
+    function updateUjikomGelombangDisplay(prefix) {
+      const select = document.getElementById(`${prefix}-gelombang`);
+      const label = document.getElementById(`${prefix}-gelombang-jadwal`);
+      const wave = String(select?.value || '').trim();
+      if (label) label.textContent = wave ? getUjikomGelombangSchedule(wave) : 'Pilih gelombang untuk melihat jadwal';
+      if (prefix === 'public-workflow') saveGenericPublicDraft('ujikom');
     }
 
     function getSemproGelombang(item) {
