@@ -1774,14 +1774,23 @@
 
     function getDefaultPersuratanTemplate(slug) {
       if (slug === 'formulir-ijazah') {
-        return `<h1 style="text-align:center;margin:0;font-size:15pt"><strong>UNIVERSITAS ISLAM TASIKMALAYA</strong></h1><h2 style="text-align:center;margin:4px 0 14px;font-size:14pt"><strong>FORMULIR PERMOHONAN IJAZAH</strong></h2><h3 style="margin:10px 0 4px;font-size:11pt">A. IDENTITAS MAHASISWA</h3><table class="doc-table" style="font-size:10pt"><tbody><tr><td style="width:28%">Nama Lengkap (Sesuai Ijazah Terakhir)</td><td>{{nama_ijazah}}</td></tr><tr><td>NIM</td><td>{{nim}}</td></tr><tr><td>Tempat / Tanggal Lahir</td><td>{{tempat_tanggal_lahir}}</td></tr><tr><td>Program Studi</td><td>{{nama_prodi}}</td></tr><tr><td>Fakultas</td><td>{{nama_fakultas}}</td></tr><tr><td>Nomor HP / WA</td><td>{{no_hp}}</td></tr><tr><td>Nomor Induk Kependudukan</td><td>{{nik}}</td></tr><tr><td>Nama Ibu Kandung</td><td>{{nama_ibu}}</td></tr><tr><td>Alamat Sesuai KTP</td><td>{{alamat_ktp}}</td></tr><tr><td>Alamat Domisili</td><td>{{alamat_domisili}}</td></tr><tr><td>Tanggal Yudisium</td><td>{{tanggal_yudisium}}</td></tr><tr><td>IPK</td><td>{{ipk}}</td></tr><tr><td>Predikat Kelulusan</td><td>{{predikat_kelulusan}}</td></tr><tr><td>Judul Skripsi/Tesis/Disertasi</td><td>{{judul_tugas_akhir}}</td></tr></tbody></table><h3 style="margin:10px 0 4px;font-size:11pt">B. PERSYARATAN YANG DISERAHKAN</h3><table class="doc-table" style="font-size:9pt"><thead><tr><th style="width:8%">No.</th><th>Jenis Persyaratan</th><th style="width:22%">Keterangan</th></tr></thead><tbody><tr><td>1</td><td>Scan Ijazah SMA Sederajat.</td><td>{{persyaratan_ijazah_sma}}</td></tr><tr><td>2</td><td>Pas Foto 3x4 latar biru.</td><td>{{persyaratan_pas_foto}}</td></tr><tr><td>3</td><td>Scan KTP / Scan KK</td><td>{{persyaratan_ktp_kk}}</td></tr><tr><td>4</td><td>Scan Akta Kelahiran.</td><td>{{persyaratan_akta}}</td></tr><tr><td>5</td><td>Transkrip Nilai Asli</td><td>{{persyaratan_transkrip}}</td></tr><tr><td>6</td><td>Bukti Lunas Biaya Administrasi</td><td>{{persyaratan_lunas}}</td></tr><tr><td>7</td><td>Bebas Perpustakaan / Repository</td><td>{{persyaratan_perpus_repository}}</td></tr><tr><td>8</td><td>Bukti Melakukan Penginputan Daftar Tugas Akhir</td><td>{{persyaratan_tugas_akhir}}</td></tr></tbody></table><h3 style="margin:10px 0 4px;font-size:11pt">C. PERNYATAAN</h3><p style="font-size:10pt;text-align:justify;line-height:1.35">Saya yang bertanda tangan di bawah ini menyatakan bahwa seluruh data dan dokumen yang saya isi dan serahkan adalah benar dan dapat dipertanggungjawabkan. Apabila dikemudian hari terdapat ketidaksesuaian, saya bersedia mempertanggungjawabkan sesuai ketentuan yang berlaku.</p><p style="font-size:10pt">{{kota_tanggal_pernyataan}}</p><table style="width:100%;margin-top:12px;font-size:10pt"><tr><td style="width:50%;text-align:center">Mengetahui,<br>Kaprodi {{nama_prodi}}<br><br><br><strong>{{nama_penandatangan}}</strong></td><td style="width:50%;text-align:center">Pemohon,<br><br><br><strong>{{nama_ijazah}}</strong></td></tr></table>`;
+        return `<h2 style="text-align:center;margin:0 0 14px;font-size:14pt"><strong>FORMULIR PERMOHONAN IJAZAH</strong></h2><h3 style="margin:10px 0 4px;font-size:11pt">A. IDENTITAS MAHASISWA</h3><table class="doc-table" style="font-size:10pt"><tbody><tr><td style="width:28%">Nama Lengkap (Sesuai Ijazah Terakhir)</td><td>{{nama_ijazah}}</td></tr><tr><td>NIM</td><td>{{nim}}</td></tr><tr><td>Tempat / Tanggal Lahir</td><td>{{tempat_tanggal_lahir}}</td></tr><tr><td>Program Studi</td><td>{{nama_prodi}}</td></tr><tr><td>Fakultas</td><td>{{nama_fakultas}}</td></tr><tr><td>Nomor HP / WA</td><td>{{no_hp}}</td></tr><tr><td>Nomor Induk Kependudukan</td><td>{{nik}}</td></tr><tr><td>Nama Ibu Kandung</td><td>{{nama_ibu}}</td></tr><tr><td>Alamat Sesuai KTP</td><td>{{alamat_ktp}}</td></tr><tr><td>Alamat Domisili</td><td>{{alamat_domisili}}</td></tr><tr><td>Tanggal Yudisium</td><td>{{tanggal_yudisium}}</td></tr><tr><td>IPK</td><td>{{ipk}}</td></tr><tr><td>Predikat Kelulusan</td><td>{{predikat_kelulusan}}</td></tr><tr><td>Judul Skripsi/Tesis/Disertasi</td><td>{{judul_tugas_akhir}}</td></tr></tbody></table><h3 style="margin:10px 0 4px;font-size:11pt">B. PERSYARATAN YANG DISERAHKAN</h3><table class="doc-table" style="font-size:9pt"><thead><tr><th style="width:8%">No.</th><th>Jenis Persyaratan</th><th style="width:22%">Keterangan</th></tr></thead><tbody><tr><td>1</td><td>Scan Ijazah SMA Sederajat.</td><td>{{persyaratan_ijazah_sma}}</td></tr><tr><td>2</td><td>Pas Foto 3x4 latar biru.</td><td>{{persyaratan_pas_foto}}</td></tr><tr><td>3</td><td>Scan KTP / Scan KK</td><td>{{persyaratan_ktp_kk}}</td></tr><tr><td>4</td><td>Scan Akta Kelahiran.</td><td>{{persyaratan_akta}}</td></tr><tr><td>5</td><td>Transkrip Nilai Asli</td><td>{{persyaratan_transkrip}}</td></tr><tr><td>6</td><td>Bukti Lunas Biaya Administrasi</td><td>{{persyaratan_lunas}}</td></tr><tr><td>7</td><td>Bebas Perpustakaan / Repository</td><td>{{persyaratan_perpus_repository}}</td></tr><tr><td>8</td><td>Bukti Melakukan Penginputan Daftar Tugas Akhir</td><td>{{persyaratan_tugas_akhir}}</td></tr></tbody></table><h3 style="margin:10px 0 4px;font-size:11pt">C. PERNYATAAN</h3><p style="font-size:10pt;text-align:justify;line-height:1.35">Saya yang bertanda tangan di bawah ini menyatakan bahwa seluruh data dan dokumen yang saya isi dan serahkan adalah benar dan dapat dipertanggungjawabkan. Apabila dikemudian hari terdapat ketidaksesuaian, saya bersedia mempertanggungjawabkan sesuai ketentuan yang berlaku.</p><p style="font-size:10pt;text-align:right;margin:18px 0 8px">{{kota_tanggal_pernyataan}}</p><table style="width:100%;margin-top:8px;table-layout:fixed;font-size:10pt"><tr><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Mengetahui,<br>Kaprodi {{nama_prodi}}<div style="height:32mm"></div><strong>{{nama_penandatangan}}</strong></td><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Pemohon,<div style="height:32mm"></div><strong>{{nama_ijazah}}</strong></td></tr></table>`;
       }
       const title = persuratanSlugs[slug]?.title || 'Surat';
       return `<p style="text-align:center"><strong>${htmlEscape(title.toUpperCase())}</strong></p><p style="text-align:center">Nomor: {{nomor_surat}}</p><p>&nbsp;</p><p>Yang bertanda tangan di bawah ini menerangkan bahwa:</p><p>Nama: {{nama_mahasiswa}}<br>NIM: {{nim}}</p><p>&nbsp;</p><p>Demikian surat ini dibuat untuk dipergunakan sebagaimana mestinya.</p><p>&nbsp;</p><p style="text-align:center">{{tanggal_surat}}</p><p style="text-align:center">{{nama_penandatangan}}</p>`;
     }
 
     function getPersuratanTemplate(slug) {
-      return String(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug));
+      let template = String(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug));
+      if (slug === 'formulir-ijazah') {
+        template = template
+          .replace(/<h1[^>]*>\s*<strong>UNIVERSITAS ISLAM TASIKMALAYA<\/strong>\s*<\/h1>/gi, '')
+          .replace(/\[x\]\s*Ada/gi, 'Ada')
+          .replace(/\[\s*\]\s*Tidak/gi, 'Belum Upload')
+          .replace(/<p\s+style="font-size:10pt">{{kota_tanggal_pernyataan}}<\/p>/gi, '<p style="font-size:10pt;text-align:right;margin:18px 0 8px">{{kota_tanggal_pernyataan}}</p>')
+          .replace(/<table\s+style="width:100%;margin-top:12px;font-size:10pt"[^>]*>\s*<tr><td style="width:50%;text-align:center">Mengetahui,<br>Kaprodi {{nama_prodi}}<br><br><br><strong>{{nama_penandatangan}}<\/strong><\/td><td style="width:50%;text-align:center">Pemohon,<br><br><br><strong>{{nama_ijazah}}<\/strong><\/td><\/tr><\/table>/gi, '<table style="width:100%;margin-top:8px;table-layout:fixed;font-size:10pt"><tr><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Mengetahui,<br>Kaprodi {{nama_prodi}}<div style="height:32mm"></div><strong>{{nama_penandatangan}}</strong></td><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Pemohon,<div style="height:32mm"></div><strong>{{nama_ijazah}}</strong></td></tr></table>');
+      }
+      return template;
     }
 
     function renderPersuratanPlaceholders(query = '') {
@@ -1873,24 +1882,35 @@
       const kelengkapan = ijazahRecord?.kelengkapan || {};
       const files = ijazahRecord?.files || {};
       const kelengkapanFiles = kelengkapan.files || {};
-      const statusAda = file => file?.data ? '[x] Ada' : '[ ] Tidak';
+      const statusAda = file => file?.data ? 'Ada' : 'Belum Upload';
+      const formatTanggalIndonesia = value => {
+        const text = String(value || '').trim();
+        if (!text) return '';
+        const match = text.match(/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/);
+        const date = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(text);
+        if (Number.isNaN(date.getTime())) return text;
+        return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      };
       const today = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
       const kaprodi = (accountProfiles || []).find(account => String(account.roleLabel || '').toLowerCase().includes('kaprodi'))
         || activeProfile;
-      const statementDate = record.tanggalPernyataan ? `Tasikmalaya, ${record.tanggalPernyataan}` : 'Tasikmalaya, ............................';
+      const statementDateValue = String(record.tanggalPernyataan || '').trim();
+      const statementDate = statementDateValue
+        ? (/,/.test(statementDateValue) ? statementDateValue : `Tasikmalaya, ${formatTanggalIndonesia(statementDateValue)}`)
+        : 'Tasikmalaya, ............................';
       return {
         nama_mahasiswa: record.nama || ijazahRecord?.nama || related.nama || 'Nama Mahasiswa',
         nama_ijazah: ijazahRecord?.namaLengkap || record.namaLengkap || related.namaLengkap || record.nama || 'Nama Sesuai Ijazah',
         nim: record.nim || ijazahRecord?.nim || related.nim || 'NIM', nik: ijazahRecord?.nik || record.nik || related.nik || '',
         tempat_lahir: ijazahRecord?.tempatLahir || related.tempatLahir || '',
-        tempat_tanggal_lahir: [ijazahRecord?.tempatLahir || related.tempatLahir, ijazahRecord?.tanggalLahir || related.tanggalLahir].filter(Boolean).join(', '),
+        tempat_tanggal_lahir: [ijazahRecord?.tempatLahir || related.tempatLahir, formatTanggalIndonesia(ijazahRecord?.tanggalLahir || related.tanggalLahir)].filter(Boolean).join(', '),
         no_hp: ijazahRecord?.noHp || record.noHp || related.noHp || related.telepon || '',
         alamat: ijazahRecord?.alamatDomisili || related.alamatDomisili || related.alamat || '', alamat_ktp: ijazahRecord?.alamatKtp || '', alamat_domisili: ijazahRecord?.alamatDomisili || '', nama_ibu: ijazahRecord?.namaIbu || '',
-        tanggal_yudisium: kelengkapan.tanggalYudisium || '', ipk: kelengkapan.ipk || '', predikat_kelulusan: kelengkapan.predikat || '', judul_tugas_akhir: kelengkapan.judulTugasAkhir || '',
+        tanggal_yudisium: formatTanggalIndonesia(kelengkapan.tanggalYudisium || ''), ipk: kelengkapan.ipk || '', predikat_kelulusan: kelengkapan.predikat || '', judul_tugas_akhir: kelengkapan.judulTugasAkhir || '',
         persyaratan_ijazah_sma: statusAda(files.ijazahSma), persyaratan_pas_foto: statusAda(files.pasFoto),
-        persyaratan_ktp_kk: statusAda(files.ktp) === '[x] Ada' || statusAda(files.kk) === '[x] Ada' ? '[x] Ada' : '[ ] Tidak',
+        persyaratan_ktp_kk: statusAda(files.ktp) === 'Ada' || statusAda(files.kk) === 'Ada' ? 'Ada' : 'Belum Upload',
         persyaratan_akta: statusAda(files.aktaKelahiran), persyaratan_transkrip: statusAda(kelengkapanFiles.transkripNilai),
-        persyaratan_lunas: statusAda(kelengkapanFiles.buktiLunas), persyaratan_perpus_repository: statusAda(kelengkapanFiles.bebasPerpustakaan) === '[x] Ada' || statusAda(kelengkapanFiles.repository) === '[x] Ada' ? '[x] Ada' : '[ ] Tidak',
+        persyaratan_lunas: statusAda(kelengkapanFiles.buktiLunas), persyaratan_perpus_repository: statusAda(kelengkapanFiles.bebasPerpustakaan) === 'Ada' || statusAda(kelengkapanFiles.repository) === 'Ada' ? 'Ada' : 'Belum Upload',
         persyaratan_tugas_akhir: statusAda(kelengkapanFiles.buktiDaftarTugasAkhir),
         pembimbing_1: related.pembimbing1 || '', pembimbing_2: related.pembimbing2 || '', penguji_1: related.penguji1 || '', penguji_2: related.penguji2 || '',
         dpl: related.dpl || related.pembimbingLapangan || '', lokasi: related.lokasiDesa || related.lokasi || '', kelompok: related.kelompok || '', instansi_ppl: related.instansi || '', judul: related.judul || '',
