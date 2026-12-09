@@ -5234,7 +5234,7 @@
     }
 
     async function openKknEditModal(itemId) {
-      await loadKknListOptions();
+      await Promise.all([loadKknListOptions(), loadMahasiswaFromDatabase(), loadLecturersFromDatabase()]);
       const item = (appData.kkn || []).find(record => record.id === itemId);
       if (!item) return;
       if (!guardWorkflowRecordMutation('kkn', itemId, 'mengedit')) return;
@@ -5314,7 +5314,7 @@
       document.getElementById('modal-title').textContent = 'Edit Pengajuan KKN';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="h-5 w-5"></i>';
       const existingProof = getKknProof(item);
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><label class="block text-xs font-semibold text-slate-600">NIM<input value="${htmlEscape(item.nim || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Nama Mahasiswa<input value="${htmlEscape(item.nama || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label>${renderKknDatalistField('kkn-edit-lokasi', 'Lokasi Desa / Posko', item.lokasiDesa, kknLocationOptions)}${renderKknDatalistField('kkn-edit-kelompok', 'Kelompok', item.kelompok, kknGroupOptions)}${renderKknDatalistField('kkn-edit-dpl', 'Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan, getKknDplOptions())}<label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Upload Bukti Pembayaran <span class="text-rose-600">Wajib JPG, maks. 500 KB</span><input id="kkn-edit-bukti" type="file" accept=".jpg,.jpeg,image/jpeg" onchange="handleKknPaymentProofChange(this)" class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${existingProof ? '<span class="mt-1 block text-[11px] font-medium text-emerald-700">Bukti pembayaran tersimpan; pilih file baru untuk menggantinya.</span>' : '<span class="mt-1 block text-[11px] text-rose-700">Belum ada bukti pembayaran. File wajib diunggah sebelum menyimpan.</span>'}</label></div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderKknIdentityFields('kkn-edit', item)}${renderKknDatalistField('kkn-edit-lokasi', 'Lokasi Desa / Posko', item.lokasiDesa, kknLocationOptions)}${renderKknDatalistField('kkn-edit-kelompok', 'Kelompok', item.kelompok, kknGroupOptions)}${renderKknDatalistField('kkn-edit-dpl', 'Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan, getKknDplOptions())}<label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Upload Bukti Pembayaran <span class="text-rose-600">Wajib JPG, maks. 500 KB</span><input id="kkn-edit-bukti" type="file" accept=".jpg,.jpeg,image/jpeg" onchange="handleKknPaymentProofChange(this)" class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${existingProof ? '<span class="mt-1 block text-[11px] font-medium text-emerald-700">Bukti pembayaran tersimpan; pilih file baru untuk menggantinya.</span>' : '<span class="mt-1 block text-[11px] text-rose-700">Belum ada bukti pembayaran. File wajib diunggah sebelum menyimpan.</span>'}</label></div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveKknEdit('${htmlEscape(itemId)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Perubahan</button>`;
       showModalElement();
       refreshIcons();
@@ -5325,6 +5325,13 @@
       if (!item || !guardWorkflowRecordMutation('kkn', itemId, 'mengedit')) return;
       const proof = kknPaymentProofDraft || getKknProof(item);
       if (!proof) { showToast('Unggah bukti pembayaran JPG (maks. 500 KB) sebelum menyimpan.', 'warning'); return; }
+      const nim = document.getElementById('kkn-edit-nim')?.value.trim() || '';
+      const nama = document.getElementById('kkn-edit-nama')?.value.trim() || '';
+      if (!nim || !nama) { showToast('Nama Mahasiswa dan NIM wajib terisi.', 'warning'); return; }
+      const identityChanged = normalizeWorkflowIdentity(nim) !== normalizeWorkflowIdentity(item.nim) || normalizeWorkflowIdentity(nama) !== normalizeWorkflowIdentity(item.nama);
+      if (identityChanged && rejectDuplicateWorkflowIdentity('kkn', nim, nama, itemId)) return;
+      item.nim = nim;
+      item.nama = nama;
       item.lokasiDesa = document.getElementById('kkn-edit-lokasi')?.value.trim() || '';
       item.kelompok = document.getElementById('kkn-edit-kelompok')?.value.trim() || '';
       item.dpl = document.getElementById('kkn-edit-dpl')?.value.trim() || '';
@@ -5372,11 +5379,14 @@
     }
 
     function closeModal() {
+      hideKknIdentitySuggestions();
       document.getElementById('action-modal')?.classList.add('hidden');
       pendingConfirmAction = null;
     }
 
     let kknStudentsCache = [];
+    let kknIdentityMatches = {};
+    let kknIdentityActiveIndex = {};
 
     async function loadMahasiswaFromDatabase() {
       try {
@@ -5400,23 +5410,82 @@
     function renderKknIdentityFields(prefix, item = {}, readonly = false) {
       const nim = String(item.nim || '');
       const nama = String(item.nama || '');
-      const students = kknStudentsCache.filter(student => normalizeMahasiswaStatus(student.status) === 'Aktif');
-      const nimOptions = [...new Set([...students.map(student => student.nim), nim].filter(Boolean))];
-      const nameOptions = [...new Set([...students.map(student => student.nama), nama].filter(Boolean))];
-      const disabled = readonly ? 'readonly' : '';
-      const inputClass = 'mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500';
-      return `<label class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim" list="${prefix}-nim-options" value="${htmlEscape(nim)}" ${disabled} ${readonly ? '' : `oninput="handleKknIdentityInput('${prefix}', 'nim')"`} autocomplete="off" required class="${inputClass} ${readonly ? 'bg-slate-50' : 'bg-white'}"><datalist id="${prefix}-nim-options">${nimOptions.map(value => `<option value="${htmlEscape(value)}"></option>`).join('')}</datalist></label><label class="block text-xs font-semibold text-slate-600">Nama Mahasiswa<input id="${prefix}-nama" list="${prefix}-nama-options" value="${htmlEscape(nama)}" ${disabled} ${readonly ? '' : `oninput="handleKknIdentityInput('${prefix}', 'nama')"`} autocomplete="off" required class="${inputClass} ${readonly ? 'bg-slate-50' : 'bg-white'}"><datalist id="${prefix}-nama-options">${nameOptions.map(value => `<option value="${htmlEscape(value)}"></option>`).join('')}</datalist></label>`;
+      const readOnly = readonly ? 'readonly' : '';
+      const inputClass = 'mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500';
+      return `<div class="relative" id="${prefix}-nama-combobox"><label for="${prefix}-nama" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa</label><input id="${prefix}-nama" type="text" value="${htmlEscape(nama)}" ${readOnly} autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-nama-list" oninput="handleKknIdentityInput('${prefix}', 'nama')" onkeydown="handleKknIdentityKeydown(event, '${prefix}')" onblur="window.setTimeout(() => hideKknIdentitySuggestions('${prefix}'), 140)" class="${inputClass} ${readonly ? 'bg-slate-50' : 'bg-white'}"><div id="${prefix}-nama-list" role="listbox" class="hidden max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label for="${prefix}-nim" class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim" type="text" value="${htmlEscape(nim)}" ${readOnly} autocomplete="off" required oninput="handleKknIdentityInput('${prefix}', 'nim')" class="${inputClass} ${readonly ? 'bg-slate-50' : 'bg-white'}"></label>`;
     }
 
     function handleKknIdentityInput(prefix, field) {
       const input = document.getElementById(`${prefix}-${field}`);
-      const match = kknStudentsCache.find(student => field === 'nim'
-        ? String(student.nim || '').trim() === input?.value.trim()
-        : String(student.nama || '').trim().toLocaleLowerCase('id-ID') === input?.value.trim().toLocaleLowerCase('id-ID'));
-      if (!match) return;
-      const otherField = field === 'nim' ? 'nama' : 'nim';
-      const otherInput = document.getElementById(`${prefix}-${otherField}`);
-      if (otherInput) otherInput.value = match[otherField] || '';
+      const nameInput = document.getElementById(`${prefix}-nama`);
+      const nimInput = document.getElementById(`${prefix}-nim`);
+      if (!input || !nameInput || !nimInput) return;
+      const students = kknStudentsCache.filter(student => normalizeMahasiswaStatus(student.status) === 'Aktif');
+      if (field === 'nim') {
+        const nim = input.value.trim();
+        const match = students.find(student => String(student.nim || '').trim() === nim);
+        nameInput.value = match ? String(match.nama || '') : '';
+        hideKknIdentitySuggestions(prefix);
+      } else {
+        const query = input.value.trim().toLocaleLowerCase('id-ID');
+        const exactMatches = students.filter(student => String(student.nama || '').trim().toLocaleLowerCase('id-ID') === query);
+        nimInput.value = exactMatches.length === 1 ? String(exactMatches[0].nim || '') : '';
+        const matches = query ? students.filter(student => [student.nama, student.nim].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(query))).slice(0, 8) : [];
+        kknIdentityMatches[prefix] = matches;
+        kknIdentityActiveIndex[prefix] = -1;
+        renderKknIdentitySuggestions(prefix);
+      }
+      if (prefix === 'kkn-public') saveKknPublicDraft();
+    }
+
+    function renderKknIdentitySuggestions(prefix) {
+      const input = document.getElementById(`${prefix}-nama`);
+      const list = document.getElementById(`${prefix}-nama-list`);
+      if (!input || !list) return;
+      const matches = kknIdentityMatches[prefix] || [];
+      list.innerHTML = matches.map((student, index) => {
+        const cohort = [student.angkatan ? `Angkatan ${student.angkatan}` : '', student.kelasPerkuliahan || student.kelas || student.sistemKuliah || ''].filter(Boolean).join(' · ');
+        return `<button type="button" role="option" aria-selected="${index === (kknIdentityActiveIndex[prefix] ?? -1)}" onmousedown="event.preventDefault()" onclick="selectKknIdentityStudent('${prefix}', ${index})" class="w-full px-3.5 py-2.5 text-left hover:bg-emerald-50 ${index === (kknIdentityActiveIndex[prefix] ?? -1) ? 'bg-emerald-50' : ''}"><span class="block break-words text-sm font-semibold text-slate-800">${htmlEscape(student.nama || 'Nama belum tersedia')}</span><span class="mt-0.5 block font-mono text-xs text-slate-600">${htmlEscape(student.nim || 'NIM belum tersedia')}</span>${cohort ? `<span class="mt-0.5 block text-[11px] text-slate-500">${htmlEscape(cohort)}</span>` : ''}</button>`;
+      }).join('');
+      if (matches.length) openAutocompleteDropdown(input, list);
+      else hideAutocompleteDropdown(list);
+    }
+
+    function selectKknIdentityStudent(prefix, index) {
+      const student = kknIdentityMatches[prefix]?.[index];
+      if (!student) return;
+      const nameInput = document.getElementById(`${prefix}-nama`);
+      const nimInput = document.getElementById(`${prefix}-nim`);
+      if (nameInput) nameInput.value = String(student.nama || '');
+      if (nimInput) nimInput.value = String(student.nim || '');
+      hideKknIdentitySuggestions(prefix);
+      if (prefix === 'kkn-public') saveKknPublicDraft();
+    }
+
+    function hideKknIdentitySuggestions(prefix) {
+      if (prefix) {
+        hideAutocompleteDropdown(`${prefix}-nama-list`);
+        return;
+      }
+      Object.keys(kknIdentityMatches).forEach(key => hideAutocompleteDropdown(`${key}-nama-list`));
+    }
+
+    function handleKknIdentityKeydown(event, prefix) {
+      const matches = kknIdentityMatches[prefix] || [];
+      if (!matches.length) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const current = kknIdentityActiveIndex[prefix] ?? -1;
+        kknIdentityActiveIndex[prefix] = event.key === 'ArrowDown'
+          ? (current + 1) % matches.length
+          : current <= 0 ? matches.length - 1 : current - 1;
+        renderKknIdentitySuggestions(prefix);
+      } else if (event.key === 'Enter' && (kknIdentityActiveIndex[prefix] ?? -1) >= 0) {
+        event.preventDefault();
+        selectKknIdentityStudent(prefix, kknIdentityActiveIndex[prefix]);
+      } else if (event.key === 'Escape') {
+        hideKknIdentitySuggestions(prefix);
+      }
     }
 
     function renderKknSharedFields(prefix, item = {}) {
@@ -5710,6 +5779,13 @@
       kknPaymentProofDraft = null;
       const form = document.getElementById('kkn-public-form');
       form?.reset();
+      ['nama', 'nim', 'lokasi', 'kelompok', 'dpl'].forEach(field => {
+        const input = document.getElementById(`kkn-public-${field}`);
+        if (input) input.value = '';
+      });
+      const proofInput = document.getElementById('kkn-public-bukti');
+      if (proofInput) proofInput.value = '';
+      hideKknIdentitySuggestions('kkn-public');
       document.getElementById('kkn-draft-saved')?.replaceChildren();
     }
 
@@ -9442,10 +9518,12 @@
             kelasPerkuliahan: normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas),
             kelas: normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas)
           }));
+          kknStudentsCache = appData.mahasiswaAktif;
           const currentIds = new Set(appData.mahasiswaAktif.map(m => m.nim));
           selectedMahasiswaIds = new Set([...selectedMahasiswaIds].filter(nim => currentIds.has(nim)));
         }
       } catch (error) {
+        kknStudentsCache = Array.isArray(appData.mahasiswaAktif) ? appData.mahasiswaAktif : [];
         showToast(error.message, 'error');
       }
       if (currentView === 'laporan') renderCurrentView(false);
