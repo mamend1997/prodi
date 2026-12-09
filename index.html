@@ -505,6 +505,22 @@
     }
 
     /* Print Styling untuk Dokumen Surat */
+    #pundak-print-container { display: none; }
+    #pundak-print-container .document-kop { break-inside: avoid; page-break-inside: avoid; }
+    @media print {
+      body > :not(#pundak-print-container) { display: none !important; }
+      #pundak-print-container,
+      #pundak-print-container * { visibility: visible !important; }
+      #pundak-print-container { display: block !important; position: static !important; width: 100% !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+      #pundak-print-container .document-kop,
+      #pundak-print-container .signature,
+      #pundak-print-container .document-sign,
+      #pundak-print-container .sign-block,
+      #pundak-print-container .attachment-sign { break-inside: avoid; page-break-inside: avoid; }
+      #pundak-print-container table.doc-table td,
+      #pundak-print-container table.doc-table th { vertical-align: top; }
+      #pundak-print-container table.doc-table tbody td:nth-child(2) { text-align: left !important; vertical-align: top; padding: 2.5mm !important; }
+    }
     .document-kop { display: grid; grid-template-columns: 80px 1fr; align-items: center; min-height: 80px; text-align: center; break-inside: avoid; page-break-inside: avoid; }
     .document-kop-logo { width: 80px; height: 80px; }
     .document-kop-logo img,
@@ -1508,13 +1524,33 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
+    function printInPlace(title, content, landscape = false) {
+      let container = document.getElementById('pundak-print-container');
+      if (!container) {
+        container = document.createElement('div');
+        container.id = 'pundak-print-container';
+        document.body.appendChild(container);
+      }
+      const previousTitle = document.title;
+      document.title = title;
+      container.innerHTML = `<style>@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:12mm 14mm 15mm}*{box-sizing:border-box}body{font-family:'Times New Roman',serif;color:#111}#pundak-print-container{font-family:'Times New Roman',serif;font-size:11pt}</style>${content}`;
+      window.requestAnimationFrame(() => {
+        const cleanup = () => {
+          document.title = previousTitle;
+          container.innerHTML = '';
+          window.removeEventListener('afterprint', cleanup);
+        };
+        window.addEventListener('afterprint', cleanup, { once: true });
+        window.print();
+        window.setTimeout(cleanup, 1000);
+      });
+    }
+
     function exportStudentSatisfactionPdf() {
-      const printWindow = window.open('', '_blank', 'width=1100,height=800');
-      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
       const headers = ['No', 'Semester', 'Tahun Akademik', 'Bagian A', 'Bagian B', 'Bagian C', 'Bagian D', 'Rata-rata'];
       const rows = getStudentSurveyExportRows();
-      printWindow.document.write(`<html><head><title>Rekap Survei Kepuasan Mahasiswa</title><style>body{font-family:Arial,sans-serif;color:#1e293b}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left}th{background:#ecfdf5}h1{color:#065f46}</style></head><body><h1>Rekap Survei Kepuasan Mahasiswa</h1><table><thead><tr>${headers.map(value => `<th>${htmlEscape(value)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.slice(0, 8).map(value => `<td>${htmlEscape(value)}</td>`).join('')}</tr>`).join('')}</tbody></table><script>window.onload=()=>{window.print()}<\/script></body></html>`);
-      printWindow.document.close();
+      const content = `<h1 style="color:#065f46;text-align:center">Rekap Survei Kepuasan Mahasiswa</h1><table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr>${headers.map(value => `<th style="border:1px solid #cbd5e1;padding:7px;text-align:left;background:#ecfdf5">${htmlEscape(value)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.slice(0, 8).map(value => `<td style="border:1px solid #cbd5e1;padding:7px;text-align:left">${htmlEscape(value)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      printInPlace('Rekap Survei Kepuasan Mahasiswa', content, true);
     }
 
     function renderStudentSatisfactionSurveyTable() {
@@ -1774,7 +1810,7 @@
 
     function getDefaultPersuratanTemplate(slug) {
       if (slug === 'formulir-ijazah') {
-        return `<h2 style="text-align:center;margin:0 0 14px;font-size:14pt"><strong>FORMULIR PERMOHONAN IJAZAH</strong></h2><h3 style="margin:10px 0 4px;font-size:11pt">A. IDENTITAS MAHASISWA</h3><table class="doc-table" style="font-size:10pt"><tbody><tr><td style="width:28%">Nama Lengkap (Sesuai Ijazah Terakhir)</td><td>{{nama_ijazah}}</td></tr><tr><td>NIM</td><td>{{nim}}</td></tr><tr><td>Tempat / Tanggal Lahir</td><td>{{tempat_tanggal_lahir}}</td></tr><tr><td>Program Studi</td><td>{{nama_prodi}}</td></tr><tr><td>Fakultas</td><td>{{nama_fakultas}}</td></tr><tr><td>Nomor HP / WA</td><td>{{no_hp}}</td></tr><tr><td>Nomor Induk Kependudukan</td><td>{{nik}}</td></tr><tr><td>Nama Ibu Kandung</td><td>{{nama_ibu}}</td></tr><tr><td>Alamat Sesuai KTP</td><td>{{alamat_ktp}}</td></tr><tr><td>Alamat Domisili</td><td>{{alamat_domisili}}</td></tr><tr><td>Tanggal Yudisium</td><td>{{tanggal_yudisium}}</td></tr><tr><td>IPK</td><td>{{ipk}}</td></tr><tr><td>Predikat Kelulusan</td><td>{{predikat_kelulusan}}</td></tr><tr><td>Judul Skripsi/Tesis/Disertasi</td><td>{{judul_tugas_akhir}}</td></tr></tbody></table><h3 style="margin:10px 0 4px;font-size:11pt">B. PERSYARATAN YANG DISERAHKAN</h3><table class="doc-table" style="font-size:9pt"><thead><tr><th style="width:8%">No.</th><th>Jenis Persyaratan</th><th style="width:22%">Keterangan</th></tr></thead><tbody><tr><td>1</td><td>Scan Ijazah SMA Sederajat.</td><td>{{persyaratan_ijazah_sma}}</td></tr><tr><td>2</td><td>Pas Foto 3x4 latar biru.</td><td>{{persyaratan_pas_foto}}</td></tr><tr><td>3</td><td>Scan KTP / Scan KK</td><td>{{persyaratan_ktp_kk}}</td></tr><tr><td>4</td><td>Scan Akta Kelahiran.</td><td>{{persyaratan_akta}}</td></tr><tr><td>5</td><td>Transkrip Nilai Asli</td><td>{{persyaratan_transkrip}}</td></tr><tr><td>6</td><td>Bukti Lunas Biaya Administrasi</td><td>{{persyaratan_lunas}}</td></tr><tr><td>7</td><td>Bebas Perpustakaan / Repository</td><td>{{persyaratan_perpus_repository}}</td></tr><tr><td>8</td><td>Bukti Melakukan Penginputan Daftar Tugas Akhir</td><td>{{persyaratan_tugas_akhir}}</td></tr></tbody></table><h3 style="margin:10px 0 4px;font-size:11pt">C. PERNYATAAN</h3><p style="font-size:10pt;text-align:justify;line-height:1.35">Saya yang bertanda tangan di bawah ini menyatakan bahwa seluruh data dan dokumen yang saya isi dan serahkan adalah benar dan dapat dipertanggungjawabkan. Apabila dikemudian hari terdapat ketidaksesuaian, saya bersedia mempertanggungjawabkan sesuai ketentuan yang berlaku.</p><p style="font-size:10pt;text-align:center;margin:18px 0 8px">{{kota_tanggal_pernyataan}}</p><table style="width:100%;margin-top:8px;table-layout:fixed;border-collapse:collapse;font-size:10pt"><tr><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm">Mengetahui,<br><span>Kaprodi {{nama_prodi}}</span><div style="height:29mm"></div><strong style="display:block;line-height:1.2">{{nama_penandatangan}}</strong></td><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm">Pemohon,<div style="height:29mm"></div><strong style="display:block;line-height:1.2">{{nama_ijazah}}</strong></td></tr></table>`;
+        return `<h2 style="text-align:center;margin:0 0 14px;font-size:14pt"><strong>FORMULIR PERMOHONAN IJAZAH</strong></h2><h3 style="margin:10px 0 4px;font-size:11pt">A. IDENTITAS MAHASISWA</h3><table class="doc-table" style="font-size:10pt"><tbody><tr><td style="width:28%">Nama Lengkap (Sesuai Ijazah Terakhir)</td><td>{{nama_ijazah}}</td></tr><tr><td>NIM</td><td>{{nim}}</td></tr><tr><td style="width:28%;text-align:left;vertical-align:top;padding:2.5mm">Tempat / Tanggal Lahir</td><td style="text-align:left;vertical-align:top;padding:2.5mm">{{tempat_tanggal_lahir}}</td></tr><tr><td>Program Studi</td><td>{{nama_prodi}}</td></tr><tr><td>Fakultas</td><td>{{nama_fakultas}}</td></tr><tr><td>Nomor HP / WA</td><td>{{no_hp}}</td></tr><tr><td>Nomor Induk Kependudukan</td><td>{{nik}}</td></tr><tr><td>Nama Ibu Kandung</td><td>{{nama_ibu}}</td></tr><tr><td>Alamat Sesuai KTP</td><td>{{alamat_ktp}}</td></tr><tr><td>Alamat Domisili</td><td>{{alamat_domisili}}</td></tr><tr><td>Tanggal Yudisium</td><td>{{tanggal_yudisium}}</td></tr><tr><td>IPK</td><td>{{ipk}}</td></tr><tr><td>Predikat Kelulusan</td><td>{{predikat_kelulusan}}</td></tr><tr><td>Judul Skripsi/Tesis/Disertasi</td><td>{{judul_tugas_akhir}}</td></tr></tbody></table><h3 style="margin:10px 0 4px;font-size:11pt">B. PERSYARATAN YANG DISERAHKAN</h3><table class="doc-table" style="font-size:9pt"><thead><tr><th style="width:8%">No.</th><th>Jenis Persyaratan</th><th style="width:22%">Keterangan</th></tr></thead><tbody><tr><td>1</td><td>Scan Ijazah SMA Sederajat.</td><td>{{persyaratan_ijazah_sma}}</td></tr><tr><td>2</td><td>Pas Foto 3x4 latar biru.</td><td>{{persyaratan_pas_foto}}</td></tr><tr><td>3</td><td>Scan KTP / Scan KK</td><td>{{persyaratan_ktp_kk}}</td></tr><tr><td>4</td><td>Scan Akta Kelahiran.</td><td>{{persyaratan_akta}}</td></tr><tr><td>5</td><td>Transkrip Nilai Asli</td><td>{{persyaratan_transkrip}}</td></tr><tr><td>6</td><td>Bukti Lunas Biaya Administrasi</td><td>{{persyaratan_lunas}}</td></tr><tr><td>7</td><td>Bebas Perpustakaan / Repository</td><td>{{persyaratan_perpus_repository}}</td></tr><tr><td>8</td><td>Bukti Melakukan Penginputan Daftar Tugas Akhir</td><td>{{persyaratan_tugas_akhir}}</td></tr></tbody></table><h3 style="margin:10px 0 4px;font-size:11pt">C. PERNYATAAN</h3><p style="font-size:10pt;text-align:justify;line-height:1.35">Saya yang bertanda tangan di bawah ini menyatakan bahwa seluruh data dan dokumen yang saya isi dan serahkan adalah benar dan dapat dipertanggungjawabkan. Apabila dikemudian hari terdapat ketidaksesuaian, saya bersedia mempertanggungjawabkan sesuai ketentuan yang berlaku.</p><p style="font-size:10pt;text-align:center;margin:18px 0 8px">{{kota_tanggal_pernyataan}}</p><table style="width:100%;margin-top:8px;table-layout:fixed;border-collapse:collapse;font-size:10pt"><tr><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm">Mengetahui,<br><span>Kaprodi {{nama_prodi}}</span><div style="height:29mm"></div><strong style="display:block;line-height:1.2">{{nama_penandatangan}}</strong></td><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm">Pemohon,<div style="height:29mm"></div><strong style="display:block;line-height:1.2">{{nama_ijazah}}</strong></td></tr></table>`;
       }
       const title = persuratanSlugs[slug]?.title || 'Surat';
       return `<p style="text-align:center"><strong>${htmlEscape(title.toUpperCase())}</strong></p><p style="text-align:center">Nomor: {{nomor_surat}}</p><p>&nbsp;</p><p>Yang bertanda tangan di bawah ini menerangkan bahwa:</p><p>Nama: {{nama_mahasiswa}}<br>NIM: {{nim}}</p><p>&nbsp;</p><p>Demikian surat ini dibuat untuk dipergunakan sebagaimana mestinya.</p><p>&nbsp;</p><p style="text-align:center">{{tanggal_surat}}</p><p style="text-align:center">{{nama_penandatangan}}</p>`;
@@ -1787,7 +1823,7 @@
           .replace(/<h1[^>]*>\s*<strong>UNIVERSITAS ISLAM TASIKMALAYA<\/strong>\s*<\/h1>/gi, '')
           .replace(/\[x\]\s*Ada/gi, 'Ada')
           .replace(/\[\s*\]\s*Tidak/gi, 'Belum Upload')
-          .replace(/<tr[^>]*><td[^>]*>Tempat \/ Tanggal Lahir<\/td><td[^>]*>(?:<[^>]+>)?{{tempat_tanggal_lahir}}(?:<\/[^>]+>)?<\/td><\/tr>/gi, '<tr><td>Tempat / Tanggal Lahir</td><td>{{tempat_tanggal_lahir}}</td></tr>')
+          .replace(/<tr[^>]*><td[^>]*>Tempat \/ Tanggal Lahir<\/td><td[^>]*>(?:<[^>]+>)?{{tempat_tanggal_lahir}}(?:<\/[^>]+>)?<\/td><\/tr>/gi, '<tr><td style="width:28%;text-align:left;vertical-align:top">Tempat / Tanggal Lahir</td><td style="text-align:left;vertical-align:top;padding:2.5mm">{{tempat_tanggal_lahir}}</td></tr>')
           .replace(/<p\s+style="font-size:10pt(?:;text-align:right)?;margin:18px 0 8px">{{kota_tanggal_pernyataan}}<\/p>/gi, '<p style="font-size:10pt;text-align:center;margin:18px 0 8px">{{kota_tanggal_pernyataan}}</p>')
           .replace(/<table\s+style="width:100%;margin-top:8px;table-layout:fixed;font-size:10pt"[^>]*>[\s\S]*?<\/table>/gi, '<table style="width:100%;margin-top:8px;table-layout:fixed;border-collapse:collapse;font-size:10pt"><tr><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm">Mengetahui,<br><span>Kaprodi {{nama_prodi}}</span><div style="height:29mm"></div><strong style="display:block;line-height:1.2">{{nama_penandatangan}}</strong></td><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm">Pemohon,<div style="height:29mm"></div><strong style="display:block;line-height:1.2">{{nama_ijazah}}</strong></td></tr></table>')
           .replace(/<table\s+style="width:100%;margin-top:12px;font-size:10pt"[^>]*>\s*<tr><td style="width:50%;text-align:center">Mengetahui,<br>Kaprodi {{nama_prodi}}<br><br><br><strong>{{nama_penandatangan}}<\/strong><\/td><td style="width:50%;text-align:center">Pemohon,<br><br><br><strong>{{nama_ijazah}}<\/strong><\/td><\/tr><\/table>/gi, '<table style="width:100%;margin-top:8px;table-layout:fixed;font-size:10pt"><tr><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Mengetahui,<br>Kaprodi {{nama_prodi}}<div style="height:32mm"></div><strong>{{nama_penandatangan}}</strong></td><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Pemohon,<div style="height:32mm"></div><strong>{{nama_ijazah}}</strong></td></tr></table>');
@@ -2004,12 +2040,7 @@
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         return;
       }
-      const printWindow = window.open('', '_blank', 'width=1000,height=800');
-      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
-      printWindow.document.open();
-      printWindow.document.write(content.replace('</head>', '<style>@media print{main{padding:0}}</style></head>'));
-      printWindow.document.close();
-      printWindow.addEventListener('load', () => printWindow.print(), { once: true });
+      printInPlace(persuratanSlugs[slug]?.title || 'Dokumen Persuratan', content.replace(/^<!doctype[^>]*>|<html[^>]*>|<\/html>|<head>.*?<\/head>|<body>|<\/body>/gis, ''), false);
     }
 
     function getActivePersuratanRecords(slug) {
@@ -11042,8 +11073,6 @@
       closeSkripsiJudulExportDropdown();
       const rows = getSkripsiJudulExportRows();
       if (warnNoFilteredExportData(rows)) return;
-      const printWindow = window.open('', '_blank', 'width=1100,height=800');
-      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
       await ensureDocumentSettingsLoaded();
       const approval = getUjikomExportApproval();
       const tableRows = rows.length
@@ -11051,7 +11080,7 @@
         : '<tr><td colspan="5" style="text-align:center">Belum ada data Pengajuan Judul.</td></tr>';
       const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan pengesahan" style="max-height:20mm;max-width:45mm;object-fit:contain">` : '';
       const content = `<article class="document-page"><style>.proposal-list{margin:0;padding-left:5mm}.proposal-list li{margin:0 0 2mm;line-height:1.3}.doc-table td:first-child{text-align:center}.skripsi-sign{break-inside:avoid;page-break-inside:avoid}</style>${renderKopHtml()}<h1 class="attachment-title">DATA PENGAJUAN JUDUL SKRIPSI</h1><table class="doc-table"><thead><tr>${['No', 'NIM', 'Nama Mahasiswa', 'Usulan Judul Skripsi', 'Status'].map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table><div class="sign-block skripsi-sign">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
-      openPplPrintDocument('DATA PENGAJUAN JUDUL SKRIPSI', content, false, printWindow);
+      openPplPrintDocument('DATA PENGAJUAN JUDUL SKRIPSI', content, false);
     }
 
     function renderServiceExportDropdownMarkup(dataKey) {
@@ -11165,14 +11194,8 @@
       return `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${htmlEscape(title)}</title>${getPplDocumentStyles(landscape)}</head><body>${content}</body></html>`;
     }
 
-    function openPplPrintDocument(title, content, landscape = false, printWindow = null) {
-      const target = printWindow || window.open('', '_blank', 'width=1100,height=800');
-      if (!target) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
-      target.document.open();
-      target.document.write(wrapPplDocumentHtml(title, content, landscape));
-      target.document.close();
-      target.document.title = title;
-      target.onload = () => target.print();
+    function openPplPrintDocument(title, content, landscape = false) {
+      printInPlace(title, wrapPplDocumentHtml(title, content, landscape).replace(/^<!doctype[^>]*>|<html[^>]*>|<\/html>|<head>.*?<\/head>|<body>|<\/body>/gis, ''), landscape);
     }
 
     async function downloadPplDocument(type, format, pplId = '', agendaNumber = '') {
@@ -11347,15 +11370,13 @@
       closeServiceExportDropdown(dataKey);
       const report = getServiceExportReport(dataKey);
       if (warnNoFilteredExportData(report.rows)) return;
-      const printWindow = window.open('', '_blank', 'width=1100,height=800');
-      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
       await ensureDocumentSettingsLoaded();
       const rows = report.rows.length ? report.rows : [report.headers.map((_, index) => index === 0 ? '—' : index === 1 ? 'Belum ada data pengajuan.' : '—')];
       const tableRows = rows.map(row => `<tr>${row.map((value, index) => `<td${index === 0 ? ' style="text-align:center"' : ''}>${htmlEscape(value)}</td>`).join('')}</tr>`).join('');
       const approval = getUjikomExportApproval();
       const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan pengesahan" style="max-height:20mm;max-width:45mm;object-fit:contain">` : '';
       const content = `<article class="document-page landscape">${renderKopHtml()}<h1 class="attachment-title">${htmlEscape(report.title)}</h1><table class="doc-table"><thead><tr>${report.headers.map(header => `<th>${htmlEscape(header)}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table><div class="sign-block">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
-      openPplPrintDocument(report.title, content, true, printWindow);
+      openPplPrintDocument(report.title, content, true);
     }
 
     function renderUjikomExportDropdownMarkup() {
@@ -11604,8 +11625,6 @@
       closeUjikomExportDropdown();
       const rows = getUjikomExportRows();
       if (warnNoFilteredExportData(rows)) return;
-      const printWindow = window.open('', '_blank', 'width=1100,height=800');
-      if (!printWindow) { showToast('Izinkan popup untuk mencetak atau menyimpan PDF.', 'warning'); return; }
       await ensureDocumentSettingsLoaded();
       const approval = getUjikomExportApproval();
       const tableRows = rows.length
@@ -11613,7 +11632,7 @@
         : '<tr><td colspan="7" style="text-align:center">Belum ada data Uji Komprehensif.</td></tr>';
       const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan pengesahan" style="max-height:20mm;max-width:45mm;object-fit:contain">` : '';
       const content = `<article class="document-page landscape">${renderKopHtml()}<h1 class="attachment-title">DATA PESERTA UJI KOMPREHENSIF</h1><table class="doc-table"><thead><tr>${['No', 'NIM', 'Nama', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'].map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table><div class="sign-block">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
-      openPplPrintDocument('DATA PESERTA UJI KOMPREHENSIF', content, true, printWindow);
+      openPplPrintDocument('DATA PESERTA UJI KOMPREHENSIF', content, true);
     }
 
     function getFormulirIjazahRecords() {
