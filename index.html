@@ -5453,7 +5453,40 @@
       showModalElement();
     }
 
+    function renderSkripsiJudulDetailStatusBadge(status) {
+      const normalized = normalizePortalStatus(status);
+      const style = normalized === 'DISETUJUI' ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+        : normalized === 'DITOLAK' ? 'border-rose-200 bg-rose-50 text-rose-800'
+          : normalized === 'REVISI' ? 'border-amber-200 bg-amber-50 text-amber-800'
+            : normalized === 'MENUNGGUSTAF' ? 'border-teal-200 bg-teal-50 text-teal-800'
+              : 'border-teal-200 bg-teal-50 text-teal-800';
+      return `<span class="inline-flex whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold ${style}">${htmlEscape(getPortalStatusLabel(status))}</span>`;
+    }
+
+    function openSkripsiJudulDetailModal(itemId) {
+      const item = (appData.skripsiJudul || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      const overallStatus = getSkripsiJudulOverallStatus(item);
+      const rawStatus = normalizePortalStatus(item.status);
+      const currentStatus = rawStatus === 'MENUNGGUSTAF' && overallStatus.value === 'PROSES_PENINJAUAN' ? 'MENUNGGU_STAF' : overallStatus.value;
+      const proposals = getSkripsiJudulProposalDetails(item);
+      const proposalStatuses = getSkripsiJudulStatuses(item);
+      const proposalMarkup = proposals.map((proposal, index) => `<article class="rounded-xl border border-slate-200 bg-white p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0 flex-1"><p class="text-[11px] font-semibold text-slate-500">Usulan Judul ${index + 1}</p><h4 class="mt-1 break-words text-sm font-bold leading-relaxed text-slate-900">${htmlEscape(proposal.judul)}</h4></div><span class="shrink-0">${renderSkripsiJudulDetailStatusBadge(proposalStatuses[index])}</span></div><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Masalah Utama (Gap Analysys)</p><p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.masalah || 'Belum diisi')}</p></div><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Alasan Memilih Judul</p><p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></div></div></article>`).join('');
+      const supportingFields = [
+        ['Bidang Kajian', item.bidangKajian], ['IPK', item.ipk], ['SKS Lulus', item.sksLulus],
+        ['Kemiripan Topik', item.kemiripanTopik], ['Tanggal Pengajuan', item.tanggalAjuan],
+        ['Dosen Pembimbing 1', item.pembimbing1], ['Dosen Pembimbing 2', item.pembimbing2]
+      ].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '');
+      const supportingMarkup = supportingFields.map(([label, value]) => `<div><dt class="text-[11px] font-semibold text-slate-500">${htmlEscape(label)}</dt><dd class="mt-1 break-words text-xs font-medium text-slate-800">${htmlEscape(value)}</dd></div>`).join('');
+      document.getElementById('modal-title').textContent = `Detail Pengajuan Judul — ${item.nama || item.nim || ''}`;
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="file-search" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><p class="mt-1 text-sm font-bold text-slate-900">${htmlEscape(getPortalStatusLabel(currentStatus))}</p></div>${renderSkripsiJudulDetailStatusBadge(currentStatus)}</div><dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><div><dt class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(item.nama || 'Belum diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-900">${htmlEscape(item.nim || 'Belum diisi')}</dd></div>${supportingMarkup}</dl></section><section><h4 class="mb-2 font-display text-sm font-bold text-slate-900">Seluruh Usulan Judul</h4><div class="space-y-3">${proposalMarkup || '<p class="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500">Belum ada usulan judul.</p>'}</div></section>${item.abstrak ? `<section class="rounded-xl border border-slate-200 p-4"><h4 class="text-xs font-bold text-slate-700">Ringkasan Penelitian</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">${htmlEscape(item.abstrak)}</p></section>` : ''}${item.catatan ? `<section class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-amber-950">${htmlEscape(item.catatan)}</p></section>` : ''}${renderWorkflowStatusHistory(item, 'skripsiJudul')}</div>`;
+      document.getElementById('modal-footer').innerHTML = '<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>';
+      showModalElement();
+    }
+
     openDetailModal = function openKknCoreDetailModal(dataKey, itemId) {
+      if (dataKey === 'skripsiJudul') { openSkripsiJudulDetailModal(itemId); return; }
       if (dataKey !== 'kkn') { showToast('Detail untuk modul ini belum tersedia.', 'warning'); return; }
       const item = (appData.kkn || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
@@ -8165,8 +8198,8 @@
     function normalizeSkripsiJudulProposal(value) {
       if (value && typeof value === 'object') return {
         judul: String(value.judul || value.title || '').trim(),
-        masalah: String(value.masalah || value.gap || '').trim(),
-        alasan: String(value.alasan || '').trim()
+        masalah: String(value.masalah || value.masalahUtama || value.gap || value.gapAnalysis || value.gapAnalysys || '').trim(),
+        alasan: String(value.alasan || value.alasanMemilih || value.alasanMemilihJudul || '').trim()
       };
       const judul = String(value || '').trim();
       return { judul, masalah: '', alasan: '' };
