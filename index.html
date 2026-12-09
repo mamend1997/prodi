@@ -6296,6 +6296,39 @@
       return `<span class="inline-flex whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold ${style}">${htmlEscape(getDpaStatusLabel(status))}</span>`;
     }
 
+    function getSkripsiJudulRevisionNotes(item, proposalIndex) {
+      const entries = [];
+      const addEntry = entry => {
+        const note = String(entry?.note || '').trim();
+        if (!note) return;
+        const sourceText = String(entry.source || '').toLocaleLowerCase('id-ID');
+        const actorText = String(entry.actor || '').toLocaleLowerCase('id-ID');
+        const source = sourceText.includes('dpa') ? 'DPA'
+          : sourceText.includes('kaprodi') || actorText.includes('kaprodi') ? 'Kaprodi'
+            : 'Operator/Admin';
+        if (!entries.some(existing => existing.source === source && existing.note === note && existing.actor === String(entry.actor || '').trim())) {
+          entries.push({ source, actor: String(entry.actor || '').trim(), note, timestamp: String(entry.timestamp || '') });
+        }
+      };
+      const saved = item?.proposalRevisionNotes?.[proposalIndex];
+      (Array.isArray(saved) ? saved : saved ? [saved] : []).forEach(addEntry);
+      getPortalStatusHistory(item, 'skripsiJudul')
+        .filter(entry => Number(entry.proposalIndex) === Number(proposalIndex))
+        .forEach(addEntry);
+      if (!entries.length) {
+        const status = getSkripsiJudulStatuses(item)[proposalIndex];
+        const note = status === 'REVISI' ? item?.proposalNotes?.[proposalIndex] || item?.dpaNote || item?.catatan : '';
+        if (note) addEntry({ source: item?.dpaStatus === 'REVISI' ? 'DPA' : '', actor: '', note });
+      }
+      return entries;
+    }
+
+    function renderSkripsiJudulRevisionNotes(item, proposalIndex) {
+      const notes = getSkripsiJudulRevisionNotes(item, proposalIndex);
+      if (!notes.length) return '';
+      return `<div class="mt-3 space-y-2">${notes.map(entry => `<div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5"><p class="text-xs font-bold text-amber-950">Catatan Revisi · ${htmlEscape(entry.source)}${entry.actor ? ` · ${htmlEscape(entry.actor)}` : ''}</p><p class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-amber-950">${htmlEscape(entry.note)}</p></div>`).join('')}</div>`;
+    }
+
     function openSkripsiJudulDetailModal(itemId) {
       const item = (appData.skripsiJudul || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
@@ -6304,10 +6337,8 @@
       const currentStatus = rawStatus === 'MENUNGGUSTAF' && overallStatus.value === 'PROSES_PENINJAUAN' ? 'MENUNGGU_STAF' : overallStatus.value;
       const proposals = getSkripsiJudulProposalDetails(item);
       const proposalStatuses = getSkripsiJudulStatuses(item);
-      const proposalNotes = Array.isArray(item.proposalNotes) ? item.proposalNotes : [];
       const proposalMarkup = proposals.map((proposal, index) => {
-        const note = proposalNotes[index] || (proposalStatuses[index] === 'REVISI' ? item.dpaNote || item.catatan : '');
-        return `<article class="rounded-xl border border-slate-200 bg-white p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0 flex-1"><p class="text-[11px] font-semibold text-slate-500">Usulan Judul ${index + 1}</p><h4 class="mt-1 break-words text-sm font-bold leading-relaxed text-slate-900">${htmlEscape(proposal.judul)}</h4></div><span class="shrink-0">${renderSkripsiJudulDetailStatusBadge(proposalStatuses[index])}</span></div><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Masalah Utama (Gap Analysis)</p><p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.masalah || 'Belum diisi')}</p></div><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Alasan Memilih Judul</p><p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></div></div>${note ? `<p class="mt-3 whitespace-pre-wrap rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950"><strong>Catatan:</strong> ${htmlEscape(note)}</p>` : ''}</article>`;
+        return `<article class="rounded-xl border border-slate-200 bg-white p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0 flex-1"><p class="text-[11px] font-semibold text-slate-500">Usulan Judul ${index + 1}</p><h4 class="mt-1 break-words text-sm font-bold leading-relaxed text-slate-900">${htmlEscape(proposal.judul)}</h4></div><span class="shrink-0">${renderSkripsiJudulDetailStatusBadge(proposalStatuses[index])}</span></div><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Masalah Utama (Gap Analysis)</p><p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.masalah || 'Belum diisi')}</p></div><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Alasan Memilih Judul</p><p class="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></div></div>${renderSkripsiJudulRevisionNotes(item, index)}</article>`;
       }).join('');
       const supportingFields = [
         ['Bidang Kajian', item.bidangKajian], ['IPK', item.ipk], ['SKS Lulus', item.sksLulus],
@@ -7439,12 +7470,17 @@
       const proposalMarkup = proposals.map((proposal, index) => {
         const revisionKey = `${request.id}:${index}`;
         const status = statuses[index] || 'PROSES_PENINJAUAN';
+        const noteHistory = Array.isArray(request.proposalRevisionNotes?.[index]) ? request.proposalRevisionNotes[index] : [];
         const note = notes[index] || (status === 'REVISI' ? request.dpaNote : '');
+        const noteHistoryMarkup = noteHistory.map(entry => {
+          const source = entry.source === 'DPA' ? 'DPA' : entry.source === 'Kaprodi' ? 'Kaprodi' : 'Operator/Admin';
+          return `<div class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2"><p class="text-xs font-bold text-amber-950">Catatan Revisi · ${source}${entry.actor ? ` · ${htmlEscape(entry.actor)}` : ''}</p><p class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-amber-950">${htmlEscape(entry.note || '')}</p></div>`;
+        }).join('');
         const showRevision = dpaRevisionOpenId === revisionKey;
         const actions = !hasApproval && status !== 'DITOLAK'
           ? `<div class="mt-4 flex flex-wrap gap-2"><button type="button" onclick="saveDpaDecision('${htmlEscape(request.id)}','approve','',${index})" class="btn-press inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white"><i data-lucide="check" class="h-3.5 w-3.5"></i>Setujui Usulan ${index + 1}</button><button type="button" onclick="openDpaRevision('${htmlEscape(request.id)}',${index})" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"><i data-lucide="message-square-warning" class="h-3.5 w-3.5"></i>Revisi</button></div>${showRevision ? `<div class="mt-3 space-y-2"><label for="dpa-revision-${index}" class="block text-xs font-semibold text-slate-600">Catatan Revisi <span class="text-rose-600">Wajib</span><textarea id="dpa-revision-${index}" rows="3" required class="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Tuliskan bagian yang perlu diperbaiki">${htmlEscape(note)}</textarea></label><div class="flex justify-end gap-2"><button type="button" onclick="cancelDpaRevision()" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Batal</button><button type="button" onclick="submitDpaRevision('${htmlEscape(request.id)}',${index})" class="rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white">Kirim Revisi</button></div></div>` : ''}`
           : '';
-        return `<article class="rounded-xl border ${status === 'PROSES_PENINJAUAN' ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200 bg-white'} p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0 flex-1"><p class="text-[11px] font-semibold text-slate-500">Usulan Judul ${index + 1}</p><h3 class="mt-1 break-words text-sm font-bold leading-relaxed text-slate-900">${htmlEscape(proposal.judul || proposal || '-')}</h3></div>${renderDpaProposalBadge(status)}</div><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Masalah Utama (Gap Analysis)</p><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.masalah || 'Belum diisi')}</p></div><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Alasan Memilih Judul</p><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></div></div>${note ? `<p class="mt-3 whitespace-pre-wrap rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950"><strong>Catatan:</strong> ${htmlEscape(note)}</p>` : ''}${actions}</article>`;
+        return `<article class="rounded-xl border ${status === 'PROSES_PENINJAUAN' ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200 bg-white'} p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0 flex-1"><p class="text-[11px] font-semibold text-slate-500">Usulan Judul ${index + 1}</p><h3 class="mt-1 break-words text-sm font-bold leading-relaxed text-slate-900">${htmlEscape(proposal.judul || proposal || '-')}</h3></div>${renderDpaProposalBadge(status)}</div><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Masalah Utama (Gap Analysis)</p><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.masalah || 'Belum diisi')}</p></div><div class="rounded-lg bg-[#f7fcf9] p-3"><p class="text-[11px] font-semibold text-slate-500">Alasan Memilih Judul</p><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></div></div>${noteHistoryMarkup || (note ? `<div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2"><p class="text-xs font-bold text-amber-950">Catatan Revisi · ${request.dpaStatus === 'REVISI' ? 'DPA' : 'Operator/Admin'}</p><p class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-amber-950">${htmlEscape(note)}</p></div>` : '')}${actions}</article>`;
       }).join('');
       return `<div class="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-emerald-950/45 p-3 sm:p-6"><section role="dialog" aria-modal="true" aria-labelledby="dpa-detail-title" class="my-auto w-full max-w-4xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-elevated"><header class="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4"><div><p class="text-xs font-semibold text-emerald-800">${htmlEscape(request.nim || '-')} · ${htmlEscape(request.nama || '-')}</p><h2 id="dpa-detail-title" class="mt-1 font-display text-base font-bold text-slate-900">Detail Pengajuan Judul</h2></div><button type="button" onclick="closeDpaDetail()" class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50" aria-label="Tutup detail"><i data-lucide="x" class="h-4 w-4"></i></button></header><div class="max-h-[72vh] space-y-3 overflow-y-auto p-4 sm:p-5">${proposalMarkup || '<p class="text-sm text-slate-500">Belum ada usulan judul.</p>'}</div><footer class="flex justify-end border-t border-slate-100 px-5 py-3"><button type="button" onclick="closeDpaDetail()" class="btn-press rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700">Tutup</button></footer></section></div>`;
     }
@@ -7882,6 +7918,24 @@
       return `pundakprodi-public-draft-${dataKey}-${normalizePortalSlug(window.location.pathname.split('/').pop())}`;
     }
 
+    function getSkripsiJudulRevisionHandoff() {
+      try {
+        const handoff = JSON.parse(sessionStorage.getItem('pundakprodi-judul-revision-handoff') || 'null');
+        if (handoff && Number(handoff.expiresAt) > Date.now()) return handoff;
+        if (handoff) sessionStorage.removeItem('pundakprodi-judul-revision-handoff');
+      } catch {}
+      return null;
+    }
+
+    function renderSkripsiJudulRevisionFeedback(item, proposalIndex) {
+      const entries = getSkripsiJudulRevisionNotes(item, proposalIndex);
+      const roles = ['DPA', 'Operator/Admin', 'Kaprodi'];
+      return `<aside class="rounded-xl border-2 border-amber-300 bg-amber-50 p-4" role="note"><h2 class="text-sm font-bold text-amber-950">Catatan Revisi Usulan Judul ${proposalIndex + 1}</h2><p class="mt-1 text-sm leading-relaxed text-amber-950">Perbaiki judul berikut, lalu lengkapi kembali masalah utama dan alasan memilih judul.</p><div class="mt-3 space-y-2">${roles.map(role => {
+        const roleEntries = entries.filter(entry => entry.source === role);
+        return `<div class="rounded-lg border border-amber-200 bg-white/80 p-3"><p class="text-sm font-bold text-amber-950">${role}</p>${roleEntries.length ? roleEntries.map(entry => `<p class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">${htmlEscape(entry.note)}</p>`).join('') : `<p class="mt-1 text-sm text-slate-500">Belum ada catatan dari ${role}.</p>`}</div>`;
+      }).join('')}</div></aside>`;
+    }
+
     function renderGenericPublicSubmissionPage(dataKey) {
       if (!publicServiceNames[dataKey]) return;
       preparePublicPortalLayout();
@@ -7889,6 +7943,34 @@
       const draftKey = getGenericPublicDraftKey(dataKey);
       let draft = {};
       try { draft = JSON.parse(localStorage.getItem(draftKey) || '{}'); } catch {}
+      let revisionRecord = null;
+      let revisionProposalIndex = -1;
+      if (dataKey === 'skripsiJudul') {
+        const handoff = getSkripsiJudulRevisionHandoff();
+        if (handoff) {
+          revisionRecord = (appData.skripsiJudul || []).find(item => String(item.id) === String(handoff.recordId)) || null;
+          revisionProposalIndex = Number(handoff.proposalIndex);
+          const revisionProposals = getSkripsiJudulProposalDetails(revisionRecord);
+          if (!revisionRecord || !Number.isInteger(revisionProposalIndex) || getSkripsiJudulStatuses(revisionRecord)[revisionProposalIndex] !== 'REVISI') {
+            revisionRecord = null;
+            revisionProposalIndex = -1;
+            try { sessionStorage.removeItem('pundakprodi-judul-revision-handoff'); } catch {}
+          } else {
+            const revisedProposal = revisionProposals[revisionProposalIndex];
+            draft = {
+              ...draft,
+              nim: revisionRecord.nim,
+              nama: revisionRecord.nama,
+              dpaId: revisionRecord.dpaId,
+              dpaName: revisionRecord.dpaName,
+              dpaNidn: revisionRecord.dpaNidn,
+              proposals: [revisedProposal],
+              judulUsulan: [revisedProposal],
+              visibleTitleCount: 1
+            };
+          }
+        }
+      }
       if (dataKey === 'sidangAkhir') {
         const existing = draft.nim ? getPublicSubmissionState(dataKey, draft.nim) : null;
         const savedFiles = draft.sidangAkhirBerkas || (existing?.state === 'retry' ? existing.item.berkas : {});
@@ -7903,6 +7985,9 @@
       }
       const input = (id, label, value = '', type = 'text', required = true) => `<label class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}<input id="${id}" name="${id}" type="${type}" value="${htmlEscape(value)}" ${required ? 'required' : ''} class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"></label>`;
       let fields = '';
+      const revisionFeedback = revisionRecord
+        ? `<input id="public-judul-revision-record-id" type="hidden" value="${htmlEscape(revisionRecord.id)}"><input id="public-judul-revision-proposal-index" type="hidden" value="${revisionProposalIndex}">${renderSkripsiJudulRevisionFeedback(revisionRecord, revisionProposalIndex)}`
+        : '';
       if (dataKey === 'skripsiJudul') {
         const draftProposals = Array.isArray(draft.judulUsulan) ? draft.judulUsulan
           : Array.isArray(draft.proposals) ? draft.proposals
@@ -7930,7 +8015,7 @@
       }
       const title = publicPortalSubmissionTitles[dataKey] || `Pengajuan ${publicServiceNames[dataKey]}`;
       const statusSlug = getPublicPortalSlugs(dataKey).status;
-      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${PublicPortalHeader(dataKey, 'submission')}<form id="public-workflow-form" oninput="saveGenericPublicDraft('${htmlEscape(dataKey)}')" onsubmit="submitPublicWorkflow(event,'${htmlEscape(dataKey)}')" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><section class="grid grid-cols-1 gap-4 sm:grid-cols-2">${fields}</section><div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onclick="clearGenericPublicDraft('${htmlEscape(dataKey)}')" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Bersihkan Draft</button><a href="/portal-status/${htmlEscape(statusSlug)}" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Cek Status</a><button type="submit" class="public-primary-action rounded-xl px-4 py-2.5 text-xs font-semibold">Kirim Pengajuan</button></div><p id="public-workflow-draft-saved" class="text-right text-[11px] text-slate-400" aria-live="polite"></p></form></div></div>`;
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${PublicPortalHeader(dataKey, 'submission')}<form id="public-workflow-form" oninput="saveGenericPublicDraft('${htmlEscape(dataKey)}')" onsubmit="submitPublicWorkflow(event,'${htmlEscape(dataKey)}')" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">${revisionFeedback}<section class="grid grid-cols-1 gap-4 sm:grid-cols-2">${fields}</section><div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onclick="clearGenericPublicDraft('${htmlEscape(dataKey)}')" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Bersihkan Draft</button><a href="/portal-status/${htmlEscape(statusSlug)}" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Cek Status</a><button type="submit" class="public-primary-action rounded-xl px-4 py-2.5 text-xs font-semibold">Kirim Pengajuan</button></div><p id="public-workflow-draft-saved" class="text-right text-[11px] text-slate-400" aria-live="polite"></p></form></div></div>`;
       if (dataKey === 'ppl') normalizePplWorkFields('public-ppl', draft);
       if (dataKey === 'sidangAkhir') {
         const revisionInput = document.getElementById('public-judul-revisi');
@@ -8004,6 +8089,7 @@
     async function submitPublicWorkflow(event, dataKey) {
       event.preventDefault();
       const getValue = id => document.getElementById(id)?.value.trim() || '';
+      const revisionRecordId = dataKey === 'skripsiJudul' ? getValue('public-judul-revision-record-id') : '';
       let nim = dataKey === 'ppl' ? getValue('public-ppl-nim') : dataKey === 'ujikom' ? getValue('public-workflow-nim') : getValue('public-workflow-nim');
       let nama = dataKey === 'ppl' ? (getValue('public-ppl-nama-value') || getValue('public-ppl-nama')) : dataKey === 'ujikom' ? getValue('public-workflow-nama') : getValue('public-workflow-name');
       const data = {};
@@ -8036,6 +8122,7 @@
           data.judulUsulan = data.proposals;
           data.judul = data.proposals[0].judul;
           data.statusJudul = data.proposals.map(() => 'PROSES_PENINJAUAN');
+          data.proposalNotes = data.proposals.map(() => '');
         }
       } else if (dataKey === 'sidangAkhir') {
         nim = getValue('public-nim');
@@ -8082,6 +8169,10 @@
       if (!nim || !nama) { showToast('Pilih mahasiswa terlebih dahulu.', 'warning'); return; }
       const existing = getPublicSubmissionState(dataKey, nim);
       if (existing.state === 'approved' || existing.state === 'processing') { showToast('Pengajuan dengan NIM tersebut masih diproses atau sudah disetujui.', 'warning'); return; }
+      if (revisionRecordId && (existing.state !== 'retry' || String(existing.item.id) !== revisionRecordId || String(existing.item.nim).trim() !== String(nim).trim())) {
+        showToast('Mode revisi tidak cocok dengan pengajuan ini. Buka kembali tombol Revisi Sekarang dari Portal Cek Status.', 'warning');
+        return;
+      }
       if (existing.state === 'new' && rejectDuplicateWorkflowIdentity(dataKey, nim, nama)) return;
       const item = existing.state === 'retry' ? existing.item : { id: `${dataKey.toUpperCase()}-${Date.now()}`, statusHistory: [] };
       if (existing.state === 'retry') item.statusHistory = getPortalStatusHistory(item, dataKey);
@@ -8100,6 +8191,7 @@
           sidangAkhirFileReadsByTarget.public = {};
         }
         localStorage.removeItem(getGenericPublicDraftKey(dataKey));
+        if (revisionRecordId) sessionStorage.removeItem('pundakprodi-judul-revision-handoff');
         showPublicSubmissionSuccess(dataKey, item);
       } catch (error) {
         if (existing.state !== 'retry') appData[dataKey] = appData[dataKey].filter(record => record !== item);
@@ -8220,15 +8312,54 @@
     }
 
     function getPublicStatusDetails(dataKey, item) {
+      if (dataKey === 'skripsiJudul') {
+        const proposals = getSkripsiJudulProposalDetails(item);
+        const statuses = getSkripsiJudulStatuses(item);
+        const proposalsMarkup = proposals.map((proposal, index) => {
+          const status = statuses[index];
+          const statusLabel = status === 'DISETUJUI' ? 'Disetujui'
+            : status === 'REVISI' ? 'Revisi'
+              : status === 'DITOLAK' ? 'Ditolak' : 'Sedang Ditinjau';
+          const style = status === 'DISETUJUI' ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+            : status === 'REVISI' ? 'border-amber-300 bg-amber-50 text-amber-950'
+              : status === 'DITOLAK' ? 'border-rose-300 bg-rose-50 text-rose-950'
+                : 'border-teal-200 bg-teal-50 text-teal-900';
+          const revisionAction = status === 'REVISI'
+            ? `<button type="button" onclick="startSkripsiJudulRevision('${htmlEscape(item.id)}',${index})" class="btn-press mt-3 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"><i data-lucide="pencil-line" class="h-4 w-4"></i>Revisi Sekarang</button>`
+            : '';
+          return `<article class="rounded-xl border-2 ${style.split(' ')[0]} ${style.split(' ')[1]} p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0 flex-1"><p class="text-sm font-bold text-slate-600">Usulan Judul ${index + 1}</p><p class="mt-1 break-words text-base font-bold leading-relaxed text-slate-950">${htmlEscape(proposal.judul)}</p></div><span class="shrink-0 rounded-lg border px-3 py-1.5 text-sm font-bold ${style}">${statusLabel}</span></div><div class="mt-3 space-y-3"><div class="rounded-lg border border-slate-200 bg-white/80 p-3"><p class="text-sm font-bold text-slate-700">Masalah Utama (Gap Analysis)</p><p class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">${htmlEscape(proposal.masalah || 'Belum diisi')}</p></div><div class="rounded-lg border border-slate-200 bg-white/80 p-3"><p class="text-sm font-bold text-slate-700">Alasan Memilih Judul</p><p class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">${htmlEscape(proposal.alasan || 'Belum diisi')}</p></div>${renderSkripsiJudulRevisionNotes(item, index)}</div>${revisionAction}</article>`;
+        }).join('');
+        const dpaDetails = `<section class="rounded-xl border-2 border-emerald-200 bg-emerald-50/70 p-4"><h3 class="text-sm font-bold text-emerald-950">Pembimbing Akademik</h3><dl class="mt-2 space-y-2"><div class="rounded-lg border border-emerald-100 bg-white/80 p-3"><dt class="text-sm font-semibold text-slate-600">Dosen Pembimbing Akademik (DPA)</dt><dd class="mt-1 text-base font-semibold text-slate-900">${htmlEscape(item.dpaName || 'Belum ditentukan')}</dd></div><div class="rounded-lg border border-emerald-100 bg-white/80 p-3"><dt class="text-sm font-semibold text-slate-600">NIDN DPA</dt><dd class="mt-1 font-mono text-base font-semibold text-slate-900">${htmlEscape(item.dpaNidn || 'Belum ditentukan')}</dd></div></dl></section>`;
+        return `<div class="mt-4 space-y-3">${proposalsMarkup}${dpaDetails}</div>`;
+      }
       const fields = {
         ppl: [['Instansi', item.instansi], ['Lokasi', item.lokasi], ['Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan]],
         kkn: [['Lokasi / Posko', item.lokasiDesa], ['Kelompok', item.kelompok], ['Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan]],
         ujikom: [['Gelombang', item.gelombang], ['Penguji 1', item.penguji1], ['Penguji 2', item.penguji2]],
-        skripsiJudul: [['Usulan Judul', item.judul || item.judul1 || item.usulanJudul], ['Dosen Pembimbing Akademik (DPA)', item.dpaName], ['NIDN DPA', item.dpaNidn], ['Status Persetujuan DPA', getDpaStatusLabel(item.dpaStatus)]],
         skripsiSempro: [['Judul Penelitian', item.judul], ['Gelombang', item.gelombang], ['Dosen Pembimbing 1', item.pembimbing1], ['Dosen Pembimbing 2', item.pembimbing2]],
         sidangAkhir: [['Judul', item.judul], ['Gelombang', item.gelombang ? getSidangAkhirGelombangLabel(item.gelombang) : 'Belum Ditentukan'], ['Pembimbing Skripsi 1', item.pembimbing1], ['Pembimbing Skripsi 2', item.pembimbing2], ['Penguji 1', item.penguji1], ['Penguji 2', item.penguji2]]
       }[dataKey] || [];
-      return `<dl class="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">${fields.map(([label, value]) => `<div><dt class="font-semibold text-slate-500">${htmlEscape(label)}</dt><dd class="mt-0.5 break-words text-slate-800">${htmlEscape(value || 'Belum ditentukan')}</dd></div>`).join('')}</dl>`;
+      return `<dl class="mt-3 space-y-2">${fields.map(([label, value]) => `<div class="rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-3"><dt class="text-sm font-bold text-emerald-950">${htmlEscape(label)}</dt><dd class="mt-1 break-words text-base leading-relaxed text-slate-900">${htmlEscape(value || 'Belum ditentukan')}</dd></div>`).join('')}</dl>`;
+    }
+
+    function startSkripsiJudulRevision(itemId, proposalIndex) {
+      const item = (appData.skripsiJudul || []).find(record => String(record.id) === String(itemId));
+      if (!item || getSkripsiJudulStatuses(item)[proposalIndex] !== 'REVISI') {
+        showToast('Usulan ini tidak sedang berstatus Revisi.', 'warning');
+        return;
+      }
+      const formSlug = getPublicPortalSlugs('skripsiJudul').form;
+      const handoff = {
+        recordId: String(item.id),
+        proposalIndex: Number(proposalIndex),
+        academicYearId: activeAcademicYear?.id || '',
+        expiresAt: Date.now() + 30 * 60 * 1000
+      };
+      try {
+        sessionStorage.setItem('pundakprodi-judul-revision-handoff', JSON.stringify(handoff));
+        localStorage.removeItem(`pundakprodi-public-draft-skripsiJudul-${formSlug}`);
+      } catch {}
+      window.location.href = `/portal/skripsiJudul/${formSlug}`;
     }
 
     function getPublicStatusStudent(nim, nama = '') {
@@ -8346,6 +8477,10 @@
       if (statusForm) statusForm.noValidate = true;
       const resultsPanel = statusForm?.nextElementSibling;
       resultsPanel?.setAttribute('data-public-status-results', dataKey);
+      if (dataKey === 'skripsiJudul') resultsPanel?.querySelectorAll('article > p').forEach(note => note.remove());
+      if (dataKey === 'skripsiJudul') {
+        resultsPanel?.querySelectorAll('article > p.border-t').forEach(note => note.remove());
+      }
       mainContent.querySelector('[data-public-status-name-input="true"]')?.addEventListener('input', () => {
         const birthInput = mainContent.querySelector('[data-public-status-birth-input="true"]');
         if (birthInput) birthInput.value = '';
@@ -11495,7 +11630,9 @@
         : dpaApproved ? index === 0 ? 'DISETUJUI' : 'DITOLAK'
           : overall === 'DISETUJUI' && index > 0 ? 'DITOLAK' : fallback);
       const approvedIndex = statuses.indexOf('DISETUJUI');
-      return approvedIndex < 0 ? statuses : statuses.map((status, index) => status === 'DISETUJUI' && index !== approvedIndex ? 'PROSES_PENINJAUAN' : status);
+      if (approvedIndex >= 0) return statuses.map((_, index) => index === approvedIndex ? 'DISETUJUI' : 'DITOLAK');
+      const revisedIndex = statuses.indexOf('REVISI');
+      return revisedIndex < 0 ? statuses : statuses.map((_, index) => index === revisedIndex ? 'REVISI' : 'DITOLAK');
     }
 
     function getSkripsiJudulOverallStatus(item) {
@@ -11755,14 +11892,15 @@
       const previousOverallStatus = item.status;
       const previousNote = item.catatan;
       const previousProposalNotes = Array.isArray(item.proposalNotes) ? [...item.proposalNotes] : null;
+      const previousRevisionNotes = Array.isArray(item.proposalRevisionNotes) ? structuredClone(item.proposalRevisionNotes) : null;
       const previousApprovedIndex = item.approvedProposalIndex;
       const previousApprovedTitle = item.approvedTitle;
       const previousJudul = item.judul;
       const hadStatusHistory = Array.isArray(item.statusHistory);
       const previousHistory = [...getPortalStatusHistory(item, 'skripsiJudul')];
-      if (newStatus === 'DISETUJUI') {
+      if (newStatus === 'DISETUJUI' || newStatus === 'REVISI') {
         statuses.fill('DITOLAK');
-        statuses[index] = 'DISETUJUI';
+        statuses[index] = newStatus;
       } else statuses[index] = newStatus;
       item.statusJudul = statuses;
       item.status = statuses.includes('DISETUJUI') ? 'DISETUJUI' : statuses.includes('REVISI') ? 'REVISI' : statuses.includes('DITOLAK') ? 'DITOLAK' : 'MENUNGGU_KAPRODI';
@@ -11772,6 +11910,11 @@
         item.approvedTitle = getSkripsiJudulProposals(item)[index] || '';
         item.judul = item.approvedTitle;
         item.proposalNotes = item.proposalNotes.map((value, proposalIndex) => proposalIndex === index ? '' : value || 'Judul lain ditolak karena judul ini disetujui.');
+      } else if (newStatus === 'REVISI' && note) {
+        item.proposalNotes = item.proposalNotes.map((value, proposalIndex) => proposalIndex === index ? note : value || 'Judul lain ditolak karena judul ini memerlukan revisi.');
+        item.proposalRevisionNotes = Array.isArray(item.proposalRevisionNotes) ? item.proposalRevisionNotes : [];
+        item.proposalRevisionNotes[index] = Array.isArray(item.proposalRevisionNotes[index]) ? item.proposalRevisionNotes[index] : [];
+        item.proposalRevisionNotes[index].push({ source: currentRole === 'kaprodi' ? 'Kaprodi' : 'Operator/Admin', actor: getApprovalActorName(), note, timestamp: new Date().toISOString() });
       } else if (note) item.proposalNotes[index] = note;
       if (note) item.catatan = note;
       item.statusHistory = [...previousHistory];
@@ -11789,6 +11932,7 @@
         item.status = previousOverallStatus;
         item.catatan = previousNote;
         if (previousProposalNotes) item.proposalNotes = previousProposalNotes; else delete item.proposalNotes;
+        if (previousRevisionNotes) item.proposalRevisionNotes = previousRevisionNotes; else delete item.proposalRevisionNotes;
         if (previousApprovedIndex === undefined) delete item.approvedProposalIndex; else item.approvedProposalIndex = previousApprovedIndex;
         if (previousApprovedTitle === undefined) delete item.approvedTitle; else item.approvedTitle = previousApprovedTitle;
         if (previousJudul === undefined) delete item.judul; else item.judul = previousJudul;

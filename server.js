@@ -655,6 +655,8 @@ function publicDpaRequest(item) {
     proposals: Array.isArray(item.proposals) ? item.proposals : Array.isArray(item.judulUsulan) ? item.judulUsulan : [],
     proposalStatuses: Array.isArray(item.statusJudul) ? item.statusJudul : [],
     proposalNotes: Array.isArray(item.proposalNotes) ? item.proposalNotes : [],
+    proposalRevisionNotes: Array.isArray(item.proposalRevisionNotes) ? item.proposalRevisionNotes : [],
+    proposalRevisionNotes: Array.isArray(item.proposalRevisionNotes) ? item.proposalRevisionNotes : [],
     approvedProposalIndex: Number.isInteger(Number(item.approvedProposalIndex)) ? Number(item.approvedProposalIndex) : -1,
     dpaStatus: String(item.dpaStatus || 'MENUNGGU_DPA'),
     dpaNote: String(item.dpaNote || ''),
@@ -758,6 +760,7 @@ app.post('/api/public/dpa/requests/:id/decision', async (req, res) => {
     if (approvedIndex >= 0) return res.status(409).json({ message: 'Salah satu judul telah disetujui. Judul lain tidak dapat diubah.' });
     if (statuses[proposalIndex] === 'DITOLAK') return res.status(409).json({ message: 'Usulan judul ini telah ditolak dan tidak dapat diproses kembali.' });
     item.proposalNotes = Array.isArray(item.proposalNotes) ? item.proposalNotes : [];
+    item.proposalRevisionNotes = Array.isArray(item.proposalRevisionNotes) ? item.proposalRevisionNotes : [];
     if (action === 'approve') {
       statuses.fill('DITOLAK');
       statuses[proposalIndex] = 'DISETUJUI';
@@ -768,8 +771,13 @@ app.post('/api/public/dpa/requests/:id/decision', async (req, res) => {
       item.status = 'DISETUJUI';
       item.proposalNotes = item.proposalNotes.map((value, index) => index === proposalIndex ? '' : value || 'Judul lain ditolak karena judul ini disetujui.');
     } else {
+      statuses.fill('DITOLAK');
       statuses[proposalIndex] = 'REVISI';
       item.proposalNotes[proposalIndex] = note;
+      item.proposalRevisionNotes[proposalIndex] = Array.isArray(item.proposalRevisionNotes[proposalIndex]) ? item.proposalRevisionNotes[proposalIndex] : [];
+      const timestamp = new Date().toISOString();
+      item.proposalRevisionNotes[proposalIndex].push({ source: 'DPA', actor: session.name, note, timestamp });
+      item.proposalNotes = item.proposalNotes.map((value, index) => index === proposalIndex ? note : value || 'Judul lain ditolak karena judul ini memerlukan revisi.');
       item.status = 'REVISI';
     }
     item.statusJudul = statuses;
