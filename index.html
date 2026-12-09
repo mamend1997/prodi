@@ -19,14 +19,23 @@
         window.__pundakInitialProdiLogo = cachedLogo;
         window.__pundakInitialProdiName = cachedProdiName;
         if (cachedLogo) {
+          var preloadLink = document.createElement('link');
+          preloadLink.rel = 'preload';
+          preloadLink.as = 'image';
+          preloadLink.href = cachedLogo;
+          preloadLink.fetchPriority = 'high';
+          document.head.appendChild(preloadLink);
           var logoPreloader = new Image();
+          logoPreloader.fetchPriority = 'high';
           logoPreloader.src = cachedLogo;
           window.__pundakLogoPreloader = logoPreloader;
         }
       } catch (_) {}
+      window.__pundakProdiIdentityResolved = false;
       window.__pundakProdiIdentityPromise = fetch('/api/prodi-identity', { cache: 'force-cache' })
         .then(response => response.ok ? response.json() : null)
         .then(identity => {
+          window.__pundakProdiIdentityResolved = true;
           if (!identity) return null;
           const logo = identity.logoUrl || identity.logo_url || '';
           const name = identity.name || identity.faculty || '';
@@ -38,12 +47,16 @@
           } catch (_) {}
           if (logo) {
             const preloader = new Image();
+            preloader.fetchPriority = 'high';
             preloader.src = logo;
             window.__pundakLogoPreloader = preloader;
           }
           return identity;
         })
-        .catch(() => null);
+        .catch(() => {
+          window.__pundakProdiIdentityResolved = true;
+          return null;
+        });
     })();
   </script>
   <link id="dynamic-app-favicon" rel="icon" type="image/png" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23065f46'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='32' fill='white' font-family='Arial'%3EP%3C/text%3E%3C/svg%3E">
@@ -518,7 +531,7 @@
   <div id="public-portal-loader" role="status" aria-live="polite" aria-label="Memuat portal">
     <div class="flex w-full max-w-md flex-col items-center text-center">
       <div id="public-portal-loader-logo-wrap" class="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
-        <img id="public-portal-loader-logo" alt="Logo Program Studi" class="absolute inset-2 hidden h-[calc(100%-1rem)] w-[calc(100%-1rem)] object-contain" onload="handlePublicPortalLoaderLogoLoad(this)" onerror="handlePublicPortalLoaderLogoError(this)">
+        <img id="public-portal-loader-logo" alt="Logo Program Studi" class="absolute inset-2 hidden h-[calc(100%-1rem)] w-[calc(100%-1rem)] object-contain">
         <span id="public-portal-loader-logo-fallback" class="absolute inset-0 hidden items-center justify-center text-emerald-800"><i data-lucide="graduation-cap" class="h-10 w-10"></i></span>
       </div>
       <p id="public-portal-loader-prodi-name" class="mt-5 break-words font-display text-lg font-bold text-emerald-950">Prodi Program Studi</p>
@@ -538,11 +551,22 @@
       var fallback = document.getElementById('public-portal-loader-logo-fallback');
       var nameNode = document.getElementById('public-portal-loader-prodi-name');
       if (name && nameNode) nameNode.textContent = /^prodi\b/i.test(name) ? name : 'Prodi ' + name;
+      image?.addEventListener('load', function () {
+        image.classList.remove('hidden');
+        fallback?.classList.add('hidden');
+      });
+      image?.addEventListener('error', function () {
+        image.classList.add('hidden');
+        if (window.__pundakProdiIdentityResolved) fallback?.classList.remove('hidden');
+      });
       if (image && logo) {
         image.alt = 'Logo ' + (name || 'Program Studi');
         image.src = logo;
+        image.fetchPriority = 'high';
         image.classList.remove('hidden');
         fallback?.classList.add('hidden');
+        const preloader = window.__pundakLogoPreloader;
+        if (preloader?.complete && preloader.naturalWidth > 0) handlePublicPortalLoaderLogoLoad(image);
       }
     })();
   </script>
@@ -3806,6 +3830,25 @@
     // =========================================================================
     // 4. VIEW RENDERERS
     // =========================================================================
+    function standardizeStudentSurveyExportDropdown(root) {
+      const details = [...root.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent.includes('Export'));
+      const summary = details?.querySelector('summary');
+      const menu = details?.querySelector(':scope > div');
+      if (!details || !summary || !menu) return;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'relative';
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = summary.className.replace('cursor-pointer ', '');
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.setAttribute('onclick', "toggleViewportExportDropdown(event, 'student-satisfaction-export-dropdown')");
+      trigger.innerHTML = summary.innerHTML;
+      menu.id = 'student-satisfaction-export-dropdown';
+      menu.classList.add('hidden');
+      wrapper.append(trigger, menu);
+      details.replaceWith(wrapper);
+    }
+
     function renderCurrentView(animate = true) {
       const container = document.getElementById('main-content');
       const headerTitle = document.getElementById('header-page-title');
@@ -3844,10 +3887,12 @@
       } else if (currentView === 'survei-kepuasan') {
         headerTitle.textContent = 'Survei Kepuasan Mahasiswa';
         container.innerHTML = renderStudentSatisfactionSurveyView();
+        standardizeStudentSurveyExportDropdown(container);
         renderStudentSatisfactionSurveyTable();
         loadStudentSatisfactionSurveyData().then(() => {
           if (currentView === 'survei-kepuasan') {
             container.innerHTML = renderStudentSatisfactionSurveyView();
+            standardizeStudentSurveyExportDropdown(container);
             renderStudentSatisfactionSurveyTable();
           }
           refreshIcons();
@@ -5627,6 +5672,8 @@
         image.src = logoUrl;
       } else if (image.complete && image.naturalWidth > 0) {
         handlePublicPortalLoaderLogoLoad(image);
+      } else if (image.complete) {
+        handlePublicPortalLoaderLogoError(image);
       } else {
         image.classList.remove('hidden');
         fallback.classList.add('hidden');
@@ -6106,6 +6153,7 @@
       template.innerHTML = PublicPortalHeader(dataKey, mode);
       const banner = template.content.firstElementChild;
       const contentWrapper = root.querySelector('.mx-auto.max-w-3xl, .mx-auto.max-w-4xl, .max-w-3xl.mx-auto, .max-w-4xl.mx-auto') || root;
+      contentWrapper.classList.add('public-portal-content', 'w-full', 'box-border');
       root.querySelectorAll('header, div.bg-gradient-to-br').forEach(header => header.remove());
       banner.classList.add('w-full', 'box-border');
       contentWrapper.prepend(banner);
