@@ -5906,6 +5906,204 @@
       ].filter(([, value]) => isMissingAcademicValue(value)).map(([label]) => label);
     }
 
+    function getPplVerificationMissingFields(item) {
+      const residence = item?.tempatTinggalSaatIni || {};
+      const statusKerja = normalizeStatusKerja(item?.statusKerja || item?.keteranganKerja || '');
+      return [
+        ['NIM', item?.nim], ['Nama Mahasiswa', item?.nama], ['Instansi PPL', item?.instansi], ['Lokasi PPL', item?.lokasi],
+        ['Tanggal Mulai', getPplDateInputValue(item?.tanggalMulai, item?.periode, 0)],
+        ['Tanggal Akhir', getPplDateInputValue(item?.tanggalAkhir, item?.periode, 1)],
+        ['Dosen Pembimbing Lapangan', item?.dpl || item?.pembimbingLapangan], ['Status Kerja', statusKerja],
+        ['Tempat Bekerja', statusKerja === 'Sudah Bekerja' ? item?.tempatBekerja : 'Terpenuhi'],
+        ['Alamat Tempat Tinggal', residence.alamat || item?.alamat],
+        ['Desa/Kelurahan', residence.desaKelurahan || item?.desaKelurahan],
+        ['Kecamatan', residence.kecamatan || item?.kecamatan],
+        ['Kota/Kabupaten', residence.kotaKabupaten || item?.kotaKabupaten],
+        ['Bukti Pembayaran JPG (maks. 500 KB)', getPplPaymentProof(item?.buktiPembayaran || '')]
+      ].filter(([, value]) => isMissingAcademicValue(value)).map(([label]) => label);
+    }
+
+    const pplDetailSaveTimers = new Map();
+
+    function getPplDetailPeriod(item) {
+      const start = getPplDateInputValue(item?.tanggalMulai, item?.periode, 0);
+      const end = getPplDateInputValue(item?.tanggalAkhir, item?.periode, 1);
+      return start && end ? formatPplPeriod(start, end) : String(item?.periode || 'Belum ditentukan');
+    }
+
+    function getPplHistoryTimestamp(entry) {
+      const timestamp = new Date(entry?.timestamp || '');
+      return entry?.timestamp && !Number.isNaN(timestamp.getTime())
+        ? timestamp.toLocaleString('id-ID')
+        : String(entry?.timestamp || entry?.source || '');
+    }
+
+    async function openPplDetailModal(itemId) {
+      await Promise.all([loadInstansiPpl(), loadLecturersFromDatabase(), loadAcademicWorkflows(['ppl'])]);
+      const item = (appData.ppl || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      window.__activeDetailActionContext = { dataKey: 'ppl', itemId };
+      const status = normalizeWorkflowStatus(item.status);
+      const finalized = ['DISETUJUI', 'DITOLAK'].includes(status);
+      const canVerify = currentRole === 'kaprodi' || currentRole === 'staf';
+      const editable = canVerify && !finalized;
+      const verified = item.verificationValid === true && status === 'MENUNGGU_KAPRODI';
+      const missing = getPplVerificationMissingFields(item);
+      const statusKerja = normalizeStatusKerja(item.statusKerja || item.keteranganKerja || '');
+      const residence = item.tempatTinggalSaatIni || {};
+      const proof = getPplPaymentProof(item.buktiPembayaran || '');
+      const institutionOptions = [...new Set([...instansiPpl.map(record => record.nama), item.instansi].filter(Boolean))];
+      const lecturerOptions = [...new Set([...getKknDplOptions(), item.dpl || item.pembimbingLapangan].filter(Boolean))];
+      const startDate = getPplDateInputValue(item.tanggalMulai, item.periode, 0);
+      const endDate = getPplDateInputValue(item.tanggalAkhir, item.periode, 1);
+      const historyMarkup = getPortalStatusHistory(item, 'ppl').slice().reverse().map(entry => `<li class="border-l-2 border-emerald-200 pl-3"><p class="text-xs font-semibold text-slate-800">${htmlEscape(entry.label || getPortalStatusLabel(entry.status))} <span class="font-normal text-slate-500">· ${htmlEscape(entry.actor || 'Sistem')}</span></p>${entry.note ? `<p class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-600">${htmlEscape(entry.note)}</p>` : ''}<p class="mt-1 text-[11px] text-slate-400">${htmlEscape(getPplHistoryTimestamp(entry))}</p></li>`).join('');
+      const field = (label, value) => `<div><p class="text-[11px] font-semibold text-slate-500">${label}</p><p class="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">${htmlEscape(value || 'Belum diisi')}</p></div>`;
+      const editField = (id, label, value, type = 'text', options = '') => `<label class="block text-xs font-semibold text-slate-600">${label}<input id="ppl-detail-${id}" type="${type}" value="${htmlEscape(value || '')}" ${options ? `list="${options}"` : ''} oninput="${id === 'instansi' ? `handlePplDetailInstansiChange('${htmlEscape(itemId)}')` : `handlePplDetailInput('${htmlEscape(itemId)}')`}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"></label>`;
+      const placementFields = editable
+        ? `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${editField('instansi', 'Instansi PPL / Instansi Tujuan', item.instansi, 'text', 'ppl-detail-instansi-options')}<datalist id="ppl-detail-instansi-options">${institutionOptions.map(name => `<option value="${htmlEscape(name)}"></option>`).join('')}</datalist>${editField('lokasi', 'Lokasi PPL / Lokasi Instansi', item.lokasi)}${editField('tanggal-mulai', 'Tanggal Mulai', startDate, 'date')}${editField('tanggal-akhir', 'Tanggal Akhir', endDate, 'date')}${editField('dpl', 'Dosen Pembimbing Lapangan', item.dpl || item.pembimbingLapangan, 'text', 'ppl-detail-dpl-options')}<datalist id="ppl-detail-dpl-options">${lecturerOptions.map(name => `<option value="${htmlEscape(name)}"></option>`).join('')}</datalist></div>`
+        : `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${field('Instansi PPL / Instansi Tujuan', item.instansi)}${field('Lokasi PPL / Lokasi Instansi', item.lokasi)}${field('Tanggal Mulai', startDate)}${field('Tanggal Akhir', endDate)}${field('Dosen Pembimbing Lapangan', item.dpl || item.pembimbingLapangan)}</div>`;
+      const hintText = missing.length ? `Lengkapi sebelum verifikasi: ${missing.join(', ')}.` : verified ? 'Data lengkap dan telah diverifikasi valid.' : 'Data lengkap. Pengajuan siap diverifikasi.';
+      document.getElementById('modal-title').textContent = `Detail / Verifikasi PPL — ${item.nama || item.nim || ''}`;
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-check" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(status)}</div></div><span id="ppl-detail-verified-badge" class="${verified ? '' : 'hidden'} rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">Verifikasi valid</span></div><dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">${field('Nama Mahasiswa', item.nama)}${field('NIM', item.nim)}<div id="ppl-detail-period-field"><p class="text-[11px] font-semibold text-slate-500">Periode Pelaksanaan</p><p id="ppl-detail-period" class="mt-1 break-words text-sm text-slate-800">${htmlEscape(getPplDetailPeriod(item))}</p></div></dl></section><section class="rounded-xl border border-slate-200 p-4"><h3 class="mb-3 text-xs font-bold text-slate-800">Data Pelaksanaan</h3>${placementFields}</section><section class="rounded-xl border border-slate-200 p-4"><h3 class="mb-3 text-xs font-bold text-slate-800">Status Kerja &amp; Tempat Tinggal Saat Ini</h3><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${field('Status Kerja', statusKerja)}${field('Tempat Bekerja', statusKerja === 'Sudah Bekerja' ? item.tempatBekerja : '')}${field('Alamat', residence.alamat || item.alamat)}${field('Desa/Kelurahan', residence.desaKelurahan || item.desaKelurahan)}${field('Kecamatan', residence.kecamatan || item.kecamatan)}${field('Kota/Kabupaten', residence.kotaKabupaten || item.kotaKabupaten)}</div></section>${item.catatan && String(item.catatan).trim().length ? `<section class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-amber-950">${htmlEscape(String(item.catatan).trim())}</p></section>` : ''}<section class="rounded-xl border border-slate-200 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-xs font-bold text-slate-800">BUKTI PEMBAYARAN</h3>${proof ? `<a href="${htmlEscape(proof)}" target="_blank" rel="noopener" class="text-xs font-semibold text-emerald-800 underline">Lihat bukti JPG</a>` : '<span class="text-xs text-rose-700">Belum ada bukti JPG valid (maks. 500 KB).</span>'}</div>${proof ? `<img src="${htmlEscape(proof)}" alt="Pratinjau bukti pembayaran PPL" class="mt-3 h-28 w-28 rounded-lg border border-slate-200 bg-white object-contain">` : ''}</section><section id="ppl-detail-verification-hint" class="rounded-xl border ${missing.length ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'} p-3 text-xs font-semibold">${htmlEscape(hintText)}</section>${historyMarkup ? `<section class="rounded-xl border border-slate-200 p-3"><h4 class="text-xs font-bold text-slate-800">Riwayat Status</h4><ol class="mt-3 space-y-3">${historyMarkup}</ol></section>` : ''}</div>`;
+      const verifyButton = canVerify && !finalized ? `<button id="ppl-detail-verify-button" type="button" onclick="processPplWorkflowAction('${htmlEscape(itemId)}','MENUNGGU_KAPRODI')" ${missing.length || verified ? 'disabled' : ''} class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Verifikasi Valid</button>` : '';
+      const approvalButton = canVerify && !finalized ? `<button type="button" onclick="processPplWorkflowAction('${htmlEscape(itemId)}','DISETUJUI')" ${verified ? '' : 'disabled'} class="btn-press rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Setujui</button>` : '';
+      const saveButton = editable ? `<button type="button" onclick="savePplDetailEdits('${htmlEscape(itemId)}')" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Simpan Perubahan</button>` : '';
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${saveButton}${verifyButton}${approvalButton}`;
+      showModalElement();
+      refreshPplDetailVerificationState(itemId);
+      refreshIcons();
+    }
+
+    function syncPplDetailFields(item) {
+      const read = id => document.getElementById(`ppl-detail-${id}`)?.value.trim() || '';
+      const next = {
+        instansi: read('instansi'), lokasi: read('lokasi'), tanggalMulai: read('tanggal-mulai'),
+        tanggalAkhir: read('tanggal-akhir'), dpl: read('dpl')
+      };
+      const changed = Object.entries(next).some(([key, value]) => String(item[key] || '') !== value)
+        || String(item.dpl || item.pembimbingLapangan || '') !== next.dpl;
+      Object.assign(item, next, { periode: formatPplPeriod(next.tanggalMulai, next.tanggalAkhir) || item.periode });
+      item.pembimbingLapangan = next.dpl;
+      if (changed) {
+        item.verificationValid = false;
+        delete item.verificationValidAt;
+      }
+      return changed;
+    }
+
+    function refreshPplDetailVerificationState(itemId) {
+      const item = (appData.ppl || []).find(record => String(record.id) === String(itemId));
+      if (!item) return [];
+      const missing = getPplVerificationMissingFields(item);
+      const verifyButton = document.getElementById('ppl-detail-verify-button');
+      const approvalButton = [...(document.getElementById('modal-footer')?.querySelectorAll('button') || [])].find(button => button.textContent.trim() === 'Setujui');
+      const hint = document.getElementById('ppl-detail-verification-hint');
+      const period = document.getElementById('ppl-detail-period');
+      const verifiedBadge = document.getElementById('ppl-detail-verified-badge');
+      const verified = item.verificationValid === true && normalizeWorkflowStatus(item.status) === 'MENUNGGU_KAPRODI';
+      if (verifyButton) verifyButton.disabled = missing.length > 0 || verified;
+      if (approvalButton) approvalButton.disabled = !(item.verificationValid === true && normalizeWorkflowStatus(item.status) === 'MENUNGGU_KAPRODI');
+      if (period) period.textContent = getPplDetailPeriod(item);
+      verifiedBadge?.classList.toggle('hidden', !verified);
+      if (hint) {
+        hint.textContent = missing.length ? `Lengkapi sebelum verifikasi: ${missing.join(', ')}.` : verified ? 'Data lengkap dan telah diverifikasi valid.' : 'Data lengkap. Pengajuan siap diverifikasi.';
+        hint.classList.toggle('border-amber-200', missing.length > 0);
+        hint.classList.toggle('bg-amber-50', missing.length > 0);
+        hint.classList.toggle('text-amber-900', missing.length > 0);
+        hint.classList.toggle('border-emerald-200', missing.length === 0);
+        hint.classList.toggle('bg-emerald-50', missing.length === 0);
+        hint.classList.toggle('text-emerald-900', missing.length === 0);
+      }
+      return missing;
+    }
+
+    function handlePplDetailInput(itemId) {
+      const item = (appData.ppl || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      syncPplDetailFields(item);
+      refreshPplDetailVerificationState(itemId);
+      const previousTimer = pplDetailSaveTimers.get(String(itemId));
+      if (previousTimer) window.clearTimeout(previousTimer);
+      const timer = window.setTimeout(async () => {
+        pplDetailSaveTimers.delete(String(itemId));
+        try { await saveAcademicWorkflows(); }
+        catch (error) { showToast(error.message, 'error'); }
+      }, 450);
+      pplDetailSaveTimers.set(String(itemId), timer);
+    }
+
+    function handlePplDetailInstansiChange(itemId) {
+      const institutionInput = document.getElementById('ppl-detail-instansi');
+      const locationInput = document.getElementById('ppl-detail-lokasi');
+      const institution = instansiPpl.find(record => record.nama === institutionInput?.value);
+      if (institution && locationInput) locationInput.value = institution.lokasi;
+      handlePplDetailInput(itemId);
+    }
+
+    async function savePplDetailEdits(itemId) {
+      const item = (appData.ppl || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      const timer = pplDetailSaveTimers.get(String(itemId));
+      if (timer) window.clearTimeout(timer);
+      pplDetailSaveTimers.delete(String(itemId));
+      syncPplDetailFields(item);
+      refreshPplDetailVerificationState(itemId);
+      try {
+        await saveAcademicWorkflows();
+        showToast('Perubahan data PPL berhasil disimpan.', 'success');
+      } catch (error) { showToast(error.message, 'error'); }
+    }
+
+    async function processPplWorkflowAction(itemId, nextStatus, note = '') {
+      const item = (appData.ppl || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      const timer = pplDetailSaveTimers.get(String(itemId));
+      if (timer) window.clearTimeout(timer);
+      pplDetailSaveTimers.delete(String(itemId));
+      const previous = {
+        status: item.status, verificationValid: item.verificationValid, verificationValidAt: item.verificationValidAt,
+        catatan: item.catatan, statusHistory: Array.isArray(item.statusHistory) ? item.statusHistory.slice() : null
+      };
+      syncPplDetailFields(item);
+      const status = normalizeWorkflowStatus(nextStatus);
+      if (status === 'MENUNGGU_KAPRODI') {
+        const missing = getPplVerificationMissingFields(item);
+        if (missing.length) { showToast(`Lengkapi sebelum verifikasi: ${missing.join(', ')}.`, 'warning'); return; }
+        item.verificationValid = true;
+        item.verificationValidAt = new Date().toISOString();
+      } else if (status === 'DISETUJUI' && item.verificationValid !== true) {
+        showToast('Lakukan Verifikasi Valid terlebih dahulu sebelum menyetujui.', 'warning');
+        return;
+      } else if ((status === 'REVISI' || status === 'DITOLAK') && !String(note || '').trim()) {
+        showToast('Catatan wajib diisi sebelum status Revisi atau Ditolak disimpan.', 'warning');
+        return;
+      }
+      item.status = status;
+      if (status === 'REVISI' || status === 'DITOLAK') {
+        item.catatan = String(note).trim();
+        item.verificationValid = false;
+        delete item.verificationValidAt;
+      }
+      appendPortalStatusHistory(item, status, getApprovalActorName(), String(note || '').trim(), status === 'MENUNGGU_KAPRODI' ? 'Verifikasi Valid' : getPortalStatusLabel(status));
+      try {
+        await saveAcademicWorkflows();
+        closeModal();
+        renderCurrentView(false);
+        showToast(`Status PPL diperbarui: ${getPortalStatusLabel(status)}.`, 'success');
+      } catch (error) {
+        item.status = previous.status;
+        item.verificationValid = previous.verificationValid;
+        if (previous.verificationValidAt === undefined) delete item.verificationValidAt;
+        else item.verificationValidAt = previous.verificationValidAt;
+        if (previous.catatan === undefined) delete item.catatan;
+        else item.catatan = previous.catatan;
+        if (previous.statusHistory) item.statusHistory = previous.statusHistory;
+        else delete item.statusHistory;
+        showToast(error.message, 'error');
+      }
+    }
+
     let publicStatusSearchCache = new WeakMap();
     let approvedUjikomStudentsCache = null;
     let approvedJudulStudentsCache = null;
@@ -6026,6 +6224,7 @@
     openDetailModal = async function openWorkflowDetailModal(dataKey, itemId) {
       if (dataKey === 'skripsiJudul') { openSkripsiJudulDetailModal(itemId); return; }
       if (dataKey === 'skripsiSempro') { openSemproDetailModal(itemId); return; }
+      if (dataKey === 'ppl') { await openPplDetailModal(itemId); return; }
       if (dataKey !== 'kkn') return openDetailModalForOtherModules(dataKey, itemId);
       const item = (appData.kkn || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
@@ -6238,11 +6437,11 @@
     }
 
     async function openPplSubmissionModal(source = 'staf') {
-      await Promise.all([loadMahasiswaFromDatabase(), loadInstansiPpl(), loadAcademicWorkflows(['ppl'])]);
+      await Promise.all([loadMahasiswaFromDatabase(), loadInstansiPpl(), loadLecturersFromDatabase(), loadAcademicWorkflows(['ppl'])]);
       pplPaymentProofDraft = null;
       document.getElementById('modal-title').textContent = 'Tambah Pengajuan — PPL';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="user-plus" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderPplApplicationFields('ppl-add')}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderPplApplicationFields('ppl-add')}${renderPplLecturerField('ppl-add')}</div>`;
       normalizePplWorkFields('ppl-add');
       document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="savePplSubmission('${htmlEscape(source)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Pengajuan</button>`;
       showModalElement();
@@ -6252,6 +6451,11 @@
     async function savePplSubmission(source = 'staf') {
       const nim = document.getElementById('ppl-add-nim')?.value.trim() || '';
       const nama = document.getElementById('ppl-add-nama')?.value.trim() || '';
+      const instansi = document.getElementById('ppl-add-instansi')?.value.trim() || '';
+      const lokasi = document.getElementById('ppl-add-lokasi')?.value.trim() || '';
+      const tanggalMulai = document.getElementById('ppl-add-tanggal-mulai')?.value || '';
+      const tanggalAkhir = document.getElementById('ppl-add-tanggal-akhir')?.value || '';
+      const dpl = document.getElementById('ppl-add-dpl')?.value.trim() || '';
       const statusKerja = document.getElementById('ppl-add-status-kerja')?.value || 'Belum Bekerja';
       const tempatBekerja = statusKerja === 'Sudah Bekerja' ? (document.getElementById('ppl-add-tempat-bekerja')?.value.trim() || '') : '';
       const alamat = document.getElementById('ppl-add-alamat')?.value.trim() || '';
@@ -6259,22 +6463,90 @@
       const kecamatan = document.getElementById('ppl-add-kecamatan')?.value.trim() || '';
       const kotaKabupaten = document.getElementById('ppl-add-kota')?.value.trim() || '';
       const catatan = document.getElementById('ppl-add-catatan')?.value.trim() || '';
-      if (!nim || !nama || !statusKerja || !alamat || !desaKelurahan || !kecamatan || !kotaKabupaten || (statusKerja === 'Sudah Bekerja' && !tempatBekerja)) {
+      if (!nim || !nama || !instansi || !lokasi || !tanggalMulai || !tanggalAkhir || !dpl || !statusKerja || !alamat || !desaKelurahan || !kecamatan || !kotaKabupaten || (statusKerja === 'Sudah Bekerja' && !tempatBekerja)) {
         showToast('Lengkapi seluruh field PPL sebelum menyimpan.', 'warning'); return;
       }
       if (!pplPaymentProofDraft) { showToast('Unggah bukti pembayaran JPG (maks. 500 KB) sebelum menyimpan.', 'warning'); return; }
       if (rejectDuplicateWorkflowIdentity('ppl', nim, nama)) return;
       const item = {
-        id: `PPL-${Date.now()}`, nim, nama, instansi: '', lokasi: '', tanggalMulai: '', tanggalAkhir: '', periode: '',
+        id: `PPL-${Date.now()}`, nim, nama, instansi, lokasi, tanggalMulai, tanggalAkhir, periode: formatPplPeriod(tanggalMulai, tanggalAkhir),
         statusKerja, keteranganKerja: statusKerja, tempatBekerja,
         tempatTinggalSaatIni: { alamat, desaKelurahan, kecamatan, kotaKabupaten },
-        buktiPembayaran: pplPaymentProofDraft, catatan, dpl: '', pembimbingLapangan: '',
+        buktiPembayaran: pplPaymentProofDraft, catatan, dpl, pembimbingLapangan: dpl,
         status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString(), statusHistory: []
       };
       appendPortalStatusHistory(item, item.status, source === 'mandiri' ? nama : getApprovalActorName(), '', 'Pengajuan awal');
       appData.ppl.unshift(item);
       try { await saveAcademicWorkflows(); pplPaymentProofDraft = null; closeModal(); renderCurrentView(false); showToast('Pengajuan PPL berhasil ditambahkan.', 'success'); }
       catch (error) { appData.ppl = appData.ppl.filter(record => record !== item); showToast(error.message, 'error'); }
+    }
+
+    async function openPplEditModalUnified(itemId) {
+      await Promise.all([loadMahasiswaFromDatabase(), loadInstansiPpl(), loadLecturersFromDatabase(), loadAcademicWorkflows(['ppl'])]);
+      const item = (appData.ppl || []).find(record => String(record.id) === String(itemId));
+      if (!item || !guardWorkflowRecordMutation('ppl', itemId, 'mengedit')) return;
+      pplPaymentProofDraft = getPplPaymentProof(item.buktiPembayaran || '');
+      document.getElementById('modal-title').textContent = 'Edit Pengajuan — PPL';
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">${renderPplApplicationFields('ppl-edit', item)}${renderPplLecturerField('ppl-edit', item.dpl || item.pembimbingLapangan || '')}</div>`;
+      normalizePplWorkFields('ppl-edit', item);
+      document.getElementById('ppl-edit-tanggal-mulai').value = getPplDateInputValue(item.tanggalMulai, item.periode, 0);
+      document.getElementById('ppl-edit-tanggal-akhir').value = getPplDateInputValue(item.tanggalAkhir, item.periode, 1);
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="savePplEditUnified('${htmlEscape(itemId)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Perubahan</button>`;
+      showModalElement();
+      refreshIcons();
+    }
+
+    async function savePplEditUnified(itemId) {
+      const item = (appData.ppl || []).find(record => String(record.id) === String(itemId));
+      if (!item || !guardWorkflowRecordMutation('ppl', itemId, 'mengedit')) return;
+      const read = suffix => document.getElementById(`ppl-edit-${suffix}`)?.value.trim() || '';
+      const nim = read('nim');
+      const nama = read('nama-value') || read('nama');
+      const instansi = read('instansi');
+      const lokasi = read('lokasi');
+      const tanggalMulai = read('tanggal-mulai');
+      const tanggalAkhir = read('tanggal-akhir');
+      const dpl = read('dpl');
+      const statusKerja = read('status-kerja') || 'Belum Bekerja';
+      const tempatBekerja = statusKerja === 'Sudah Bekerja' ? read('tempat-bekerja') : '';
+      const alamat = read('alamat');
+      const desaKelurahan = read('desa');
+      const kecamatan = read('kecamatan');
+      const kotaKabupaten = read('kota');
+      const catatan = read('catatan');
+      const buktiPembayaran = pplPaymentProofDraft || getPplPaymentProof(item.buktiPembayaran || '');
+      if (!nim || !nama || !instansi || !lokasi || !tanggalMulai || !tanggalAkhir || tanggalAkhir < tanggalMulai || !dpl || !alamat || !desaKelurahan || !kecamatan || !kotaKabupaten || (statusKerja === 'Sudah Bekerja' && !tempatBekerja)) {
+        showToast('Lengkapi field PPL dan pastikan tanggal akhir tidak lebih awal dari tanggal mulai.', 'warning');
+        return;
+      }
+      if (!buktiPembayaran) { showToast('Unggah bukti pembayaran JPG (maks. 500 KB) sebelum menyimpan.', 'warning'); return; }
+      if (rejectDuplicateWorkflowIdentity('ppl', nim, nama, itemId)) return;
+      const previous = {
+        nim: item.nim, nama: item.nama, instansi: item.instansi, lokasi: item.lokasi,
+        tanggalMulai: item.tanggalMulai, tanggalAkhir: item.tanggalAkhir, periode: item.periode,
+        dpl: item.dpl, pembimbingLapangan: item.pembimbingLapangan, statusKerja: item.statusKerja,
+        keteranganKerja: item.keteranganKerja, tempatBekerja: item.tempatBekerja,
+        tempatTinggalSaatIni: item.tempatTinggalSaatIni, buktiPembayaran: item.buktiPembayaran, catatan: item.catatan,
+        verificationValid: item.verificationValid, verificationValidAt: item.verificationValidAt
+      };
+      Object.assign(item, {
+        nim, nama, instansi, lokasi, tanggalMulai, tanggalAkhir, periode: formatPplPeriod(tanggalMulai, tanggalAkhir),
+        dpl, pembimbingLapangan: dpl, statusKerja, keteranganKerja: statusKerja, tempatBekerja,
+        tempatTinggalSaatIni: { alamat, desaKelurahan, kecamatan, kotaKabupaten }, buktiPembayaran, catatan,
+        verificationValid: false
+      });
+      delete item.verificationValidAt;
+      try {
+        await saveAcademicWorkflows();
+        pplPaymentProofDraft = null;
+        closeModal();
+        renderCurrentView(false);
+        showToast('Pengajuan PPL berhasil diperbarui.', 'success');
+      } catch (error) {
+        Object.assign(item, previous);
+        showToast(error.message, 'error');
+      }
     }
 
     async function openUjikomSubmissionModal(source = 'staf') {
@@ -6724,15 +6996,42 @@
       if (prefix === 'public-ppl') saveGenericPublicDraft('ppl');
     }
 
+    function renderPplLecturerField(prefix, value = '') {
+      const options = getKknDplOptions();
+      if (value && !options.includes(value)) options.unshift(value);
+      const listId = `${prefix}-dpl-options`;
+      return `<label class="block text-xs font-semibold text-slate-600">Dosen Pembimbing Lapangan<input id="${prefix}-dpl" list="${listId}" value="${htmlEscape(value)}" autocomplete="off" placeholder="Ketik atau pilih nama dosen" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><datalist id="${listId}">${options.map(name => `<option value="${htmlEscape(name)}"></option>`).join('')}</datalist></label>`;
+    }
+
+    function getPplDateInputValue(value, period = '', index = 0) {
+      const periodParts = String(period || '').split(/\s*[–—]\s*|\s+-\s+/);
+      const candidate = String(value || periodParts[index] || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(candidate)) return candidate;
+      const parsed = new Date(candidate);
+      if (Number.isNaN(parsed.getTime())) return '';
+      return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatPplPeriod(tanggalMulai, tanggalAkhir) {
+      const formatDate = value => {
+        const parsed = new Date(`${value}T00:00:00`);
+        return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+      };
+      return [tanggalMulai, tanggalAkhir].filter(Boolean).map(formatDate).join(' – ');
+    }
+
     function normalizePplWorkFields(prefix, draft = {}) {
       const instansi = document.getElementById(`${prefix}-instansi`)?.closest('label');
       const lokasi = document.getElementById(`${prefix}-lokasi`)?.closest('label');
       const tanggalMulai = document.getElementById(`${prefix}-tanggal-mulai`)?.closest('label');
       const tanggalAkhir = document.getElementById(`${prefix}-tanggal-akhir`)?.closest('label');
-      instansi?.remove();
-      lokasi?.remove();
-      tanggalMulai?.remove();
-      tanggalAkhir?.remove();
+      if (prefix === 'public-ppl') {
+        instansi?.remove();
+        lokasi?.remove();
+        tanggalMulai?.remove();
+        tanggalAkhir?.remove();
+        document.getElementById(`${prefix}-dpl`)?.closest('label')?.remove();
+      }
 
       const statusSelect = document.getElementById(`${prefix}-status-kerja`);
       if (statusSelect) {
@@ -12655,6 +12954,7 @@
 
     async function openLayananSubmissionModal(dataKey, source = 'staf') {
       activeLayananStudentServiceKey = dataKey;
+      if (dataKey === 'ppl') { await openPplSubmissionModal(source); return; }
       if (dataKey === 'sidangAkhir') { await openSidangAkhirSubmissionModal(source); return; }
       if (dataKey === 'kkn') await loadKknListOptions();
       if (dataKey === 'ujikom') await loadUjikomGelombangSettings();
@@ -13067,6 +13367,9 @@
         showToast('Data pengajuan PPL berhasil diperbarui.', 'success');
       } catch (error) { showToast(error.message, 'error'); }
     }
+
+    window.openPplEditModal = openPplEditModalUnified;
+    window.savePplEdit = savePplEditUnified;
 
     function formatPplTempatTinggal(item) {
       const residence = item?.tempatTinggalSaatIni || item?.tempatTinggal || item?.alamatSaatIni || item?.residence || {};
