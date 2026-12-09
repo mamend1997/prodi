@@ -7278,6 +7278,8 @@
       preparePublicPortalLayout();
       const mainContent = document.getElementById('main-content');
       mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto w-full max-w-3xl">${renderDpaPortalHeader()}<section class="w-full rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:p-7"><div class="mb-5"><h2 class="font-display text-base font-bold text-emerald-950">Verifikasi Dosen Pembimbing Akademik</h2><p class="mt-1 text-xs leading-relaxed text-slate-600">Masukkan nama dan NIDN yang terdaftar pada Data Dosen.</p></div><form onsubmit="loginDpaPortal(event)" class="space-y-4"><div class="relative"><label for="dpa-login-name" class="block text-xs font-semibold text-slate-600">Nama Dosen</label><input id="dpa-login-name" value="${htmlEscape(name)}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="dpa-login-list" oninput="filterDpaLoginLecturers(this.value)" onkeydown="handleDpaLoginKeydown(event)" class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Ketik minimal 3 huruf nama dosen"><div id="dpa-login-list" role="listbox" class="absolute left-0 right-0 z-[60] mt-1 hidden max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label for="dpa-login-nidn" class="block text-xs font-semibold text-slate-600">NIDN<input id="dpa-login-nidn" value="${htmlEscape(nidn)}" inputmode="numeric" autocomplete="off" required class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-emerald-500"></label>${errorMessage ? `<p role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">${htmlEscape(errorMessage)}</p>` : ''}<button type="submit" class="btn-press inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-600 px-4 py-3 text-sm font-semibold text-white"><i data-lucide="log-in" class="h-4 w-4"></i>Masuk</button></form></section></div></div>`;
+      const loginForm = mainContent.querySelector('form');
+      if (loginForm) loginForm.noValidate = true;
       stylePublicPortalActions(mainContent);
       refreshIcons();
       if (!dpaLoginLecturers.length) loadDpaLoginLecturers();
@@ -7309,7 +7311,7 @@
       }
       dpaLoginMatches = dpaLoginLecturers.filter(lecturer => String(lecturer.name || '').toLocaleLowerCase('id-ID').includes(normalizedQuery)).slice(0, 10);
       list.innerHTML = dpaLoginMatches.length
-        ? dpaLoginMatches.map((lecturer, index) => `<button type="button" role="option" onmousedown="event.preventDefault()" onclick="selectDpaLoginLecturer(${index})" class="block w-full px-3.5 py-2.5 text-left hover:bg-emerald-50"><span class="block text-sm font-semibold text-slate-800">${htmlEscape(lecturer.name)}</span><span class="mt-0.5 block text-xs text-slate-500">NIDN ${htmlEscape(lecturer.nidn)}</span></button>`).join('')
+        ? dpaLoginMatches.map((lecturer, index) => `<button type="button" role="option" onmousedown="event.preventDefault()" onclick="selectDpaLoginLecturer(${index})" class="block w-full px-3.5 py-2.5 text-left hover:bg-emerald-50"><span class="block text-sm font-semibold text-slate-800">${htmlEscape(lecturer.name)}</span></button>`).join('')
         : '<p class="px-3.5 py-3 text-xs text-slate-500">Tidak ada dosen yang cocok.</p>';
       list.classList.remove('hidden');
       input.setAttribute('aria-expanded', 'true');
@@ -7321,7 +7323,7 @@
       const name = document.getElementById('dpa-login-name');
       const nidn = document.getElementById('dpa-login-nidn');
       if (name) name.value = lecturer.name;
-      if (nidn) nidn.value = lecturer.nidn;
+      if (nidn) nidn.value = '';
       document.getElementById('dpa-login-list')?.classList.add('hidden');
       name?.setAttribute('aria-expanded', 'false');
       dpaLoginMatches = [];
@@ -7358,6 +7360,9 @@
       event.preventDefault();
       const name = document.getElementById('dpa-login-name')?.value.trim() || '';
       const nidn = document.getElementById('dpa-login-nidn')?.value.trim() || '';
+      if (!name && !nidn) { showToast('Nama Dosen dan NIDN wajib diisi.', 'warning'); return; }
+      if (!name) { showToast('Nama Dosen wajib diisi.', 'warning'); return; }
+      if (!nidn) { showToast('NIDN wajib diisi manual.', 'warning'); return; }
       try {
         const session = await apiRequest('/api/public/dpa/login', { method: 'POST', body: JSON.stringify({ name, nidn, yearId: activeAcademicYear?.id || '' }) });
         localStorage.setItem('pundakprodi-dpa-token', session.token);
