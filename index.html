@@ -753,7 +753,7 @@
         '/pengaturan': 'pengaturan'
       };
       if (pathnameViews[pathname]) return pathnameViews[pathname];
-      if (/^\/persuratan\/[^/]+$/.test(pathname)) return 'persuratan';
+      if (/^\/persuratan\/[^/]+(?:\/edit-format)?$/.test(pathname)) return 'persuratan';
 
       const hashRoute = window.location.hash.replace(/^#/, '').toLowerCase();
       const normalizedHash = hashRoute.startsWith('/') ? hashRoute : `/${hashRoute}`;
@@ -1017,6 +1017,7 @@
     let pplMahasiswaIndex = -1;
     let pplInstansiIndex = -1;
     let currentPersuratanSlug = null;
+    let currentPersuratanMode = 'monitoring';
     let persuratanActiveCategory = 'all';
     let persuratanTemplates = {};
     let activePersuratanEditorRange = null;
@@ -1731,7 +1732,7 @@
         const selected = persuratanActiveCategory === tab.id;
         return `<button type="button" role="tab" aria-selected="${selected}" onclick="setPersuratanCategory('${htmlEscape(tab.id)}')" class="btn-press inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors ${selected ? 'bg-emerald-800 text-white shadow-sm' : 'border border-emerald-100 bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-900'}"><span>${htmlEscape(tab.title)}</span><span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${selected ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-800'}">${count}</span></button>`;
       }).join('');
-      const renderCards = entries => `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">${entries.map(([slug, item]) => `<article class="flex min-w-0 flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><div class="flex items-start gap-3"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-800"><i data-lucide="${htmlEscape(item.icon || 'file-text')}" class="h-5 w-5"></i></span><div class="min-w-0"><h3 class="break-words text-sm font-bold text-slate-900">${htmlEscape(item.title)}</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">${htmlEscape(item.description)}</p><p class="mt-2 font-mono text-[11px] text-slate-500">Agenda berikutnya: ${htmlEscape(item.nomor)}</p></div></div><button type="button" onclick="openPersuratanSlug('${htmlEscape(slug)}')" class="btn-press mt-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Buat &amp; Monitoring</button></article>`).join('')}</div>`;
+      const renderCards = entries => `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">${entries.map(([slug, item]) => `<article class="flex min-w-0 flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><div class="flex items-start gap-3"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-800"><i data-lucide="${htmlEscape(item.icon || 'file-text')}" class="h-5 w-5"></i></span><div class="min-w-0"><h3 class="break-words text-sm font-bold text-slate-900">${htmlEscape(item.title)}</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">${htmlEscape(item.description)}</p><p class="mt-2 font-mono text-[11px] text-slate-500">Agenda berikutnya: ${htmlEscape(item.nomor)}</p></div></div><div class="mt-auto grid grid-cols-1 gap-2 sm:grid-cols-2"><button type="button" onclick="openPersuratanSlug('${htmlEscape(slug)}')" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3 py-2.5 text-xs font-semibold text-white"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Buat &amp; Monitoring</button><button type="button" onclick="openPersuratanEditor('${htmlEscape(slug)}')" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-pen-line" class="h-4 w-4"></i>Edit Format</button></div></article>`).join('')}</div>`;
       const content = persuratanActiveCategory === 'all'
         ? persuratanCategoryOrder.map(category => {
           const entries = documentsByCategory.get(category.id) || [];
@@ -1746,9 +1747,24 @@
     async function openPersuratanSlug(slug) {
       if (!persuratanSlugs[slug]) return;
       currentPersuratanSlug = slug;
+      currentPersuratanMode = 'monitoring';
       window.history.pushState(null, '', `/persuratan/${slug}`);
       await loadPersuratanTemplates();
       renderCurrentView(false);
+    }
+
+    async function openPersuratanEditor(slug) {
+      if (!persuratanSlugs[slug]) return;
+      currentPersuratanSlug = slug;
+      currentPersuratanMode = 'editor';
+      window.history.pushState(null, '', `/persuratan/${slug}/edit-format`);
+      await loadPersuratanTemplates();
+      renderCurrentView(false);
+    }
+
+    function renderPersuratanEditorPage(slug) {
+      if (!persuratanSlugs[slug]) return '<p class="text-sm text-slate-500">Jenis persuratan tidak ditemukan.</p>';
+      return `<div class="space-y-4"><button type="button" onclick="openPersuratanSlug('${htmlEscape(slug)}')" class="btn-press inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke Monitoring</button>${renderPersuratanTemplateEditor(slug)}</div>`;
     }
 
     function getNextPersuratanNumber(slug) {
@@ -1804,7 +1820,7 @@
         : `<form onsubmit="createPersuratanMonitoring(event,'${htmlEscape(slug)}')" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Nama / NIM mahasiswa<input id="persuratan-student-identity" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" placeholder="Nama atau NIM"></label><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button></form>`;
       const rows = records.map(record => `<tr><td class="px-3 py-3 font-mono text-xs">${htmlEscape(record.nomor || '-')}</td><td class="px-3 py-3 text-sm font-semibold">${htmlEscape(record.nama || record.nim || '-')}</td><td class="px-3 py-3 text-xs text-slate-600">${htmlEscape(record.createdAt ? new Date(record.createdAt).toLocaleDateString('id-ID') : '-')}</td><td class="px-3 py-3"><span class="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">${htmlEscape(record.status || 'Diterbitkan')}</span></td><td class="px-3 py-3"><div class="flex justify-end gap-1.5"><button type="button" onclick="downloadPersuratanDocument('${htmlEscape(slug)}','${htmlEscape(record.id)}','word')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadPersuratanDocument('${htmlEscape(slug)}','${htmlEscape(record.id)}','pdf')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div></td></tr>`).join('');
       const monitoring = records.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[640px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="px-3 py-3">No. Agenda</th><th class="px-3 py-3">Mahasiswa</th><th class="px-3 py-3">Dibuat</th><th class="px-3 py-3">Status</th><th class="px-3 py-3 text-right">Dokumen</th></tr></thead><tbody class="divide-y divide-slate-100">${rows}</tbody></table></div>` : '<p class="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Belum ada dokumen dalam monitoring.</p>';
-      return `<div class="space-y-4"><section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><p class="text-xs font-semibold text-emerald-800">Persuratan / ${htmlEscape(config.title)}</p><h2 class="mt-1 font-display text-base font-bold text-slate-900">${htmlEscape(config.title)}</h2><p class="mt-1 text-xs leading-relaxed text-slate-600">${htmlEscape(config.description)}</p><div class="mt-4">${action}</div></section>${renderPersuratanTemplateEditor(slug)}<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Monitoring Penerbitan</h3></div><div class="p-4 sm:p-5">${monitoring}</div></section><div><button type="button" onclick="navigate('persuratan')" class="btn-press inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke Persuratan</button></div></div>`;
+      return `<div class="space-y-4"><section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">${action}</section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Monitoring Penerbitan</h3></div><div class="p-4 sm:p-5">${monitoring}</div></section><div><button type="button" onclick="navigate('persuratan')" class="btn-press inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke Persuratan</button></div></div>`;
     };
 
     async function loadInstansiPpl() {
@@ -3299,10 +3315,13 @@
       if (view !== 'persuratan') selectedSuratMonitoringIds.clear();
       selectedServiceIds = {};
       if (view === 'persuratan') {
-        const slugMatch = window.location.pathname.toLowerCase().match(/^\/persuratan\/([^/]+)\/?$/);
+        const pathname = window.location.pathname.toLowerCase();
+        const slugMatch = pathname.match(/^\/persuratan\/([^/]+)(?:\/edit-format)?\/?$/);
         currentPersuratanSlug = slugMatch ? slugMatch[1] : null;
+        currentPersuratanMode = /\/edit-format\/?$/.test(pathname) ? 'editor' : 'monitoring';
       } else {
         currentPersuratanSlug = null;
+        currentPersuratanMode = 'monitoring';
       }
       filterStatus = 'ALL';
       searchQuery = '';
@@ -3437,12 +3456,13 @@
         return;
       }
 
-      const persuratanSlugMatch = pathname.match(/^\/persuratan\/([^/]+)\/?$/);
+      const persuratanSlugMatch = pathname.match(/^\/persuratan\/([^/]+)(?:\/(edit-format))?\/?$/);
       if (persuratanSlugMatch) {
         const slug = persuratanSlugMatch[1];
         if (persuratanSlugs[slug]) {
           await loadPersuratanTemplates();
           currentPersuratanSlug = slug;
+          currentPersuratanMode = persuratanSlugMatch[2] ? 'editor' : 'monitoring';
           applyRoute('persuratan', !initial);
           return;
         }
@@ -3645,7 +3665,9 @@
       } else if (currentView === 'persuratan') {
         if (currentPersuratanSlug && persuratanSlugs[currentPersuratanSlug]) {
           headerTitle.textContent = persuratanSlugs[currentPersuratanSlug].title;
-          container.innerHTML = renderPersuratanDetailView(currentPersuratanSlug);
+          container.innerHTML = currentPersuratanMode === 'editor'
+            ? renderPersuratanEditorPage(currentPersuratanSlug)
+            : renderPersuratanDetailView(currentPersuratanSlug);
         } else {
           headerTitle.textContent = 'Persuratan';
           container.innerHTML = renderPersuratanView();
