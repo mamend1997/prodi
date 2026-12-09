@@ -102,6 +102,9 @@
       z-index: 10000;
       align-items: center;
       justify-content: center;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem max(1.5rem, env(safe-area-inset-bottom));
       background: #f6faf7;
       opacity: 1;
       transition: opacity 180ms ease;
@@ -218,7 +221,7 @@
       background: #f6faf7 !important;
     }
 
-    html.public-portal-route body > div:first-of-type { 
+    html.public-portal-route body > #app-shell {
       display: block !important;
       min-height: 100vh;
     }
@@ -488,9 +491,12 @@
 <body class="h-full text-slate-800 antialiased selection:bg-emerald-100 selection:text-emerald-950">
 
   <div id="public-portal-loader" role="status" aria-live="polite" aria-label="Memuat portal">
-    <div class="flex w-full flex-col items-center px-6 text-center">
-      <div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-800 text-xl font-extrabold text-white shadow-lg">P</div>
-      <p class="mt-5 font-display text-lg font-bold text-emerald-950">PundakProdi</p>
+    <div class="flex w-full max-w-md flex-col items-center text-center">
+      <div id="public-portal-loader-logo-wrap" class="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
+        <img id="public-portal-loader-logo" alt="Logo Program Studi" class="absolute inset-2 hidden h-[calc(100%-1rem)] w-[calc(100%-1rem)] object-contain" onload="handlePublicPortalLoaderLogoLoad(this)" onerror="handlePublicPortalLoaderLogoError(this)">
+        <span id="public-portal-loader-logo-fallback" class="absolute inset-0 flex items-center justify-center text-emerald-800"><i data-lucide="graduation-cap" class="h-10 w-10"></i></span>
+      </div>
+      <p id="public-portal-loader-prodi-name" class="mt-5 break-words font-display text-lg font-bold text-emerald-950">Prodi Program Studi</p>
       <p class="mt-1 text-sm text-slate-600">Menyiapkan portal dan memuat data...</p>
       <div class="mt-6 flex w-full max-w-[22rem] items-center gap-3">
         <div class="public-portal-progress-track" aria-hidden="true"><div id="public-portal-progress-fill" class="public-portal-progress-fill"></div></div>
@@ -1557,11 +1563,13 @@
         prodiIdentity = await apiRequest('/api/prodi-identity');
         prodiIdentity.logoUrl = prodiIdentity.logoUrl || prodiIdentity.logo_url || '';
         try { localStorage.setItem('pundakprodi-prodi-name', prodiIdentity.name || ''); } catch {}
+        updatePublicPortalLoaderBranding();
         applyProdiFavicon(prodiIdentity.logoUrl);
         renderLoginBranding();
         renderSidebarBrandLogo();
         renderSidebarBrandLogo();
       } catch (error) {
+        updatePublicPortalLoaderBranding();
         renderLoginBranding();
         showToast(error.message, 'error');
       }
@@ -3475,6 +3483,7 @@
 
     function startPublicPortalProgress() {
       if (publicPortalProgressStartedAt || !document.documentElement.classList.contains('public-portal-loading')) return;
+      updatePublicPortalLoaderBranding();
       publicPortalProgressStartedAt = performance.now();
       publicPortalProgressFinishing = false;
       renderPublicPortalProgress(0);
@@ -5537,7 +5546,51 @@
     }
 
     function getPublicProdiLogoUrl() {
-      return prodiIdentity.logoUrl || localStorage.getItem('pundakprodi-prodi-logo') || '';
+      try { return prodiIdentity.logoUrl || localStorage.getItem('pundakprodi-prodi-logo') || ''; }
+      catch { return prodiIdentity.logoUrl || ''; }
+    }
+
+    function getPublicProdiDisplayName() {
+      let name = String(prodiIdentity.name || prodiIdentity.faculty || '').trim();
+      if (!name) {
+        try { name = String(localStorage.getItem('pundakprodi-prodi-name') || '').trim(); }
+        catch {}
+      }
+      if (!name) return 'Prodi Program Studi';
+      return /^prodi\b/i.test(name) ? name : `Prodi ${name}`;
+    }
+
+    function updatePublicPortalLoaderBranding() {
+      const name = document.getElementById('public-portal-loader-prodi-name');
+      if (name) name.textContent = getPublicProdiDisplayName();
+      const image = document.getElementById('public-portal-loader-logo');
+      const fallback = document.getElementById('public-portal-loader-logo-fallback');
+      const logoUrl = getPublicProdiLogoUrl();
+      if (!image || !fallback) return;
+      if (!logoUrl) {
+        image.removeAttribute('src');
+        image.classList.add('hidden');
+        fallback.classList.remove('hidden');
+        return;
+      }
+      image.alt = `Logo ${getPublicProdiDisplayName()}`;
+      if (image.getAttribute('src') !== logoUrl) {
+        image.classList.add('hidden');
+        fallback.classList.remove('hidden');
+        image.src = logoUrl;
+      } else if (image.complete && image.naturalWidth > 0) {
+        handlePublicPortalLoaderLogoLoad(image);
+      }
+    }
+
+    function handlePublicPortalLoaderLogoLoad(image) {
+      image.classList.remove('hidden');
+      document.getElementById('public-portal-loader-logo-fallback')?.classList.add('hidden');
+    }
+
+    function handlePublicPortalLoaderLogoError(image) {
+      image.classList.add('hidden');
+      document.getElementById('public-portal-loader-logo-fallback')?.classList.remove('hidden');
     }
 
     function renderKknIdentityFields(prefix, item = {}, readonly = false) {
@@ -6021,7 +6074,7 @@
       if (shell) shell.className = 'min-h-screen w-full bg-[#f6faf7]';
       const appHeader = document.querySelector('body > div header');
       if (appHeader && !document.getElementById('main-content')?.contains(appHeader)) appHeader.classList.add('hidden');
-      const appShell = document.querySelector('body > div:first-of-type');
+      const appShell = document.getElementById('app-shell');
       if (appShell) appShell.className = 'min-h-screen w-full bg-[#f6faf7]';
       const login = document.getElementById('login-screen');
       if (login) login.classList.add('hidden');
@@ -12874,7 +12927,7 @@
       if (shell) shell.className = 'min-h-screen w-full bg-[#f6faf7]';
       const header = document.querySelector('header');
       if (header) header.classList.add('hidden');
-      const appShell = document.querySelector('body > div:first-of-type');
+      const appShell = document.getElementById('app-shell');
       if (appShell) appShell.className = 'min-h-screen w-full bg-[#f6faf7]';
       document.getElementById('login-screen')?.classList.add('hidden');
       const campusName = String(campusIdentity.name || campusIdentity.abbreviation || 'PUNDAKPRODI').trim();
@@ -13368,7 +13421,7 @@
       }
       const header = document.querySelector('header');
       if (header) header.classList.add('hidden');
-      const appShell = document.querySelector('body > div:first-of-type');
+      const appShell = document.getElementById('app-shell');
       if (appShell) appShell.className = 'min-h-screen w-full bg-[#f6faf7]';
       const login = document.getElementById('login-screen');
       if (login) login.classList.add('hidden');
