@@ -3699,7 +3699,12 @@
       const publicMatch = window.location.pathname.match(/^\/portal\/([^/]+)\/([^/]+)\/?$/i);
       if (publicMatch) {
         startPublicPortalProgress();
-        const dataKey = publicMatch[1];
+        const publicDataKeyAliases = {
+          'sidang-akhir': 'sidangAkhir',
+          'sempro': 'skripsiSempro',
+          'pengajuan-judul': 'skripsiJudul'
+        };
+        const dataKey = publicDataKeyAliases[String(publicMatch[1] || '').toLowerCase()] || publicMatch[1];
         const workflowKeys = dataKey === 'skripsiJudul' ? ['ujikom', 'skripsiJudul']
           : dataKey === 'skripsiSempro' ? ['skripsiJudul', 'skripsiSempro']
             : dataKey === 'sidangAkhir' ? ['skripsiJudul', 'skripsiSempro', 'sidangAkhir']
@@ -3717,13 +3722,13 @@
           withTimeout(loadKknListOptions()).catch(() => null)
         ]);
         if (dataKey === 'skripsiSempro') await withTimeout(loadLecturersFromDatabase()).catch(() => null);
-        if (publicMatch[1] === 'surveiKepuasan') await withTimeout(loadStudentSatisfactionSurveyData()).catch(() => null);
-        if (publicMatch[1] === 'ujikom') await withTimeout(loadUjikomGelombangSettings()).catch(() => null);
-        if (publicMatch[1] === 'skripsiSempro') await withTimeout(loadSemproGelombangSettings()).catch(() => null);
-        if (publicMatch[1] === 'sidangAkhir') await withTimeout(loadSidangAkhirGelombangSettings()).catch(() => null);
+        if (dataKey === 'surveiKepuasan') await withTimeout(loadStudentSatisfactionSurveyData()).catch(() => null);
+        if (dataKey === 'ujikom') await withTimeout(loadUjikomGelombangSettings()).catch(() => null);
+        if (dataKey === 'skripsiSempro') await withTimeout(loadSemproGelombangSettings()).catch(() => null);
+        if (dataKey === 'sidangAkhir') await withTimeout(loadSidangAkhirGelombangSettings()).catch(() => null);
         try {
-          renderPublicPortalPage(publicMatch[1], publicMatch[2]);
-          standardizePublicPortalHeader(publicMatch[1], 'submission');
+          renderPublicPortalPage(dataKey, publicMatch[2]);
+          standardizePublicPortalHeader(dataKey, 'submission');
         } catch (error) {
           console.error('Gagal merender portal pengajuan:', error);
           preparePublicPortalLayout();
@@ -6630,7 +6635,8 @@
         fields = renderSemproApplicationFields('public-sempro', draft, true);
       } else if (dataKey === 'sidangAkhir') {
         const eligible = getSidangAkhirEligibleStudents();
-        fields = `<label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Nama Mahasiswa dengan Sempro Disetujui<select id="public-sidang-student" required onchange="handlePublicSidangAkhirStudentChange(this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih mahasiswa</option>${eligible.map(student => `<option value="${htmlEscape(student.nim)}" ${student.nim === draft.nim ? 'selected' : ''}>${htmlEscape(student.nama)} — ${htmlEscape(student.nim)}</option>`).join('')}</select><span class="mt-1 block text-[11px] ${eligible.length ? 'text-emerald-800' : 'text-amber-800'}">${eligible.length ? 'Pilihan hanya menampilkan mahasiswa dengan Sempro berstatus Disetujui.' : 'Belum ada mahasiswa dengan Sempro berstatus Disetujui.'}</span></label>${renderSidangAkhirReadonlyFields('public')}${renderSidangAkhirGelombangField('public-sidang', draft.gelombang || '', false)}${renderSidangAkhirUploadFields('public', draft.sidangAkhirBerkas || {})}`;
+        const draftStudent = eligible.find(student => student.nim === String(draft.nim || '').trim());
+        fields = `<div class="relative sm:col-span-2"><label for="public-mahasiswa-input" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa dengan Sempro Disetujui</label><input id="public-mahasiswa-input" type="text" value="${draftStudent ? htmlEscape(`${draftStudent.nama} — ${draftStudent.nim}`) : ''}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="public-mahasiswa-list" onfocus="filterSidangAkhirMahasiswa('public', this.value)" oninput="filterSidangAkhirMahasiswa('public', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('public', event)" onblur="window.setTimeout(() => closeSidangAkhirMahasiswaList('public'), 140)" placeholder="Ketik nama atau NIM mahasiswa" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><input id="public-nim" type="hidden" value="${htmlEscape(draftStudent?.nim || '')}"><input id="public-nama" type="hidden" value="${htmlEscape(draftStudent?.nama || '')}"><div id="public-mahasiswa-list" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div><p class="mt-1.5 text-[11px] ${eligible.length ? 'text-emerald-800' : 'text-amber-800'}">${eligible.length ? 'Pilihan hanya menampilkan mahasiswa dengan Sempro berstatus Disetujui.' : 'Belum ada mahasiswa dengan Sempro berstatus Disetujui.'}</p></div>${renderSidangAkhirReadonlyFields('public')}${renderSidangAkhirGelombangField('public-sidang', draft.gelombang || '', false)}${renderSidangAkhirUploadFields('public', draft.sidangAkhirBerkas || {})}`;
       } else {
         fields = `${input('public-workflow-nim', 'NIM', draft.nim || '')}${input('public-workflow-name', 'Nama Mahasiswa', draft.nama || '')}`;
         if (dataKey === 'ppl') fields += `${input('public-workflow-instansi', 'Instansi PPL', draft.instansi || '')}${input('public-workflow-lokasi', 'Lokasi PPL', draft.lokasi || '')}${input('public-workflow-periode', 'Periode PPL', draft.periode || '')}`;
@@ -6665,7 +6671,7 @@
           buktiPembayaran: publicBuktiPembayaran || ''
         });
       }
-      if (dataKey === 'sidangAkhir') Object.assign(draft, { nim: read('public-sidang-student'), gelombang: read('public-sidang-sidang-gelombang') });
+      if (dataKey === 'sidangAkhir') Object.assign(draft, { nim: read('public-nim'), nama: read('public-nama'), gelombang: read('public-sidang-sidang-gelombang') });
       if (dataKey === 'sidangAkhir') draft.sidangAkhirBerkas = { ...sidangAkhirFilesByTarget.public };
       try { localStorage.setItem(getGenericPublicDraftKey(dataKey), JSON.stringify(draft)); } catch {}
       const indicator = document.getElementById('public-workflow-draft-saved');
@@ -6712,7 +6718,7 @@
           if (!data.proposals.length) { showToast('Isi minimal satu usulan judul.', 'warning'); return; }
         }
       } else if (dataKey === 'sidangAkhir') {
-        nim = getValue('public-sidang-student');
+        nim = getValue('public-nim');
         const eligibility = getSidangAkhirSemproEligibility(nim);
         if (!eligibility.eligible) { showToast(eligibility.message, 'warning'); return; }
         nama = getSidangAkhirEligibleStudents().find(student => student.nim === nim)?.nama || '';
@@ -7450,13 +7456,23 @@
       viewer.setAttribute('aria-modal', 'true');
       viewer.setAttribute('aria-label', 'Pratinjau berkas Sidang Akhir');
       viewer.addEventListener('click', event => event.stopPropagation());
-      viewer.innerHTML = `<section class="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-elevated" onclick="event.stopPropagation()"><header class="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3"><div class="min-w-0"><h3 class="text-sm font-bold text-slate-900">Pratinjau Berkas Sidang Akhir</h3><p class="mt-0.5 truncate text-xs text-slate-500">${htmlEscape(proof.name)}</p><p class="mt-0.5 text-xs text-slate-500">${formatUjikomFileSize(proof.size)}</p></div><div class="flex shrink-0 items-center gap-2"><a href="${htmlEscape(proof.source)}" download="${htmlEscape(proof.name)}" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50" title="Unduh bukti" aria-label="Unduh bukti"><i data-lucide="download" class="h-4 w-4"></i></a><button type="button" onclick="closeSidangAkhirImageViewer()" class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Tutup pratinjau"><i data-lucide="x" class="h-5 w-5"></i></button></div></header><div class="flex min-h-[12rem] items-center justify-center overflow-auto bg-slate-100 p-3 sm:p-5"><img src="${htmlEscape(proof.source)}" alt="${htmlEscape(proof.name)}" class="mx-auto max-h-[72vh] max-w-full rounded-lg object-contain shadow-sm"></div></section>`;
+      viewer.innerHTML = `<section class="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-elevated" onclick="event.stopPropagation()"><header class="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3"><div class="min-w-0"><h3 class="text-sm font-bold text-slate-900">Pratinjau Berkas Sidang Akhir</h3><p class="mt-0.5 truncate text-xs text-slate-500">${htmlEscape(proof.name)}</p><p class="mt-0.5 text-xs text-slate-500">${formatUjikomFileSize(proof.size)}</p></div><div class="flex shrink-0 items-center gap-2"><button type="button" onclick="closeSidangAkhirImageViewer()" class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100" aria-label="Tutup pratinjau dan kembali ke field"><i data-lucide="arrow-left" class="h-4 w-4"></i><span>Kembali ke Field</span></button></div></header><div class="flex min-h-[12rem] items-center justify-center overflow-auto bg-slate-100 p-3 sm:p-5"><img src="${htmlEscape(proof.source)}" alt="${htmlEscape(proof.name)}" class="mx-auto max-h-[72vh] max-w-full rounded-lg object-contain shadow-sm"></div></section>`;
       document.body.appendChild(viewer);
       refreshIcons();
     }
 
     function closeSidangAkhirImageViewer() {
       document.getElementById('sidang-akhir-image-viewer')?.remove();
+    }
+
+    function closeSidangAkhirPreview(target, key) {
+      const prefix = getSidangAkhirTargetPrefix(target);
+      const preview = document.getElementById(`${prefix}-file-${key}-preview`);
+      const input = document.getElementById(`${prefix}-file-${key}`);
+      const inputId = `${prefix}-file-${key}`;
+      if (preview) preview.innerHTML = `<p class="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-xs text-slate-500">Pratinjau ditutup. Pilih Ganti File untuk memilih berkas lain.</p><button type="button" onclick="document.getElementById('${inputId}')?.click()" class="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="image-plus" class="h-3.5 w-3.5"></i>Ganti File</button>`;
+      input?.focus();
+      refreshIcons();
     }
 
     function renderSidangAkhirImagePreview(target, key, file) {
@@ -7468,7 +7484,7 @@
       const proofId = `sidang-akhir-${target}-${key}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       window.__sidangAkhirImageProofs ||= {};
       window.__sidangAkhirImageProofs[proofId] = details;
-      return `<div class="flex flex-wrap items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(details.source)}" alt="Pratinjau ${htmlEscape(details.name)}" class="h-24 w-24 rounded-lg border border-slate-200 bg-white object-contain"><div class="min-w-0 flex-1"><p class="break-all text-xs font-semibold text-slate-700">${htmlEscape(details.name)}</p><p class="mt-1 text-xs text-slate-500">${formatUjikomFileSize(details.size)}</p><div class="mt-2 flex flex-wrap gap-2"><button type="button" onclick="openSidangAkhirImageViewer('${proofId}')" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="eye" class="h-3.5 w-3.5"></i>Pratinjau</button><a href="${htmlEscape(details.source)}" download="${htmlEscape(details.name)}" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="download" class="h-3.5 w-3.5"></i>Unduh Bukti</a></div></div></div>`;
+      return `<div class="flex flex-wrap items-start gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3"><img src="${htmlEscape(details.source)}" alt="Pratinjau ${htmlEscape(details.name)}" class="h-24 w-24 rounded-lg border border-slate-200 bg-white object-contain"><div class="min-w-0 flex-1"><p class="break-all text-xs font-semibold text-slate-700">${htmlEscape(details.name)}</p><p class="mt-1 text-xs text-slate-500">${formatUjikomFileSize(details.size)}</p><div class="mt-2 flex flex-wrap gap-2"><button type="button" onclick="openSidangAkhirImageViewer('${proofId}')" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="eye" class="h-3.5 w-3.5"></i>Pratinjau</button><button type="button" onclick="closeSidangAkhirPreview('${target}','${key}')" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="arrow-left" class="h-3.5 w-3.5"></i>Kembali ke Field</button></div></div></div>`;
     }
 
     function renderSidangAkhirUploadFields(target, berkas = {}) {
@@ -7621,6 +7637,10 @@
       document.getElementById(ids.nama).value = student.nama;
       input.value = `${student.nama} — ${student.nim}`;
       updateSidangAkhirFields(target, student.nim);
+      if (target === 'public') {
+        handlePublicSidangAkhirStudentChange(student.nim);
+        saveGenericPublicDraft('sidangAkhir');
+      }
       hideAutocompleteDropdown(ids.list);
       input.setAttribute('aria-expanded', 'false');
     }
@@ -7781,7 +7801,7 @@
       sidangAkhirFileReadsByTarget.layanan = {};
       document.getElementById('modal-title').textContent = 'Tambah Pengajuan — Sidang Akhir';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="user-plus" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="filterSidangAkhirMahasiswa('layanan', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('layanan', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('layanan')}${renderSidangAkhirGelombangField('layanan', getSidangAkhirGelombangNumbers()[0] || '1', true)}${renderSidangAkhirUploadFields('layanan')}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Mahasiswa</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" onfocus="filterSidangAkhirMahasiswa('layanan', this.value)" oninput="filterSidangAkhirMahasiswa('layanan', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('layanan', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('layanan')}${renderSidangAkhirGelombangField('layanan', getSidangAkhirGelombangNumbers()[0] || '1', true)}${renderSidangAkhirUploadFields('layanan')}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveSidangAkhirSubmission('${htmlEscape(source)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Pengajuan</button>`;
       showModalElement();
       refreshIcons();
@@ -7881,7 +7901,7 @@
       sidangAkhirFileReadsByTarget.edit = {};
       document.getElementById('modal-title').textContent = 'Edit Pengajuan — Sidang Akhir';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="sm:col-span-2 relative" id="sidang-akhir-edit-mahasiswa-combobox"><label for="sidang-akhir-edit-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="sidang-akhir-edit-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sidang-akhir-edit-mahasiswa-list" oninput="filterSidangAkhirMahasiswa('edit', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('edit', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="sidang-akhir-edit-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="sidang-akhir-edit-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="sidang-akhir-edit-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('edit')}${renderSidangAkhirGelombangField('edit-sidang', item.gelombang || '1', true)}${renderSidangAkhirUploadFields('edit', item.berkas || {})}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="sm:col-span-2 relative" id="sidang-akhir-edit-mahasiswa-combobox"><label for="sidang-akhir-edit-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="sidang-akhir-edit-mahasiswa-input" type="text" value="${htmlEscape(`${item.nama || ''} — ${item.nim || ''}`)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sidang-akhir-edit-mahasiswa-list" onfocus="filterSidangAkhirMahasiswa('edit', this.value)" oninput="filterSidangAkhirMahasiswa('edit', this.value)" onkeydown="handleSidangAkhirMahasiswaKeydown('edit', event)" placeholder="Cari mahasiswa yang telah menyelesaikan Sempro" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="sidang-akhir-edit-mahasiswa-nim" type="hidden" value="${htmlEscape(item.nim || '')}"><input id="sidang-akhir-edit-mahasiswa-nama" type="hidden" value="${htmlEscape(item.nama || '')}"><div id="sidang-akhir-edit-mahasiswa-list" class="absolute left-0 right-0 z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderSidangAkhirReadonlyFields('edit')}${renderSidangAkhirGelombangField('edit-sidang', item.gelombang || '1', true)}${renderSidangAkhirUploadFields('edit', item.berkas || {})}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveSidangAkhirEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white">Simpan Perubahan</button>`;
       showModalElement();
       const eligibility = updateSidangAkhirFields('edit', item.nim);
