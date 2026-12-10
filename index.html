@@ -3375,11 +3375,22 @@
     }
 
     function downloadUjikomSuratTugas(slug, groupId, format) {
+      const normalizedFormat = String(format || 'pdf').toLowerCase();
       const group = getUjikomSuratTugasGroup(slug, groupId);
-      if (!group) return;
-      const content = buildUjikomSuratTugasDocument(slug, group);
+      if (!group) {
+        showToast('Data Surat Tugas tidak ditemukan.', 'warning');
+        return;
+      }
+      let content;
+      try {
+        content = buildUjikomSuratTugasDocument(slug, group);
+      } catch (error) {
+        console.error('[PundakProdi Surat Tugas PDF]', error);
+        showToast(`Dokumen tidak dapat dibuat: ${error.message || 'Terjadi kesalahan'}`, 'error');
+        return;
+      }
       const filename = `${normalizePortalSlug(persuratanSlugs[slug]?.title || 'surat-tugas')}_${String(group.examinerName).replace(/[^a-z0-9]+/gi, '_')}_gelombang_${group.gelombang}`;
-      if (format === 'word') {
+      if (normalizedFormat === 'word') {
         const url = URL.createObjectURL(new Blob(['\ufeff', content], { type: 'application/msword;charset=utf-8' }));
         const link = document.createElement('a');
         link.href = url;
@@ -3388,7 +3399,12 @@
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         return;
       }
-      printInPlace(persuratanSlugs[slug]?.title || 'Surat Tugas', content.replace(/^<!doctype[^>]*>|<html[^>]*>|<\/html>|<head>.*?<\/head>|<body>|<\/body>/gis, ''), false);
+      try {
+        printInPlace(persuratanSlugs[slug]?.title || 'Surat Tugas', content.replace(/^<!doctype[^>]*>|<html[^>]*>|<\/html>|<head>.*?<\/head>|<body>|<\/body>/gis, ''), false);
+      } catch (error) {
+        console.error('[PundakProdi print]', error);
+        showToast(`Pratinjau PDF tidak dapat dibuka: ${error.message || 'Periksa izin pencetakan browser'}`, 'error');
+      }
     }
 
     async function loadInstansiPpl() {
