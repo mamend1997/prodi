@@ -1951,13 +1951,44 @@
       return `<p style="text-align:center"><strong>${htmlEscape(title.toUpperCase())}</strong></p><p style="text-align:center">Nomor: {{nomor_surat}}</p><p>&nbsp;</p><p>Yang bertanda tangan di bawah ini menerangkan bahwa:</p><p>Nama: {{nama_mahasiswa}}<br>NIM: {{nim}}</p><p>&nbsp;</p><p>Demikian surat ini dibuat untuk dipergunakan sebagaimana mestinya.</p><p>&nbsp;</p><p style="text-align:center">{{tanggal_surat}}</p><p style="text-align:center">{{nama_penandatangan}}</p>`;
     }
 
+    function ensureCompletePersuratanIjazahTemplate(template) {
+      const defaultTemplate = getDefaultPersuratanTemplate('formulir-ijazah');
+      let complete = String(template || defaultTemplate);
+      const extractSection = (startMarker, endMarker) => {
+        const start = defaultTemplate.search(startMarker);
+        if (start < 0) return '';
+        const end = endMarker ? defaultTemplate.search(endMarker) : defaultTemplate.length;
+        return end > start ? defaultTemplate.slice(start, end < 0 ? defaultTemplate.length : end) : defaultTemplate.slice(start);
+      };
+      const hasA = /A\.\s*IDENTITAS MAHASISWA/i.test(complete);
+      const hasB = /B\.\s*PERSYARATAN YANG DISERAHKAN/i.test(complete);
+      const hasC = /C\.\s*PERNYATAAN/i.test(complete);
+      if (!hasA) {
+        const titleEnd = complete.search(/<h3/i);
+        complete = titleEnd > 0
+          ? `${complete.slice(0, titleEnd)}${extractSection(/<h3[^>]*>\s*<strong>A\.\s*IDENTITAS MAHASISWA/i, /<h3[^>]*>\s*<strong>B\.\s*PERSYARATAN YANG DISERAHKAN/i)}${complete.slice(titleEnd)}`
+          : `${extractSection(/<h2[^>]*>/i, /<h3[^>]*>\s*<strong>A\./i)}${extractSection(/<h3[^>]*>\s*<strong>A\.\s*IDENTITAS MAHASISWA/i, /<h3[^>]*>\s*<strong>B\.\s*PERSYARATAN YANG DISERAHKAN/i)}${complete}`;
+      }
+      if (!hasB) {
+        const cIndex = complete.search(/<h3[^>]*>\s*<strong>C\.\s*PERNYATAAN/i);
+        const sectionB = extractSection(/<h3[^>]*>\s*<strong>B\.\s*PERSYARATAN YANG DISERAHKAN/i, /<div[^>]*break-before:page|<h3[^>]*>\s*<strong>C\.\s*PERNYATAAN/i);
+        if (cIndex >= 0) complete = `${complete.slice(0, cIndex)}${sectionB}${complete.slice(cIndex)}`;
+        else complete += sectionB;
+      }
+      if (!hasC) {
+        const sectionC = extractSection(/<div[^>]*break-before:page|<h3[^>]*>\s*<strong>C\.\s*PERNYATAAN/i, null);
+        complete += sectionC;
+      }
+      return complete;
+    }
+
     function getPersuratanTemplate(slug) {
       let template = String(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug));
       if (slug === 'formulir-ijazah') {
         const hasIdentity = /A\.\s*IDENTITAS MAHASISWA/i.test(template);
         const hasRequirements = /B\.\s*PERSYARATAN YANG DISERAHKAN/i.test(template);
         const hasStatement = /C\.\s*PERNYATAAN/i.test(template);
-        if (!hasIdentity || !hasRequirements || !hasStatement) template = getDefaultPersuratanTemplate(slug);
+        if (!hasIdentity || !hasRequirements || !hasStatement) template = ensureCompletePersuratanIjazahTemplate(template);
         template = template
           .replace(/<h1[^>]*>\s*<strong>UNIVERSITAS ISLAM TASIKMALAYA<\/strong>\s*<\/h1>/gi, '')
           .replace(/\[x\]\s*Ada/gi, 'Ada')
@@ -2217,9 +2248,7 @@
       if (!editor || !preview || !currentPersuratanSlug) return;
       const isIjazah = currentPersuratanSlug === 'formulir-ijazah';
       let template = editor.innerHTML;
-      if (isIjazah && (!/A\.\s*IDENTITAS MAHASISWA/i.test(template) || !/B\.\s*PERSYARATAN YANG DISERAHKAN/i.test(template) || !/C\.\s*PERNYATAAN/i.test(template))) {
-        template = getDefaultPersuratanTemplate(currentPersuratanSlug);
-      }
+      if (isIjazah) template = ensureCompletePersuratanIjazahTemplate(template);
       const values = isIjazah
         ? getPersuratanPlaceholderValues(currentPersuratanSlug, { nama: 'ANNIDA OKTAVIYANTI RAMADANI', namaLengkap: 'ANNIDA OKTAVIYANTI RAMADANI', nim: '23101029', nomor: getNextPersuratanNumber(currentPersuratanSlug), tanggalPernyataan: new Date().toISOString().slice(0, 10) })
         : getPersuratanPlaceholderValues(currentPersuratanSlug, { nama: 'Nama Mahasiswa', nim: 'NIM', nomor: getNextPersuratanNumber(currentPersuratanSlug) });
@@ -2254,7 +2283,7 @@
       if (!record) return;
       const values = getPersuratanPlaceholderValues(slug, record);
       const body = resolvePersuratanTemplate(slug === 'formulir-ijazah'
-        ? getPersuratanTemplate('formulir-ijazah')
+        ? ensureCompletePersuratanIjazahTemplate(getPersuratanTemplate('formulir-ijazah'))
         : (persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug)), values);
       const content = slug === 'formulir-ijazah'
         ? `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Formulir Ijazah')}</title><style>@page{size:A4;margin:12mm 14mm 15mm}body{font-family:'Times New Roman',serif;color:#111;font-size:9pt;line-height:1.25;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;margin-bottom:4mm;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:170mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}</style></head><body><main>${renderKopHtml()}${body}</main></body></html>`
@@ -2612,7 +2641,7 @@
       const record = (appData.ijazah || []).find(item => String(item.id) === String(recordId));
       if (!record) return;
       const values = getPersuratanPlaceholderValues('formulir-ijazah', { ijazahId: record.id, nama: record.nama, namaLengkap: record.namaLengkap, nim: record.nim });
-      const body = resolvePersuratanTemplate(getPersuratanTemplate('formulir-ijazah'), values);
+      const body = resolvePersuratanTemplate(ensureCompletePersuratanIjazahTemplate(getPersuratanTemplate('formulir-ijazah')), values);
       const content = `<!doctype html><html><head><meta charset="utf-8"><title>Formulir Permohonan Ijazah</title><style>@page{size:A4;margin:12mm 14mm 15mm}html,body{background:#fff!important;color:#111;font-family:'Times New Roman',serif;font-size:9pt;line-height:1.25}.document-page{background:#fff!important;max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}</style></head><body>${renderKopHtml()}${body}</body></html>`;
       if (format === 'word') {
         const blob = new Blob(['\ufeff', content], { type: 'application/msword;charset=utf-8' });
