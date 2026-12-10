@@ -9153,6 +9153,9 @@
       if (nameInput) nameInput.value = String(student.nama || '');
       if (nimInput) nimInput.value = String(student.nim || '');
       hideAutocompleteDropdown(`${prefix}-nama-list`);
+      if (prefix === 'public-workflow') {
+        window.requestAnimationFrame(() => applyPublicUjikomIjazahAutoFill(student.nim, false));
+      }
       if (prefix === 'public-workflow') saveGenericPublicDraft('ujikom');
     }
 
@@ -9207,6 +9210,46 @@
       return `<label for="${id}" class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}<input id="${id}" ${dateExtra} ${numberExtra} value="${htmlEscape(value)}" ${extra} class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"></label>`;
     }
 
+    let ujikomIjazahAutoFillNim = '';
+
+    function getMasterStudentByNim(nim) {
+      const normalizedNim = normalizeStudentNim(nim);
+      if (!normalizedNim) return null;
+      return (appData.mahasiswaAktif || []).find(student => normalizeStudentNim(student.nim) === normalizedNim)
+        || (kknStudentsCache || []).find(student => normalizeStudentNim(student.nim) === normalizedNim)
+        || null;
+    }
+
+    function getMasterStudentIjazahIdentity(nim) {
+      const student = getMasterStudentByNim(nim);
+      if (!student) return null;
+      const namaLengkap = String(student.namaLengkap || student.namaLengkapIjazah || student.nama_lengkap || student.namaLengkapMahasiswa || student.nama || student.name || '').trim();
+      const tempatLahir = String(student.tempatLahir || student.tempat_lahir || student.tempat || '').trim();
+      const tanggalLahir = normalizeStudentBirthDate(student.tanggalLahir || student.tanggal_lahir || student.tglLahir || student.birthDate || '');
+      const namaIbu = String(student.namaIbuKandung || student.nama_ibu_kandung || student.ibuKandung || student.namaIbu || student.nama_ibu || '').trim();
+      return { namaLengkap, tempatLahir, tanggalLahir, namaIbu };
+    }
+
+    function applyPublicUjikomIjazahAutoFill(nim, force = false) {
+      const normalizedNim = normalizeStudentNim(nim);
+      if (!normalizedNim) return;
+      const identity = getMasterStudentIjazahIdentity(normalizedNim);
+      if (!identity) return;
+      const nimChanged = ujikomIjazahAutoFillNim && ujikomIjazahAutoFillNim !== normalizedNim;
+      ujikomIjazahAutoFillNim = normalizedNim;
+      const fields = [
+        ['public-ijazah-namaLengkap', identity.namaLengkap],
+        ['public-ijazah-tempatLahir', identity.tempatLahir],
+        ['public-ijazah-tanggalLahir', identity.tanggalLahir],
+        ['public-ijazah-namaIbu', identity.namaIbu]
+      ];
+      fields.forEach(([id, value]) => {
+        const input = document.getElementById(id);
+        if (!input || !value) return;
+        if (force || nimChanged || !String(input.value || '').trim()) input.value = value;
+      });
+    }
+
     function renderPublicUjikomIjazahPanel(draft = {}) {
       return `<div id="public-ujikom-ijazah-panel" class="${publicUjikomIjazahFormOpen ? '' : 'hidden'} sm:col-span-2 space-y-4 rounded-xl border border-emerald-200 bg-[#f7fcf9] p-4"><div><p class="font-display text-sm font-bold text-emerald-950">Formulir Permohonan Ijazah</p><p class="mt-1 text-[11px] text-slate-600">Lengkapi seluruh identitas dan unggah kelima berkas wajib.</p></div><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${renderPublicUjikomIjazahField('Nama Lengkap (Sesuai Ijazah Terakhir)', 'public-ijazah-namaLengkap', 'text', draft.namaLengkap || '')}${renderPublicUjikomIjazahField('Tempat', 'public-ijazah-tempatLahir', 'text', draft.tempatLahir || '')}${renderPublicUjikomIjazahField('Tanggal Lahir', 'public-ijazah-tanggalLahir', 'date', draft.tanggalLahir || '')}${renderPublicUjikomIjazahField('Nomor HP / WA', 'public-ijazah-noHp', 'number', draft.noHp || '')}${renderPublicUjikomIjazahField('Nomor Induk Kependudukan', 'public-ijazah-nik', 'number', draft.nik || '')}${renderPublicUjikomIjazahField('Nama Ibu Kandung', 'public-ijazah-namaIbu', 'text', draft.namaIbu || '')}<label for="public-ijazah-alamatKtp" class="block text-xs font-semibold text-slate-600 sm:col-span-2">Alamat Sesuai KTP<textarea id="public-ijazah-alamatKtp" aria-required="true" rows="2" class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500">${htmlEscape(draft.alamatKtp || '')}</textarea></label><label for="public-ijazah-alamatDomisili" class="block text-xs font-semibold text-slate-600 sm:col-span-2">Alamat Domisili<textarea id="public-ijazah-alamatDomisili" aria-required="true" rows="2" class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500">${htmlEscape(draft.alamatDomisili || '')}</textarea></label></div><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${publicUjikomIjazahUploadFields.map(([key, label]) => { const file = publicUjikomIjazahFiles[key]; return `<div class="rounded-xl border border-slate-200 bg-white p-3"><label for="public-ijazah-file-${key}" class="block text-xs font-semibold text-slate-600">${htmlEscape(label)} <span class="block mt-1 font-normal text-rose-600">Wajib JPG / PNG, maks. 500 KB</span><input id="public-ijazah-file-${key}" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/jpg,image/png" aria-required="true" onchange="handlePublicUjikomIjazahFile(this,'${key}')" class="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"></label><p id="public-ijazah-file-${key}-name" class="mt-2 break-all text-[11px] ${file ? 'text-emerald-800' : 'text-slate-500'}">${htmlEscape(file ? `${file.name} • ${formatUjikomFileSize(file.size)}` : 'Belum ada file dipilih.')}</p>${file ? `<img src="${htmlEscape(file.data)}" alt="Pratinjau ${htmlEscape(label)}" class="mt-2 h-24 w-24 rounded-lg border border-slate-200 object-contain bg-slate-50">` : ''}</div>`; }).join('')}</div></div>`;
     }
@@ -9214,6 +9257,10 @@
     function togglePublicUjikomIjazahPanel() {
       publicUjikomIjazahFormOpen = !publicUjikomIjazahFormOpen;
       document.getElementById('public-ujikom-ijazah-panel')?.classList.toggle('hidden', !publicUjikomIjazahFormOpen);
+      if (publicUjikomIjazahFormOpen) {
+        const nim = document.getElementById('public-workflow-nim')?.value || '';
+        window.requestAnimationFrame(() => applyPublicUjikomIjazahAutoFill(nim, false));
+      }
     }
 
     function handlePublicUjikomIjazahFile(input, key) {
@@ -9976,6 +10023,9 @@
       }
       stylePublicPortalActions(mainContent);
       refreshIcons();
+      if (dataKey === 'ujikom') {
+        window.requestAnimationFrame(() => applyPublicUjikomIjazahAutoFill(document.getElementById('public-workflow-nim')?.value || '', false));
+      }
     }
 
     function saveGenericPublicDraft(dataKey) {
