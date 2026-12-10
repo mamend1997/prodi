@@ -2577,7 +2577,7 @@
         : getPersuratanPlaceholderValues(currentPersuratanSlug, { nama: 'Nama Mahasiswa', nim: 'NIM', nomor: getNextPersuratanNumber(currentPersuratanSlug) });
       if (isUjikomSuratTugasSlug(currentPersuratanSlug)) {
         values = { ...values,
-          penguji_name: 'Nama Penguji', penguji_nuptk: '0000000000', hari_tanggal_pelaksanaan: new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), tempat_pelaksanaan: 'Gedung Fakultas Tarbiyah', daftar_mahasiswa_nim: '<tr><td style="width:12mm;border:1px solid #111;padding:1.5mm;text-align:center">1</td><td style="width:48%;border:1px solid #111;padding:1.5mm">Nama Mahasiswa</td><td style="width:38%;border:1px solid #111;padding:1.5mm;text-align:center">0000000000</td></tr>', nama_dekan: prodiIdentity.namaDekan || 'Dekan Fakultas Tarbiyah', nuptk_dekan: prodiIdentity.nuptkDekan || '-', tanda_tangan_dekan: prodiIdentity.tandaTanganDekan || ''
+          penguji_name: 'Nama Penguji', penguji_nuptk: '0000000000', hari_tanggal_pelaksanaan: new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), tempat_pelaksanaan: 'Gedung Fakultas Tarbiyah', daftar_mahasiswa_nim: '<tr><td style="width:12mm;border:1px solid #111;padding:1.5mm;text-align:center">1</td><td style="width:48%;border:1px solid #111;padding:1.5mm">Nama Mahasiswa</td><td style="width:38%;border:1px solid #111;padding:1.5mm;text-align:center">0000000000</td></tr>', nama_dekan: prodiIdentity.namaDekan || 'Dekan Fakultas Tarbiyah', nuptk_dekan: prodiIdentity.nuptkDekan || '-', tanda_tangan_dekan: prodiIdentity.tandaTanganDekan || '', tanggal_surat: `Tasikmalaya, ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`
         };
       }
       preview.innerHTML = resolvePersuratanTemplate(template, values);
@@ -2707,6 +2707,7 @@
           group.nomorSurat = String(edit.nomorSurat || '').trim();
           group.tanggal = String(edit.tanggal || group.tanggal || '').trim();
           group.tempat = String(edit.tempat || '').trim();
+          group.lokasiPernyataan = String(edit.lokasiPernyataan || '').trim();
           group.examinerName = String(edit.examinerName || group.examinerName).trim();
           group.nuptk = String(edit.nuptk || group.nuptk || '').trim();
           group.signatoryName = String(edit.signatoryName || '').trim();
@@ -3265,7 +3266,7 @@
       if (!group) return;
       document.getElementById('modal-title').textContent = `Atur Tempat & Tanggal · ${group.roleLabel} · Gelombang ${group.gelombang}`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="map-pin" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Nomor Surat<input id="ujikom-st-edit-number" value="${htmlEscape(group.nomorSurat || getNextPersuratanNumber(slug))}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Hari / Tanggal<input id="ujikom-st-edit-date" type="date" value="${htmlEscape(group.tanggal || '')}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Tempat Pelaksanaan<input id="ujikom-st-edit-location" value="${htmlEscape(group.tempat || campusIdentity.address || prodiIdentity.address || '')}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label></div><p class="mt-3 text-[11px] leading-relaxed text-slate-500">Nama dan NUPTK penguji otomatis mengikuti data Uji Komprehensif. Nama dan NUPTK Dekan mengikuti Identitas Prodi pada Tahun Akademik aktif.</p>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Nomor Surat<input id="ujikom-st-edit-number" value="${htmlEscape(group.nomorSurat || getNextPersuratanNumber(slug))}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Lokasi / Kota Pernyataan<input id="ujikom-st-edit-statement-city" value="${htmlEscape(group.lokasiPernyataan || 'Tasikmalaya')}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" placeholder="Contoh: Tasikmalaya"></label><label class="block text-xs font-semibold text-slate-600">Tanggal<input id="ujikom-st-edit-date" type="date" value="${htmlEscape(group.tanggal || '')}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Tempat Pelaksanaan<input id="ujikom-st-edit-location" value="${htmlEscape(group.tempat || campusIdentity.address || prodiIdentity.address || '')}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label></div><p class="mt-3 text-[11px] leading-relaxed text-slate-500">Nama dan NUPTK penguji otomatis mengikuti data Uji Komprehensif. Nama dan NUPTK Dekan mengikuti Identitas Prodi pada Tahun Akademik aktif.</p>`;
       document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveUjikomSuratTugasEdit('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2 text-xs font-semibold text-white">Simpan Perubahan</button>`;
       showModalElement();
       refreshIcons();
@@ -3282,6 +3283,7 @@
         nomorSurat: document.getElementById('ujikom-st-edit-number')?.value.trim() || '',
         tanggal: document.getElementById('ujikom-st-edit-date')?.value.trim() || group.tanggal,
         tempat: document.getElementById('ujikom-st-edit-location')?.value.trim() || '',
+        lokasiPernyataan: document.getElementById('ujikom-st-edit-statement-city')?.value.trim() || 'Tasikmalaya',
         examinerName: group.examinerName,
         nuptk: group.nuptk || '',
         signatoryName: prodiIdentity.namaDekan || group.signatoryName || '',
@@ -3343,8 +3345,8 @@
         ? `<img src="${htmlEscape(signatorySignature)}" alt="Tanda tangan ${htmlEscape(signatoryName)}" class="signature-image">`
         : '';
       const nomor = String(group.nomorSurat || getNextPersuratanNumber(slug)).trim();
-      const today = formatPplDateForDisplay(new Date().toISOString().slice(0, 10));
-      const city = 'Tasikmalaya';
+      const statementDate = dateText !== 'Tanggal belum ditentukan' ? dateText : formatPplDateForDisplay(new Date().toISOString().slice(0, 10));
+      const city = String(group.lokasiPernyataan || 'Tasikmalaya').trim();
       const students = group.students.map((student, index) => `<tr><td style="width:12mm;border:1px solid #111;padding:1.5mm;text-align:center">${index + 1}</td><td style="width:48%;border:1px solid #111;padding:1.5mm;text-align:left">${htmlEscape(student.nama || '-')}</td><td style="width:38%;border:1px solid #111;padding:1.5mm;text-align:center">${htmlEscape(student.nim || '-')}</td></tr>`).join('');
       const examinerNuptk = String(group.nuptk || '').trim();
       const signature = `<div class="signature-block"><p>${htmlEscape(city)}, ${htmlEscape(today)}</p><p>Dekan Fakultas Tarbiyah,</p><div class="signature-space">${signatureImage}</div><p>${htmlEscape(signatoryName)}<br>NUPTK ${htmlEscape(signatoryNuptk || '-')}</p></div>`;
@@ -3358,7 +3360,7 @@
         tempat_pelaksanaan: location,
         nama_kampus: campusIdentity.name || 'IAI Tasikmalaya',
         nama_prodi: prodiIdentity.name || prodiIdentity.faculty || 'Pendidikan',
-        tanggal_surat: `${city}, ${today}`,
+        tanggal_surat: `${city}, ${statementDate}`,
         nama_dekan: signatoryName,
         nuptk_dekan: signatoryNuptk || '-',
         tanda_tangan_dekan: signatorySignature,
