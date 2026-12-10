@@ -993,7 +993,7 @@ app.get('/api/app-state/:key', async (req, res) => {
     if (!key) return res.status(400).json({ message: 'Tahun akademik untuk state ini tidak valid.' });
     const row = await get('SELECT value FROM app_state WHERE key = ?', [key]);
     const value = row ? JSON.parse(row.value) : null;
-    const allowedWorkflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir'];
+    const allowedWorkflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
     const requestedKeys = String(req.query.keys || '').split(',').filter(key => allowedWorkflowKeys.includes(key));
     res.json(requestedKeys.length && value && typeof value === 'object'
       ? Object.fromEntries(requestedKeys.map(key => [key, value[key]]))
