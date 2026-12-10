@@ -586,6 +586,11 @@
     }
     .surat-tugas-table-default td:first-child,
     .surat-tugas-table-default th:first-child { text-align: center; }
+    #persuratan-template-editor .surat-tugas-signature div[style],
+    #persuratan-template-preview .surat-tugas-signature div[style],
+    #pundak-print-container .surat-tugas-signature div[style] {
+      height: 38mm !important;
+    }
 
     .persuratan-page-break {
       position: relative;
@@ -2128,11 +2133,35 @@
       return `${title}${identity}${requirements}${statement}`;
     }
 
+    function normalizeUjikomSuratTugasTemplate(template) {
+      let normalized = String(template || '');
+      normalized = normalized.replace(/<h2\b([^>]*)>([\s\S]*?Lampiran Surat Tugas[\s\S]*?)<\/h2>/gi, (match, attributes, content) => {
+        let newAttributes = attributes;
+        if (/\bstyle\s*=\s*["']/i.test(newAttributes)) {
+          newAttributes = newAttributes.replace(/(\bstyle\s*=\s*)(["'])([^"']*)(\2)/i, (styleMatch, prefix, quote, css) => {
+            const cleaned = css.replace(/text-align\s*:\s*(?:center|right|justify)/gi, 'text-align:left');
+            return `${prefix}${quote}${cleaned}${quote}`;
+          });
+          if (!/text-align\s*:\s*left/i.test(newAttributes)) newAttributes = newAttributes.replace(/\bstyle\s*=\s*(["'])([^"']*)\1/i, (styleMatch, quote, css) => `style=${quote}${css.replace(/;?\s*$/, '')};text-align:left${quote}`);
+        } else {
+          newAttributes += ' style="text-align:left"';
+        }
+        return `<h2${newAttributes}>${content}</h2>`;
+      });
+      normalized = normalized.replace(/{{\s*daftar_mahasiswa_nim\s*}}/gi, '');
+      normalized = normalized.replace(/<table\b([^>]*class="[^"]*surat-tugas-table-default[^"]*"[^>]*)>([\s\S]*?)<\/table>/gi, (table, attributes, inner) => {
+        const theadMatch = inner.match(/<thead\b[^>]*>[\s\S]*?<\/thead>/i);
+        const thead = theadMatch?.[0] || '<thead><tr><th style="width:12mm;border:1px solid #111;padding:2mm;text-align:center">No</th><th style="width:48%;border:1px solid #111;padding:2mm;text-align:center">Nama Mahasiswa</th><th style="width:38%;border:1px solid #111;padding:2mm;text-align:center">NIM</th></tr></thead>';
+        return `<table${attributes}>${thead}<tbody>{{daftar_mahasiswa_nim}}</tbody></table>`;
+      });
+      return normalized;
+    }
+
     function getPersuratanTemplate(slug) {
       let template = String(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug));
       if (isUjikomSuratTugasSlug(slug) && (!template.includes('surat-tugas-default') || !template.includes('{{kop_surat}}') || template.includes('>Prodi</th>') || template.includes('surat-tugas-signature" style="width:78mm;') && template.includes('text-align:right'))) template = getDefaultPersuratanTemplate(slug);
       if (isUjikomSuratTugasSlug(slug)) {
-        template = template.replace(/(<h2\b[^>]*style="[^"]*?)text-align:center([^\"]*"[^>]*>\s*<em>\s*<strong>\s*Lampiran Surat Tugas)/gi, '$1text-align:left$2');
+        template = normalizeUjikomSuratTugasTemplate(template);
       }
       if (slug === 'formulir-ijazah') {
         template = normalizePersuratanIjazahTemplate(template);
@@ -2572,17 +2601,17 @@
       resolved = resolved.replace(/{{\s*tanda_tangan_dekan\s*}}/gi, () => {
         const signature = String(values.tanda_tangan_dekan || '').trim();
         if (!/^data:image\/\w+;base64,/i.test(signature)) return '';
-        return `<img src="${htmlEscape(signature)}" alt="Tanda tangan Dekan" style="display:block;width:auto;height:auto;max-width:180px;max-height:72px;margin:0 auto 2mm;object-fit:contain;background:#ffffff">`;
+        return `<img src="${htmlEscape(signature)}" alt="Tanda tangan Dekan" style="display:block;width:auto;height:auto;max-width:240px;max-height:105px;margin:0 auto 2mm;object-fit:contain;background:#ffffff">`;
       });
       resolved = resolved.replace(/{{\s*tanda_tangan_kaprodi\s*}}/gi, () => {
         const signature = String(values.tanda_tangan_kaprodi || '').trim();
         if (!/^data:image\/(png|jpe?g|webp|svg\+xml);base64,/i.test(signature) && !/^data:image\/svg\+xml,/i.test(signature)) return '';
-        return `<img src="${htmlEscape(signature)}" alt="Tanda tangan Kaprodi" style="display:block;width:auto;height:auto;max-width:180px;max-height:72px;margin:0 auto 2mm;object-fit:contain;background:#ffffff">`;
+        return `<img src="${htmlEscape(signature)}" alt="Tanda tangan Kaprodi" style="display:block;width:auto;height:auto;max-width:240px;max-height:105px;margin:0 auto 2mm;object-fit:contain;background:#ffffff">`;
       });
       resolved = resolved.replace(/{{\s*tanda_tangan_mahasiswa\s*}}/gi, () => {
         const signature = String(values.tanda_tangan_mahasiswa || '').trim();
         if (!/^data:image\/png;base64,/i.test(signature)) return '';
-        return `<img src="${htmlEscape(signature)}" alt="Tanda tangan mahasiswa" style="display:block;width:auto;height:auto;max-width:180px;max-height:72px;margin:0 auto 2mm;object-fit:contain;background:#ffffff">`;
+        return `<img src="${htmlEscape(signature)}" alt="Tanda tangan mahasiswa" style="display:block;width:auto;height:auto;max-width:240px;max-height:105px;margin:0 auto 2mm;object-fit:contain;background:#ffffff">`;
       });
       resolved = resolved.replace(/{{\s*daftar_mahasiswa_nim\s*}}/gi, () => String(values.daftar_mahasiswa_nim || '').trim());
       return resolved.replace(/{{\s*([a-z0-9_]+)\s*}}/gi, (token, key) => htmlEscape(values[key] ?? token));
@@ -2595,6 +2624,7 @@
       const isIjazah = currentPersuratanSlug === 'formulir-ijazah';
       let template = editor.innerHTML;
       if (isIjazah) template = ensureCompletePersuratanIjazahTemplate(template);
+      if (isUjikomSuratTugasSlug(currentPersuratanSlug)) template = normalizeUjikomSuratTugasTemplate(template);
       let values = isIjazah
         ? getPersuratanPlaceholderValues(currentPersuratanSlug, { nama: 'ANNIDA OKTAVIYANTI RAMADANI', namaLengkap: 'ANNIDA OKTAVIYANTI RAMADANI', nim: '23101029', nomor: getNextPersuratanNumber(currentPersuratanSlug), tanggalPernyataan: new Date().toISOString().slice(0, 10) })
         : getPersuratanPlaceholderValues(currentPersuratanSlug, { nama: 'Nama Mahasiswa', nim: 'NIM', nomor: getNextPersuratanNumber(currentPersuratanSlug) });
@@ -3375,6 +3405,7 @@
       const signature = `<div class="signature-block"><p>${htmlEscape(city)}, ${htmlEscape(statementDate)}</p><p>Dekan Fakultas Tarbiyah,</p><div class="signature-space">${signatureImage}</div><p>${htmlEscape(signatoryName)}<br>NUPTK ${htmlEscape(signatoryNuptk || '-')}</p></div>`;
       let savedTemplate = persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug);
       if (isUjikomSuratTugasSlug(slug) && (!String(savedTemplate).includes('surat-tugas-default') || !String(savedTemplate).includes('{{kop_surat}}') || String(savedTemplate).includes('>Prodi</th>') || String(savedTemplate).includes('surat-tugas-signature" style="width:78mm;') && String(savedTemplate).includes('text-align:right'))) savedTemplate = getDefaultPersuratanTemplate(slug);
+      if (isUjikomSuratTugasSlug(slug)) savedTemplate = normalizeUjikomSuratTugasTemplate(savedTemplate);
       const templateValues = {
         nomor_surat: nomor,
         penguji_name: group.examinerName,
@@ -3394,7 +3425,7 @@
       const formatSettings = getActivePersuratanFormatSettings(slug);
       const pageMargin = `${formatSettings.margins.top}mm ${formatSettings.margins.right}mm ${formatSettings.margins.bottom}mm ${formatSettings.margins.left}mm`;
       const pageSize = `A4 ${formatSettings.orientation === 'landscape' ? 'landscape' : 'portrait'}`;
-      return `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat Tugas')}</title><style>@page{size:${pageSize};margin:${pageMargin}}*{box-sizing:border-box}html,body{background:#fff!important;color:#111;font-family:'${formatSettings.fontFamily}',serif;font-size:${formatSettings.fontSize}pt;line-height:1.45}body{margin:0}.surat-tugas-document{max-width:174mm;margin:0 auto;background:#fff}.document-section{background:#fff!important}.document-section h1,.document-section h2{margin:0;text-align:center;text-decoration:underline;font-size:15pt;font-weight:bold}.document-section h1{margin-bottom:2mm}.document-section h2{margin-bottom:2mm}.document-section>p.document-number{text-align:center;margin:0 0 2.9em}.document-section>p{margin:4mm 0;text-align:justify}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:174mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.examiner-table,.schedule-table{width:100%;border-collapse:collapse;margin:3mm 0}.examiner-table th,.schedule-table th{width:28mm;text-align:left;font-weight:normal;vertical-align:top}.examiner-table td,.schedule-table td{padding:0;vertical-align:top}.examiner-table td:nth-child(2),.schedule-table td:nth-child(2){width:5mm;text-align:center}.examiner-table td.examiner-value{font-weight:normal}.examiner-role{margin:4mm 0 5mm!important;font-weight:normal}.attachment-table{width:100%;border-collapse:collapse;margin:8mm 0 5mm}.attachment-table th,.attachment-table td{border:1px solid #111;padding:2mm;vertical-align:top;font-weight:normal}.attachment-table th{text-align:center;font-weight:bold}.attachment-table td:first-child{text-align:center;width:10mm}.attachment-table td:nth-child(3){width:28mm}.attachment-table td:nth-child(4){width:42mm}.page-break{height:0;break-after:page;page-break-after:always}.surat-tugas-attachment{break-before:page;page-break-before:always}.signature-block{width:78mm;margin:10mm 0 0 auto;text-align:left;break-inside:avoid;page-break-inside:avoid}.signature-block p{margin:2mm 0;text-align:left}.signature-space{height:32mm;display:flex;align-items:flex-end;justify-content:flex-start}.signature-image{display:block;width:auto;max-width:45mm;max-height:25mm;margin:0 0 2mm;object-fit:contain}.signature-block,.signature-block *{border:0!important;outline:0!important;box-shadow:none!important;background:#fff!important}</style></head><body><article class="surat-tugas-document">${body}</article></body></html>`;
+      return `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat Tugas')}</title><style>@page{size:${pageSize};margin:${pageMargin}}*{box-sizing:border-box}html,body{background:#fff!important;color:#111;font-family:'${formatSettings.fontFamily}',serif;font-size:${formatSettings.fontSize}pt;line-height:1.45}body{margin:0}.surat-tugas-document{max-width:174mm;margin:0 auto;background:#fff}.document-section{background:#fff!important}.document-section h1,.document-section h2{margin:0;text-align:center;text-decoration:underline;font-size:15pt;font-weight:bold}.document-section h1{margin-bottom:2mm}.document-section h2{margin-bottom:2mm}.document-section>p.document-number{text-align:center;margin:0 0 2.9em}.document-section>p{margin:4mm 0;text-align:justify}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:174mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.examiner-table,.schedule-table{width:100%;border-collapse:collapse;margin:3mm 0}.examiner-table th,.schedule-table th{width:28mm;text-align:left;font-weight:normal;vertical-align:top}.examiner-table td,.schedule-table td{padding:0;vertical-align:top}.examiner-table td:nth-child(2),.schedule-table td:nth-child(2){width:5mm;text-align:center}.examiner-table td.examiner-value{font-weight:normal}.examiner-role{margin:4mm 0 5mm!important;font-weight:normal}.attachment-table{width:100%;border-collapse:collapse;margin:8mm 0 5mm}.attachment-table th,.attachment-table td{border:1px solid #111;padding:2mm;vertical-align:top;font-weight:normal}.attachment-table th{text-align:center;font-weight:bold}.attachment-table td:first-child{text-align:center;width:10mm}.attachment-table td:nth-child(3){width:28mm}.attachment-table td:nth-child(4){width:42mm}.page-break{height:0;break-after:page;page-break-after:always}.surat-tugas-attachment{break-before:page;page-break-before:always}.signature-block{width:78mm;margin:10mm 0 0 auto;text-align:left;break-inside:avoid;page-break-inside:avoid}.signature-block p{margin:2mm 0;text-align:left}.signature-space{height:38mm;display:flex;align-items:flex-end;justify-content:flex-start}.signature-image{display:block;width:auto;max-width:70mm;max-height:35mm;margin:0 0 2mm;object-fit:contain}.signature-block,.signature-block *{border:0!important;outline:0!important;box-shadow:none!important;background:#fff!important}</style></head><body><article class="surat-tugas-document">${body}</article></body></html>`;
     }
 
     function downloadUjikomSuratTugas(slug, groupId, format) {
