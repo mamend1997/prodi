@@ -630,6 +630,14 @@
       #pundak-print-container table.doc-table td,
       #pundak-print-container table.doc-table th { vertical-align: top; }
       #pundak-print-container table.doc-table tbody td:nth-child(2) { text-align: left !important; vertical-align: top; padding: 2.5mm !important; }
+      #pundak-print-container .ijazah-print-document { background: #ffffff !important; color: #111; font-family: 'Times New Roman', serif; }
+      #pundak-print-container .ijazah-print-document .ijazah-section-c { break-before: page; page-break-before: always; }
+      #pundak-print-container .ijazah-print-document table,
+      #pundak-print-container .ijazah-print-document tr,
+      #pundak-print-container .ijazah-print-document .ijazah-signature-block { break-inside: avoid; page-break-inside: avoid; }
+      #pundak-print-container .ijazah-print-document table.signature-table,
+      #pundak-print-container .ijazah-print-document table.signature-table th,
+      #pundak-print-container .ijazah-print-document table.signature-table td { border: 0 !important; outline: 0 !important; box-shadow: none !important; }
     }
     .document-kop { display: grid; grid-template-columns: 80px 1fr; align-items: center; min-height: 80px; text-align: center; break-inside: avoid; page-break-inside: avoid; }
     .document-kop-logo { width: 80px; height: 80px; }
@@ -1982,9 +1990,28 @@
       return complete;
     }
 
+    function normalizePersuratanIjazahTemplate(template) {
+      const complete = ensureCompletePersuratanIjazahTemplate(template);
+      const identityStart = complete.search(/<h3[^>]*>\s*<strong>A\.\s*IDENTITAS MAHASISWA/i);
+      const requirementsStart = complete.search(/<h3[^>]*>\s*<strong>B\.\s*PERSYARATAN YANG DISERAHKAN/i);
+      const statementStart = complete.search(/<div[^>]*break-before:page|<h3[^>]*>\s*<strong>C\.\s*PERNYATAAN/i);
+      if (identityStart < 0 || requirementsStart < 0 || statementStart < 0 || !(identityStart < requirementsStart && requirementsStart < statementStart)) return complete;
+      const title = complete.slice(0, identityStart);
+      const identity = complete.slice(identityStart, requirementsStart);
+      const requirements = complete.slice(requirementsStart, statementStart);
+      let statement = complete.slice(statementStart);
+      statement = statement.replace(/<div([^>]*break-before:page[^>]*)>/i, (match, attributes) => {
+        if (/\bclass=/i.test(attributes)) return match.replace(/class=(['"])(.*?)\1/i, (classMatch, quote, classes) => `class=${quote}${classes} ijazah-section-c${quote}`);
+        return `<div${attributes} class="ijazah-section-c">`;
+      });
+      if (!/ijazah-section-c/i.test(statement)) statement = statement.replace(/<h3([^>]*)>/i, '<h3$1 class="ijazah-section-c">');
+      return `${title}${identity}${requirements}${statement}`;
+    }
+
     function getPersuratanTemplate(slug) {
       let template = String(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug));
       if (slug === 'formulir-ijazah') {
+        template = normalizePersuratanIjazahTemplate(template);
         const hasIdentity = /A\.\s*IDENTITAS MAHASISWA/i.test(template);
         const hasRequirements = /B\.\s*PERSYARATAN YANG DISERAHKAN/i.test(template);
         const hasStatement = /C\.\s*PERNYATAAN/i.test(template);
@@ -1995,8 +2022,8 @@
           .replace(/\[\s*\]\s*Tidak/gi, 'Belum Upload')
           .replace(/<tr[^>]*><td[^>]*>Tempat \/ Tanggal Lahir<\/td><td[^>]*>(?:<[^>]+>)?{{tempat_tanggal_lahir}}(?:<\/[^>]+>)?<\/td><\/tr>/gi, '<tr><td style="width:28%;text-align:left;vertical-align:top">Tempat / Tanggal Lahir</td><td style="text-align:left;vertical-align:top;padding:2.5mm">{{tempat_tanggal_lahir}}</td></tr>')
           .replace(/<p\s+style="font-size:10pt(?:;text-align:right)?;margin:18px 0 8px">{{kota_tanggal_pernyataan}}<\/p>/gi, '<p style="font-size:10pt;text-align:center;margin:18px 0 8px">{{kota_tanggal_pernyataan}}</p>')
-          .replace(/<table\s+[^>]*>[\s\S]*?Mengetahui,[\s\S]*?Pemohon,[\s\S]*?<\/table>/gi, '<table class="signature-table" style="width:100%;margin-top:8px;table-layout:fixed;border-collapse:collapse;border:0;outline:0;background:#ffffff;font-size:10pt"><tr><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Mengetahui,<br><span>Kaprodi {{nama_prodi}}</span><div style="height:29mm;display:flex;align-items:flex-end;justify-content:center">{{tanda_tangan_kaprodi}}</div><strong style="display:block;line-height:1.2">{{nama_kaprodi}}</strong><span style="display:block;line-height:1.2">NIDN. {{nidn_kaprodi}}</span></td><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Pemohon,<div style="height:29mm;display:flex;align-items:flex-end;justify-content:center">{{tanda_tangan_mahasiswa}}</div><strong style="display:block;line-height:1.2">{{nama_ijazah}}</strong><span style="display:block;line-height:1.2">NIM. {{nim}}</span></td></tr></table>')
-          .replace(/<table\s+style="width:100%;margin-top:12px;font-size:10pt"[^>]*>\s*<tr><td style="width:50%;text-align:center">Mengetahui,<br>Kaprodi {{nama_prodi}}<br><br><br><strong>{{nama_penandatangan}}<\/strong><\/td><td style="width:50%;text-align:center">Pemohon,<br><br><br><strong>{{nama_ijazah}}<\/strong><\/td><\/tr><\/table>/gi, '<table style="width:100%;margin-top:8px;table-layout:fixed;font-size:10pt"><tr><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Mengetahui,<br>Kaprodi {{nama_prodi}}<div style="height:32mm"></div><strong>{{nama_penandatangan}}</strong></td><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Pemohon,<div style="height:32mm"></div><strong>{{nama_ijazah}}</strong></td></tr></table>');
+          .replace(/<table\b[^>]*>(?:(?!<\/table>)[\s\S])*?Mengetahui,(?:(?!<\/table>)[\s\S])*?Pemohon,(?:(?!<\/table>)[\s\S])*?<\/table>/gi, '<div class="ijazah-signature-block"><table class="signature-table" style="width:100%;margin-top:8px;table-layout:fixed;border-collapse:collapse;border:0;outline:0;background:#ffffff;font-size:10pt"><tr><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Mengetahui,<br><span>Kaprodi {{nama_prodi}}</span><div style="height:29mm;display:flex;align-items:flex-end;justify-content:center">{{tanda_tangan_kaprodi}}</div><strong style="display:block;line-height:1.2">{{nama_kaprodi}}</strong><span style="display:block;line-height:1.2">NIDN. {{nidn_kaprodi}}</span></td><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Pemohon,<div style="height:29mm;display:flex;align-items:flex-end;justify-content:center">{{tanda_tangan_mahasiswa}}</div><strong style="display:block;line-height:1.2">{{nama_ijazah}}</strong><span style="display:block;line-height:1.2">NIM. {{nim}}</span></td></tr></table></div>')
+          .replace(/<table\s+style="width:100%;margin-top:12px;font-size:10pt"[^>]*>\s*<tr><td style="width:50%;text-align:center">Mengetahui,<br>Kaprodi {{nama_prodi}}<br><br><br><strong>{{nama_penandatangan}}<\/strong><\/td><td style="width:50%;text-align:center">Pemohon,<br><br><br><strong>{{nama_ijazah}}<\/strong><\/td><\/tr><\/table>/gi, '<div class="ijazah-signature-block"><table class="signature-table" style="width:100%;margin-top:8px;table-layout:fixed;border-collapse:collapse;border:0;outline:0;background:#ffffff;font-size:10pt"><tr><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Mengetahui,<br>Kaprodi {{nama_prodi}}<div style="height:32mm"></div><strong>{{nama_penandatangan}}</strong></td><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Pemohon,<div style="height:32mm"></div><strong>{{nama_ijazah}}</strong></td></tr></table></div>');
       }
       return template;
     }
@@ -2637,12 +2664,21 @@
       });
     }
 
+    function getActiveFormulirIjazahRecord(recordId) {
+      const activeYear = activeAcademicYear?.id || '';
+      return (appData.ijazah || []).find(item => String(item.id) === String(recordId)
+        && (!activeYear || item.academicYearId === activeYear));
+    }
+
     function downloadPersuratanIjazahDirect(recordId, format) {
-      const record = (appData.ijazah || []).find(item => String(item.id) === String(recordId));
-      if (!record) return;
+      const record = getActiveFormulirIjazahRecord(recordId);
+      if (!record) {
+        showToast('Formulir tidak ditemukan pada Tahun Akademik aktif.', 'warning');
+        return;
+      }
       const values = getPersuratanPlaceholderValues('formulir-ijazah', { ijazahId: record.id, nama: record.nama, namaLengkap: record.namaLengkap, nim: record.nim });
-      const body = resolvePersuratanTemplate(ensureCompletePersuratanIjazahTemplate(getPersuratanTemplate('formulir-ijazah')), values);
-      const content = `<!doctype html><html><head><meta charset="utf-8"><title>Formulir Permohonan Ijazah</title><style>@page{size:A4;margin:12mm 14mm 15mm}html,body{background:#fff!important;color:#111;font-family:'Times New Roman',serif;font-size:9pt;line-height:1.25}.document-page{background:#fff!important;max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}</style></head><body>${renderKopHtml()}${body}</body></html>`;
+      const body = resolvePersuratanTemplate(getPersuratanTemplate('formulir-ijazah'), values);
+      const content = `<!doctype html><html><head><meta charset="utf-8"><title>Formulir Permohonan Ijazah</title><style>@page{size:A4;margin:12mm 14mm 15mm}html,body{background:#fff!important;color:#111;font-family:'Times New Roman',serif;font-size:9pt;line-height:1.25}.ijazah-print-document{background:#fff!important;max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}.ijazah-section-c{break-before:page;page-break-before:always}.ijazah-print-document table,.ijazah-print-document tr,.ijazah-signature-block{break-inside:avoid;page-break-inside:avoid}.signature-table,.signature-table th,.signature-table td{border:0!important;outline:0!important;box-shadow:none!important}h1,h2,h3,p{margin-top:0}</style></head><body><article class="ijazah-print-document">${renderKopHtml()}${body}</article></body></html>`;
       if (format === 'word') {
         const blob = new Blob(['\ufeff', content], { type: 'application/msword;charset=utf-8' });
         const url = URL.createObjectURL(blob);
