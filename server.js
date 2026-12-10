@@ -19,7 +19,7 @@ fs.mkdirSync(dbDirectory, { recursive: true });
 const dbPath = process.env.SQLITE_PATH || process.env.DATABASE_PATH || path.join(dbDirectory, 'pundakprodi.db');
 const db = new sqlite3.Database(dbPath);
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '50mb' }));
 app.disable('x-powered-by');
 
 function run(sql, params = []) {
@@ -999,6 +999,7 @@ app.get('/api/app-state/:key', async (req, res) => {
       ? Object.fromEntries(requestedKeys.map(key => [key, value[key]]))
       : value);
   } catch (error) {
+    console.error('[PundakProdi app-state GET]', key, error);
     res.status(500).json({ message: 'Gagal memuat state.', error: error.message });
   }
 });
@@ -1011,6 +1012,7 @@ app.put('/api/app-state/:key', async (req, res) => {
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [key, JSON.stringify(req.body)]);
     res.json({ ok: true });
   } catch (error) {
+    console.error('[PundakProdi app-state PUT]', key, error);
     res.status(500).json({ message: 'Gagal menyimpan state.', error: error.message });
   }
 });
@@ -1026,6 +1028,22 @@ function resolveAppStateKey(req) {
   const yearId = requestedAcademicYearId(req);
   return yearId ? `${key}:${yearId}` : '';
 }
+
+app.use((error, req, res, next) => {
+  if (error?.type === 'entity.too.large') {
+    console.error('[PundakProdi payload too large]', req.method, req.originalUrl, error.message);
+    return res.status(413).json({ message: 'Ukuran data terlalu besar.', error: error.message });
+  }
+  if (error instanceof SyntaxError && 'body' in error) {
+    console.error('[PundakProdi invalid JSON]', req.method, req.originalUrl, error.message);
+    return res.status(400).json({ message: 'Format data JSON tidak valid.', error: error.message });
+  }
+  if (error) {
+    console.error('[PundakProdi request error]', req.method, req.originalUrl, error);
+    return res.status(500).json({ message: 'Permintaan database gagal.', error: error.message });
+  }
+  return next();
+});
 
 app.use(express.static(__dirname, { extensions: ['html'] }));
 app.use((req, res) => {
