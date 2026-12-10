@@ -1095,7 +1095,7 @@
     let pendingBackupRestore = null;
     let trashItems = [];
     let trashLoaded = false;
-    let printTemplateTab = 'sk-ppl';
+    let printTemplateTab = 'kop';
     let selectedLecturerIds = new Set();
     let selectedMahasiswaIds = new Set();
 
@@ -4614,9 +4614,8 @@
 
       const printTemplateSection = `
         <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
-          <div class="px-5 py-4 border-b border-slate-100"><h2 class="font-display text-base font-bold text-slate-900">Template Cetak</h2></div>
-          <div class="px-5 pt-4"><div class="flex gap-2 border-b border-slate-200 overflow-x-auto"><button onclick="switchPrintTemplateTab('sk-ppl')" class="px-3 py-2 text-sm font-semibold whitespace-nowrap ${printTemplateTab === 'sk-ppl' ? 'text-emerald-800 border-b-2 border-emerald-700' : 'text-slate-500'}">SK PPL</button><button onclick="switchPrintTemplateTab('attendance')" class="px-3 py-2 text-sm font-semibold whitespace-nowrap ${printTemplateTab === 'attendance' ? 'text-emerald-800 border-b-2 border-emerald-700' : 'text-slate-500'}">Daftar Hadir</button><button onclick="switchPrintTemplateTab('kop')" class="px-3 py-2 text-sm font-semibold whitespace-nowrap ${printTemplateTab === 'kop' ? 'text-emerald-800 border-b-2 border-emerald-700' : 'text-slate-500'}">Pengaturan Kop</button></div></div>
-          <div class="p-5 sm:p-6">${printTemplateTab === 'sk-ppl' ? renderSkPplTemplateEditor() : printTemplateTab === 'attendance' ? renderAttendanceTemplateEditor() : renderKopSettingsEditor()}</div>
+          <div class="px-5 py-4 border-b border-slate-100"><h2 class="font-display text-base font-bold text-slate-900">Atur Kop</h2></div>
+          <div class="p-5 sm:p-6">${renderKopSettingsEditor()}</div>
         </section>`;
 
       return `
@@ -4689,10 +4688,8 @@
     }
 
     function switchPrintTemplateTab(tab) {
-      if (printTemplateTab === 'sk-ppl') readSkPplTemplateForm();
-      else if (printTemplateTab === 'attendance') readAttendanceTemplateForm();
-      else readKopSettingsForm();
-      printTemplateTab = tab;
+      printTemplateTab = tab === 'kop' ? 'kop' : 'kop';
+      readKopSettingsForm();
       renderCurrentView(false);
     }
 
@@ -4835,9 +4832,7 @@
     }
 
     async function saveDocumentSettings(section) {
-      if (printTemplateTab === 'sk-ppl') readSkPplTemplateForm();
-      else if (printTemplateTab === 'attendance') readAttendanceTemplateForm();
-      else readKopSettingsForm();
+      if (section === 'kop' || settingsTab === 'print') readKopSettingsForm();
       const payload = { skPplTemplate, kopSettings, attendanceTemplate };
       const serialized = JSON.stringify(payload);
       if (new Blob([serialized]).size > 9 * 1024 * 1024) {
