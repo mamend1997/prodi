@@ -6725,10 +6725,12 @@
     let publicStatusVerifiedResults = {};
     let approvedUjikomStudentsCache = null;
     let approvedJudulStudentsCache = null;
+    let approvedJudulStudentsCacheYear = '';
 
     function invalidateWorkflowEligibilityCache() {
       approvedUjikomStudentsCache = null;
       approvedJudulStudentsCache = null;
+      approvedJudulStudentsCacheYear = '';
     }
 
     function getApprovedUjikomStudents() {
@@ -6743,17 +6745,25 @@
       return approvedUjikomStudentsCache;
     }
 
+    function normalizeStudentNim(value) {
+      return String(value || '').trim().replace(/\s+/g, '');
+    }
+
     function getApprovedJudulStudents() {
-      if (approvedJudulStudentsCache) return approvedJudulStudentsCache;
+      const activeYear = normalizeAcademicYearValue(activeAcademicYear?.id || '');
+      if (approvedJudulStudentsCache && approvedJudulStudentsCacheYear === activeYear) return approvedJudulStudentsCache;
       const byNim = new Map();
       (appData.skripsiJudul || []).forEach(item => {
-        const nim = String(item.nim || '').trim();
+        const nim = normalizeStudentNim(item.nim);
+        const itemYear = normalizeAcademicYearValue(item.academicYearId || item.tahunAkademik || item.tahun || '');
+        if (activeYear && itemYear && itemYear !== activeYear) return;
         if (!nim || !item.nama || getSkripsiJudulOverallStatus(item).value !== 'DISETUJUI' || byNim.has(nim)) return;
         const proposals = getSkripsiJudulProposalDetails(item);
         const selectedIndex = Number.isInteger(Number(item.approvedProposalIndex)) ? Number(item.approvedProposalIndex) : getSkripsiJudulStatuses(item).findIndex(value => value === 'DISETUJUI');
         const selectedProposal = proposals[selectedIndex] || proposals.find((_, index) => getSkripsiJudulStatuses(item)[index] === 'DISETUJUI') || proposals[0];
         byNim.set(nim, { nim, nama: String(item.nama).trim(), title: String(item.approvedTitle || selectedProposal?.judul || '').trim(), record: item });
       });
+      approvedJudulStudentsCacheYear = activeYear;
       approvedJudulStudentsCache = [...byNim.values()];
       return approvedJudulStudentsCache;
     }
@@ -7865,7 +7875,12 @@
     }
 
     async function openSemproSubmissionModal(source = 'staf') {
-      await Promise.all([loadSemproGelombangSettings(), loadLecturersFromDatabase()]);
+      await Promise.all([
+        loadAcademicWorkflows(['skripsiJudul', 'skripsiSempro']),
+        loadMahasiswaFromDatabase(),
+        loadSemproGelombangSettings(),
+        loadLecturersFromDatabase()
+      ]);
       semproPaymentProofDraft = null;
       document.getElementById('modal-title').textContent = 'Tambah Pengajuan — Sempro';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="user-plus" class="h-5 w-5"></i>';
@@ -7890,7 +7905,7 @@
       const buktiPembayaran = getSemproProof({ buktiPembayaran: semproPaymentProofDraft });
       if (!buktiPembayaran) { showToast('Unggah bukti pembayaran JPG (maks. 500 KB) sebelum menyimpan.', 'warning'); return; }
       if (rejectDuplicateWorkflowIdentity('skripsiSempro', nim, nama)) return;
-      const item = { id: `SEMPRO-${Date.now()}`, nim, nama, approvedTitle: eligibility.title, judul: judulRevisi || eligibility.title, judulRevisi, gelombang, pembimbing1, pembimbing2, buktiPembayaran, status: 'MENUNGGU_STAF', verificationValid: false, tanggalAjuan: new Date().toISOString(), statusHistory: [] };
+      const item = { id: `SEMPRO-${Date.now()}`, academicYearId: activeAcademicYear?.id || '', nim: normalizeStudentNim(nim), nama: String(nama || '').trim(), approvedTitle: eligibility.title, judul: judulRevisi || eligibility.title, judulRevisi, gelombang, pembimbing1, pembimbing2, buktiPembayaran, status: 'MENUNGGU_STAF', verificationValid: false, tanggalAjuan: new Date().toISOString(), statusHistory: [] };
       if (!item.judul) { showToast('Judul yang disetujui belum tersedia. Lengkapi Pengajuan Judul terlebih dahulu.', 'warning'); return; }
       appendPortalStatusHistory(item, item.status, getApprovalActorName(), '', 'Pengajuan awal');
       appData.skripsiSempro.unshift(item);
@@ -10013,8 +10028,11 @@
 
     function updateSemproApprovedTitle(prefix, nim, force = false) {
       const title = document.getElementById(`${prefix}-approved-title`);
-      const student = getApprovedJudulStudents().find(candidate => candidate.nim === String(nim || '').trim());
-      if (title && student && (force || !title.value.trim())) title.value = student.title;
+      const normalizedNim = normalizeStudentNim(nim);
+      const student = getApprovedJudulStudents().find(candidate => normalizeStudentNim(candidate.nim) === normalizedNim);
+      if (!title) return;
+      const approvedTitle = student?.title ? String(student.title).trim() : '';
+      if (force || !title.value.trim()) title.value = approvedTitle;
     }
 
     function filterSemproMahasiswa(query) {
