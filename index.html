@@ -2851,6 +2851,7 @@
     let academicWorkflowLoadedKeys = new Set();
 
     async function loadAcademicWorkflows(workflowKeys = null) {
+      let loadSucceeded = false;
       try {
         const keyQuery = Array.isArray(workflowKeys) && workflowKeys.length ? `?keys=${encodeURIComponent(workflowKeys.join(','))}` : '';
         const stored = await apiRequest(`/api/app-state/academic-workflows${keyQuery}`);
@@ -2870,8 +2871,11 @@
             }
           });
         }
-      } catch {}
-      if (Array.isArray(workflowKeys) && workflowKeys.length) workflowKeys.forEach(key => academicWorkflowLoadedKeys.add(key));
+        loadSucceeded = true;
+      } catch (error) {
+        console.error('[PundakProdi workflow load]', workflowKeys, error);
+      }
+      if (loadSucceeded && Array.isArray(workflowKeys) && workflowKeys.length) workflowKeys.forEach(key => academicWorkflowLoadedKeys.add(key));
       else academicWorkflowLoadedKeys = new Set(['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah']);
       publicStatusSearchCache = new WeakMap();
       invalidateWorkflowEligibilityCache();
@@ -3895,7 +3899,8 @@
           return statusSlug.toLowerCase() === requestedStatusSlug || key.toLowerCase() === requestedStatusSlug;
         });
         if (dataKey) {
-          const workflowLoad = dataKey === 'surveiKepuasan' ? Promise.resolve() : loadAcademicWorkflows([dataKey]);
+          const statusWorkflowKeys = dataKey === 'ujikom' ? ['ujikom', 'ijazah'] : [dataKey];
+          const workflowLoad = dataKey === 'surveiKepuasan' ? Promise.resolve() : loadAcademicWorkflows(statusWorkflowKeys);
           const studentLoad = dataKey === 'surveiKepuasan' ? Promise.resolve() : withTimeout(loadMahasiswaFromDatabase()).catch(() => null);
           await Promise.all([withTimeout(loadIdentitiesFromDatabase()).catch(() => null), withTimeout(workflowLoad).catch(() => null), studentLoad]);
           if (dataKey === 'ujikom') await withTimeout(loadUjikomGelombangSettings()).catch(() => null);
@@ -3958,7 +3963,8 @@
         const workflowKeys = dataKey === 'skripsiJudul' ? ['skripsiJudul']
           : dataKey === 'skripsiSempro' ? ['skripsiJudul', 'skripsiSempro']
             : dataKey === 'sidangAkhir' ? ['skripsiJudul', 'skripsiSempro', 'sidangAkhir']
-              : dataKey === 'surveiKepuasan' ? [] : [dataKey];
+              : dataKey === 'ujikom' ? ['ujikom', 'ijazah']
+                : dataKey === 'surveiKepuasan' ? [] : [dataKey];
         const workflowLoad = workflowKeys.length ? loadAcademicWorkflows(workflowKeys) : Promise.resolve();
         await Promise.all([
           withTimeout(loadPublicPortalLinks()).catch(() => null),
@@ -9798,6 +9804,7 @@
           if (!publicUjikomIjazahFormOpen) { showToast('Buka dan lengkapi Formulir Permohonan Ijazah sebelum mengirim pengajuan.', 'warning'); return; }
           const ijazahMissing = getPublicUjikomIjazahValidation();
           if (ijazahMissing.length) { showToast(`Lengkapi Formulir Permohonan Ijazah: ${ijazahMissing.join(', ')}.`, 'warning'); return; }
+          await loadAcademicWorkflows(['ujikom', 'ijazah']);
           const ijazah = {
             namaLengkap: getValue('public-ijazah-namaLengkap'), tempatLahir: getValue('public-ijazah-tempatLahir'), tanggalLahir: getValue('public-ijazah-tanggalLahir'), noHp: getValue('public-ijazah-noHp'), nik: getValue('public-ijazah-nik'), namaIbu: getValue('public-ijazah-namaIbu'), alamatKtp: getValue('public-ijazah-alamatKtp'), alamatDomisili: getValue('public-ijazah-alamatDomisili'), files: { ...publicUjikomIjazahFiles }, academicYearId: activeAcademicYear?.id || ''
           };

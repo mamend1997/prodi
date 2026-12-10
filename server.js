@@ -995,9 +995,13 @@ app.get('/api/app-state/:key', async (req, res) => {
     const value = row ? JSON.parse(row.value) : null;
     const allowedWorkflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
     const requestedKeys = String(req.query.keys || '').split(',').filter(key => allowedWorkflowKeys.includes(key));
-    res.json(requestedKeys.length && value && typeof value === 'object'
-      ? Object.fromEntries(requestedKeys.map(key => [key, value[key]]))
-      : value);
+    if (!requestedKeys.length) {
+      res.json(value && typeof value === 'object' ? value : {});
+      return;
+    }
+    res.json(value && typeof value === 'object'
+      ? Object.fromEntries(requestedKeys.map(key => [key, Array.isArray(value[key]) ? value[key] : []]))
+      : Object.fromEntries(requestedKeys.map(key => [key, []])));
   } catch (error) {
     console.error('[PundakProdi app-state GET]', key, error);
     res.status(500).json({ message: 'Gagal memuat state.', error: error.message });
@@ -1008,8 +1012,23 @@ app.put('/api/app-state/:key', async (req, res) => {
   try {
     const key = resolveAppStateKey(req);
     if (!key) return res.status(400).json({ message: 'Tahun akademik untuk state ini tidak valid.' });
+    const existingRow = await get('SELECT value FROM app_state WHERE key = ?', [key]);
+    let existingValue = {};
+    if (existingRow) {
+      try { existingValue = JSON.parse(existingRow.value) || {}; } catch { existingValue = {}; }
+    }
+    const incomingValue = req.body && typeof req.body === 'object' ? req.body : {};
+    const workflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
+    const safeValue = { ...existingValue };
+    workflowKeys.forEach(workflowKey => {
+      if (Array.isArray(incomingValue[workflowKey])) safeValue[workflowKey] = incomingValue[workflowKey];
+      else if (!Array.isArray(safeValue[workflowKey])) safeValue[workflowKey] = [];
+    });
+    Object.entries(incomingValue).forEach(([extraKey, extraValue]) => {
+      if (!workflowKeys.includes(extraKey)) safeValue[extraKey] = extraValue;
+    });
     await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
-      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [key, JSON.stringify(req.body)]);
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [key, JSON.stringify(safeValue)]);
     res.json({ ok: true });
   } catch (error) {
     console.error('[PundakProdi app-state PUT]', key, error);
