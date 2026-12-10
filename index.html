@@ -3349,7 +3349,7 @@
       const city = String(group.lokasiPernyataan || 'Tasikmalaya').trim();
       const students = group.students.map((student, index) => `<tr><td style="width:12mm;border:1px solid #111;padding:1.5mm;text-align:center">${index + 1}</td><td style="width:48%;border:1px solid #111;padding:1.5mm;text-align:left">${htmlEscape(student.nama || '-')}</td><td style="width:38%;border:1px solid #111;padding:1.5mm;text-align:center">${htmlEscape(student.nim || '-')}</td></tr>`).join('');
       const examinerNuptk = String(group.nuptk || '').trim();
-      const signature = `<div class="signature-block"><p>${htmlEscape(city)}, ${htmlEscape(today)}</p><p>Dekan Fakultas Tarbiyah,</p><div class="signature-space">${signatureImage}</div><p>${htmlEscape(signatoryName)}<br>NUPTK ${htmlEscape(signatoryNuptk || '-')}</p></div>`;
+      const signature = `<div class="signature-block"><p>${htmlEscape(city)}, ${htmlEscape(statementDate)}</p><p>Dekan Fakultas Tarbiyah,</p><div class="signature-space">${signatureImage}</div><p>${htmlEscape(signatoryName)}<br>NUPTK ${htmlEscape(signatoryNuptk || '-')}</p></div>`;
       let savedTemplate = persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug);
       if (isUjikomSuratTugasSlug(slug) && (!String(savedTemplate).includes('surat-tugas-default') || !String(savedTemplate).includes('{{kop_surat}}') || String(savedTemplate).includes('>Prodi</th>') || String(savedTemplate).includes('surat-tugas-signature" style="width:78mm;') && String(savedTemplate).includes('text-align:right'))) savedTemplate = getDefaultPersuratanTemplate(slug);
       const templateValues = {
