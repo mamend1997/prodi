@@ -1017,7 +1017,7 @@ app.put('/api/app-state/:key', async (req, res) => {
 
 const yearScopedAppStateKeys = new Set([
   'academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring',
-  'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'trash-bin'
+  'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin'
 ]);
 
 function resolveAppStateKey(req) {
