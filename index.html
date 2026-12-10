@@ -530,8 +530,8 @@
       background: #10b981;
       clip-path: polygon(0 0, 100% 0, 50% 100%);
     }
-    .persuratan-editor-ruler::before { left: var(--ruler-left, 14mm); }
-    .persuratan-editor-ruler::after { right: var(--ruler-right, 14mm); }
+    .persuratan-editor-ruler::before { left: var(--ruler-left, 20mm); }
+    .persuratan-editor-ruler::after { right: var(--ruler-right, 20mm); }
     .ruler-indent-left,
     .ruler-indent-first,
     .ruler-indent-hanging {
@@ -543,7 +543,7 @@
       pointer-events: auto;
     }
     .ruler-indent-left {
-      left: var(--indent-left, 14mm);
+      left: var(--indent-left, 20mm);
       bottom: 0;
       width: 12px;
       height: 12px;
@@ -551,7 +551,7 @@
       clip-path: polygon(0 100%, 50% 0, 100% 100%);
     }
     .ruler-indent-first {
-      left: var(--indent-first, 14mm);
+      left: var(--indent-first, 20mm);
       top: 1px;
       width: 10px;
       height: 8px;
@@ -559,7 +559,7 @@
       clip-path: polygon(0 0, 100% 0, 50% 100%);
     }
     .ruler-indent-hanging {
-      left: var(--indent-hanging, 14mm);
+      left: var(--indent-hanging, 20mm);
       top: 10px;
       width: 10px;
       height: 8px;
@@ -742,7 +742,7 @@
     .document-kop-image img { display: block; margin: auto; max-width: 170mm; max-height: 24mm; object-fit: contain; }
     .document-kop-rule { border-top: 2px solid #111; border-bottom: 1px solid #111; height: 4px; margin: 2mm 0 7mm; }
     @media print {
-      @page { size: A4; margin: 12mm 14mm 15mm; }
+      @page { size: A4; margin: 12mm 20mm 15mm 20mm; }
       html, body { width: 210mm; margin: 0; background: #ffffff !important; background-color: #ffffff !important; }
       body, body * { background-image: none !important; }
       #pundak-print-container, #pundak-print-container * { background: #ffffff !important; background-color: #ffffff !important; }
@@ -1763,7 +1763,7 @@
       }
       const previousTitle = document.title;
       document.title = title;
-      container.innerHTML = `<style>@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:12mm 14mm 15mm}*{box-sizing:border-box}html,body{margin:0;background:#ffffff!important;background-color:#ffffff!important}body{font-family:'Times New Roman',serif;color:#111}#pundak-print-container,#pundak-print-container *,body>.document-page,body>.document-page *,.document-page,.document-page *,.signature-table,.signature-table tr,.signature-table td,.signature-table th{background:#ffffff!important;background-color:#ffffff!important;background-image:none!important}</style>${content}`;
+      container.innerHTML = `<style>@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:12mm 20mm 15mm 20mm}*{box-sizing:border-box}html,body{margin:0;background:#ffffff!important;background-color:#ffffff!important}body{font-family:'Times New Roman',serif;color:#111}#pundak-print-container,#pundak-print-container *,body>.document-page,body>.document-page *,.document-page,.document-page *,.signature-table,.signature-table tr,.signature-table td,.signature-table th{background:#ffffff!important;background-color:#ffffff!important;background-image:none!important}</style>${content}`;
       window.requestAnimationFrame(() => {
         const cleanup = () => {
           document.title = previousTitle;
@@ -2073,7 +2073,7 @@
       }
       if (slug === 'surat-tugas-penguji-1' || slug === 'surat-tugas-penguji-2') {
         const role = slug === 'surat-tugas-penguji-1' ? 'I' : 'II';
-        return `{{kop_surat}}<section class="surat-tugas-default" style="font-family:'Times New Roman',serif;font-size:12pt;line-height:1.45;color:#111;background:#fff"><h1 style="margin:0 0 2mm;text-align:center;text-decoration:underline;font-size:15pt;line-height:1.2"><strong>SURAT TUGAS</strong></h1><p style="margin:0 0 10mm;text-align:center;line-height:1.2"><strong>Nomor: {{nomor_surat}}</strong></p><p style="margin:0 0 5mm;text-align:left;line-height:1.45">Dengan ini Dekan Fakultas Tarbiyah {{nama_kampus}} memberikan tugas kepada:</p><table class="surat-tugas-info-table" style="width:100%;border-collapse:collapse;margin:0 0 4mm;font-size:12pt"><tbody><tr><td style="width:34mm;border:0;padding:1mm 0;vertical-align:top"><strong>Nama</strong></td><td style="width:8mm;border:0;padding:1mm 0;text-align:center;vertical-align:top"><strong>:</strong></td><td style="border:0;padding:1mm 0;vertical-align:top"><strong>{{penguji_name}}</strong></td></tr><tr><td style="border:0;padding:1mm 0;vertical-align:top"><strong>NUPTK</strong></td><td style="border:0;padding:1mm 0;text-align:center;vertical-align:top"><strong>:</strong></td><td style="border:0;padding:1mm 0;vertical-align:top"><strong>{{penguji_nuptk}}</strong></td></tr></tbody></table><p style="margin:0 0 5mm;text-align:left;line-height:1.45">Sebagai Penguji ${role} Ujian Komprehensif Mahasiswa</p><p style="margin:0 0 3mm;text-align:justify;line-height:1.45">Untuk menguji pada Ujian Komprehensif Mahasiswa Program Studi {{nama_prodi}} yang akan dilaksanakan pada:</p><table class="surat-tugas-info-table" style="width:100%;border-collapse:collapse;margin:0 0 5mm;font-size:12pt"><tbody><tr><td style="width:34mm;border:0;padding:1mm 0;vertical-align:top">Hari/Tanggal</td><td style="width:8mm;border:0;padding:1mm 0;text-align:center;vertical-align:top">:</td><td style="border:0;padding:1mm 0;vertical-align:top">{{hari_tanggal_pelaksanaan}}</td></tr><tr><td style="border:0;padding:1mm 0;vertical-align:top">Tempat</td><td style="border:0;padding:1mm 0;text-align:center;vertical-align:top">:</td><td style="border:0;padding:1mm 0;vertical-align:top">{{tempat_pelaksanaan}}</td></tr></tbody></table><p style="margin:0 0 5mm;text-align:left;line-height:1.45">Daftar mahasiswa yang akan diuji sebagaimana <em>terlampir</em>.</p><p style="margin:0 0 10mm;text-align:justify;line-height:1.45">Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab.</p><div class="surat-tugas-signature" style="width:78mm;margin:8mm 0 0 auto;text-align:left;break-inside:avoid"><p style="margin:0 0 2mm;text-align:left">{{tanggal_surat}}</p><p style="margin:0 0 2mm;text-align:left"><strong>Dekan Fakultas Tarbiyah,</strong></p><div style="height:24mm;display:flex;align-items:flex-end;justify-content:flex-start">{{tanda_tangan_dekan}}</div><p style="margin:0;text-align:left"><strong>{{nama_dekan}}</strong><br>NUPTK {{nuptk_dekan}}</p></div></section><div class="persuratan-page-break" style="break-after:page;page-break-after:always;height:0;border:0;margin:0"></div><section class="surat-tugas-attachment-default" style="font-family:'Times New Roman',serif;font-size:12pt;line-height:1.35;color:#111;background:#fff"><h2 style="margin:0 0 3mm;text-align:center;text-decoration:underline;font-size:14pt;line-height:1.2"><em><strong>Lampiran Surat Tugas Dekan Fakultas Tarbiyah {{nama_kampus}}</strong></em></h2><p style="margin:0 0 7mm;text-align:left"><strong>Nomor</strong>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{nomor_surat}}</p><table class="surat-tugas-table-default" style="width:100%;border-collapse:collapse;margin:0 0 12mm"><thead><tr><th style="width:12mm;border:1px solid #111;padding:2mm;text-align:center">No</th><th style="width:48%;border:1px solid #111;padding:2mm;text-align:center">Nama Mahasiswa</th><th style="width:38%;border:1px solid #111;padding:2mm;text-align:center">NIM</th></tr></thead><tbody>{{daftar_mahasiswa_nim}}</tbody></table><div class="surat-tugas-signature" style="width:78mm;margin:12mm 0 0 auto;text-align:left;break-inside:avoid"><p style="margin:0 0 2mm;text-align:left">{{tanggal_surat}}</p><p style="margin:0 0 2mm;text-align:left"><strong>Dekan Fakultas Tarbiyah,</strong></p><div style="height:24mm;display:flex;align-items:flex-end;justify-content:flex-start">{{tanda_tangan_dekan}}</div><p style="margin:0;text-align:left"><strong>{{nama_dekan}}</strong><br>NUPTK {{nuptk_dekan}}</p></div></section>`;
+        return `{{kop_surat}}<section class="surat-tugas-default" style="font-family:'Times New Roman',serif;font-size:12pt;line-height:1.45;color:#111;background:#fff"><h1 style="margin:0 0 2mm;text-align:center;text-decoration:underline;font-size:15pt;line-height:1.2"><strong>SURAT TUGAS</strong></h1><p style="margin:0 0 10mm;text-align:center;line-height:1.2"><strong>Nomor: {{nomor_surat}}</strong></p><p style="margin:0 0 5mm;text-align:left;line-height:1.45">Dengan ini Dekan Fakultas Tarbiyah {{nama_kampus}} memberikan tugas kepada:</p><table class="surat-tugas-info-table" style="width:100%;border-collapse:collapse;margin:0 0 4mm;font-size:12pt"><tbody><tr><td style="width:34mm;border:0;padding:1mm 0;vertical-align:top"><strong>Nama</strong></td><td style="width:8mm;border:0;padding:1mm 0;text-align:center;vertical-align:top"><strong>:</strong></td><td style="border:0;padding:1mm 0;vertical-align:top"><strong>{{penguji_name}}</strong></td></tr><tr><td style="border:0;padding:1mm 0;vertical-align:top"><strong>NUPTK</strong></td><td style="border:0;padding:1mm 0;text-align:center;vertical-align:top"><strong>:</strong></td><td style="border:0;padding:1mm 0;vertical-align:top"><strong>{{penguji_nuptk}}</strong></td></tr></tbody></table><p style="margin:0 0 5mm;text-align:left;line-height:1.45">Sebagai Penguji ${role} Ujian Komprehensif Mahasiswa</p><p style="margin:0 0 3mm;text-align:justify;line-height:1.45">Untuk menguji pada Ujian Komprehensif Mahasiswa Program Studi {{nama_prodi}} yang akan dilaksanakan pada:</p><table class="surat-tugas-info-table" style="width:100%;border-collapse:collapse;margin:0 0 5mm;font-size:12pt"><tbody><tr><td style="width:34mm;border:0;padding:1mm 0;vertical-align:top">Hari/Tanggal</td><td style="width:8mm;border:0;padding:1mm 0;text-align:center;vertical-align:top">:</td><td style="border:0;padding:1mm 0;vertical-align:top">{{hari_tanggal_pelaksanaan}}</td></tr><tr><td style="border:0;padding:1mm 0;vertical-align:top">Tempat</td><td style="border:0;padding:1mm 0;text-align:center;vertical-align:top">:</td><td style="border:0;padding:1mm 0;vertical-align:top">{{tempat_pelaksanaan}}</td></tr></tbody></table><p style="margin:0 0 5mm;text-align:left;line-height:1.45">Daftar mahasiswa yang akan diuji sebagaimana <em>terlampir</em>.</p><p style="margin:0 0 10mm;text-align:justify;line-height:1.45">Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab.</p><div class="surat-tugas-signature" style="width:78mm;margin:8mm 0 0 auto;text-align:left;break-inside:avoid"><p style="margin:0 0 2mm;text-align:left">{{tanggal_surat}}</p><p style="margin:0 0 2mm;text-align:left"><strong>Dekan Fakultas Tarbiyah,</strong></p><div style="height:24mm;display:flex;align-items:flex-end;justify-content:flex-start">{{tanda_tangan_dekan}}</div><p style="margin:0;text-align:left"><strong>{{nama_dekan}}</strong><br>NUPTK {{nuptk_dekan}}</p></div></section><div class="persuratan-page-break" style="break-after:page;page-break-after:always;height:0;border:0;margin:0"></div><section class="surat-tugas-attachment-default" style="font-family:'Times New Roman',serif;font-size:12pt;line-height:1.35;color:#111;background:#fff"><h2 style="margin:0 0 3mm;text-align:left;text-decoration:underline;font-size:14pt;line-height:1.2"><em><strong>Lampiran Surat Tugas Dekan Fakultas Tarbiyah {{nama_kampus}}</strong></em></h2><p style="margin:0 0 7mm;text-align:left"><strong>Nomor</strong>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{nomor_surat}}</p><table class="surat-tugas-table-default" style="width:100%;border-collapse:collapse;margin:0 0 12mm"><thead><tr><th style="width:12mm;border:1px solid #111;padding:2mm;text-align:center">No</th><th style="width:48%;border:1px solid #111;padding:2mm;text-align:center">Nama Mahasiswa</th><th style="width:38%;border:1px solid #111;padding:2mm;text-align:center">NIM</th></tr></thead><tbody>{{daftar_mahasiswa_nim}}</tbody></table><div class="surat-tugas-signature" style="width:78mm;margin:12mm 0 0 auto;text-align:left;break-inside:avoid"><p style="margin:0 0 2mm;text-align:left">{{tanggal_surat}}</p><p style="margin:0 0 2mm;text-align:left"><strong>Dekan Fakultas Tarbiyah,</strong></p><div style="height:24mm;display:flex;align-items:flex-end;justify-content:flex-start">{{tanda_tangan_dekan}}</div><p style="margin:0;text-align:left"><strong>{{nama_dekan}}</strong><br>NUPTK {{nuptk_dekan}}</p></div></section>`;
       }
       const title = persuratanSlugs[slug]?.title || 'Surat';
       return `<p style="text-align:center"><strong>${htmlEscape(title.toUpperCase())}</strong></p><p style="text-align:center">Nomor: {{nomor_surat}}</p><p>&nbsp;</p><p>Yang bertanda tangan di bawah ini menerangkan bahwa:</p><p>Nama: {{nama_mahasiswa}}<br>NIM: {{nim}}</p><p>&nbsp;</p><p>Demikian surat ini dibuat untuk dipergunakan sebagaimana mestinya.</p><p>&nbsp;</p><p style="text-align:center">{{tanggal_surat}}</p><p style="text-align:center">{{nama_penandatangan}}</p>`;
@@ -2131,6 +2131,9 @@
     function getPersuratanTemplate(slug) {
       let template = String(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug));
       if (isUjikomSuratTugasSlug(slug) && (!template.includes('surat-tugas-default') || !template.includes('{{kop_surat}}') || template.includes('>Prodi</th>') || template.includes('surat-tugas-signature" style="width:78mm;') && template.includes('text-align:right'))) template = getDefaultPersuratanTemplate(slug);
+      if (isUjikomSuratTugasSlug(slug)) {
+        template = template.replace(/(<h2\b[^>]*style="[^"]*?)text-align:center([^\"]*"[^>]*>\s*<em>\s*<strong>\s*Lampiran Surat Tugas)/gi, '$1text-align:left$2');
+      }
       if (slug === 'formulir-ijazah') {
         template = normalizePersuratanIjazahTemplate(template);
         const hasIdentity = /A\.\s*IDENTITAS MAHASISWA/i.test(template);
@@ -2280,13 +2283,18 @@
     }
 
     function getDefaultPersuratanFormatSettings() {
-      return { orientation: 'portrait', margins: { top: 12, right: 14, bottom: 15, left: 14 }, indents: { left: 0, firstLine: 0, hanging: 0 }, fontFamily: 'Times New Roman', fontSize: 12 };
+      return { orientation: 'portrait', margins: { top: 12, right: 20, bottom: 15, left: 20 }, indents: { left: 0, firstLine: 0, hanging: 0 }, fontFamily: 'Times New Roman', fontSize: 12 };
     }
 
     function getActivePersuratanFormatSettings(slug) {
       const key = getPersuratanFormatKey(slug);
       persuratanFormatSettings[key] ||= getDefaultPersuratanFormatSettings();
-      return persuratanFormatSettings[key];
+      const settings = persuratanFormatSettings[key];
+      if (settings?.margins?.left === 14 && settings?.margins?.right === 14) {
+        settings.margins.left = 20;
+        settings.margins.right = 20;
+      }
+      return settings;
     }
 
     function updatePersuratanPageCanvas(slug) {
@@ -2316,7 +2324,7 @@
     }
 
     function applyPersuratanMarginPreset(preset, slug) {
-      const presets = { normal: [12, 14, 15, 14], narrow: [10, 10, 10, 10], moderate: [18, 19, 18, 19], wide: [25, 25, 25, 25] };
+      const presets = { normal: [12, 20, 15, 20], narrow: [10, 10, 10, 10], moderate: [18, 20, 18, 20], wide: [25, 25, 25, 25] };
       const values = presets[preset] || presets.normal;
       [['top', values[0]], ['right', values[1]], ['bottom', values[2]], ['left', values[3]]].forEach(([side, value]) => {
         const input = document.getElementById(`persuratan-margin-${side}`);
@@ -2436,11 +2444,26 @@
     }
 
     function runPersuratanEditorCommand(command, value = null) {
-      document.getElementById('persuratan-template-editor')?.focus();
+      const editor = document.getElementById('persuratan-template-editor');
+      editor?.focus();
       if (activePersuratanEditorRange) {
         const selection = window.getSelection();
         selection.removeAllRanges();
         selection.addRange(activePersuratanEditorRange);
+      }
+      const alignmentCommands = { justifyLeft: 'left', justifyCenter: 'center', justifyRight: 'right', justifyFull: 'justify' };
+      if (alignmentCommands[command]) {
+        const selection = window.getSelection();
+        const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+        let node = range?.commonAncestorContainer;
+        if (node?.nodeType === 3) node = node.parentElement;
+        const cell = node?.closest?.('td,th');
+        if (cell && editor?.contains(cell)) {
+          cell.style.textAlign = alignmentCommands[command];
+          rememberPersuratanEditorSelection();
+          updatePersuratanTemplatePreview();
+          return;
+        }
       }
       document.execCommand(command, false, value);
       rememberPersuratanEditorSelection();
