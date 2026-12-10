@@ -7442,6 +7442,52 @@
       reader.readAsDataURL(file);
     }
 
+    let adminIjazahStudentMatches = [];
+
+    function filterAdminIjazahMahasiswa(prefix, query) {
+      const input = document.getElementById(`${prefix}-student-search`);
+      const list = document.getElementById(`${prefix}-student-list`);
+      if (!input || !list) return;
+      const normalized = String(query || '').trim().toLocaleLowerCase('id-ID');
+      if (normalized.length < 3) {
+        adminIjazahStudentMatches = [];
+        list.innerHTML = '';
+        hideAutocompleteDropdown(list);
+        return;
+      }
+      adminIjazahStudentMatches = getApprovedSidangIjazahStudents().filter(student =>
+        [student.nama, student.nim].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(normalized))
+      ).slice(0, 8);
+      list.innerHTML = adminIjazahStudentMatches.length
+        ? adminIjazahStudentMatches.map((student, index) => `<button type="button" role="option" onmousedown="event.preventDefault()" onclick="selectAdminIjazahMahasiswa('${prefix}', ${index})" class="block w-full px-3.5 py-2.5 text-left hover:bg-emerald-50"><span class="block text-sm font-semibold text-slate-800">${htmlEscape(student.nama)}</span><span class="mt-0.5 block font-mono text-xs text-slate-500">NIM ${htmlEscape(student.nim)}</span></button>`).join('')
+        : '<div class="px-3.5 py-3 text-xs font-medium text-amber-800">Tidak ada mahasiswa Sidang Akhir yang Disetujui pada Tahun Akademik aktif.</div>';
+      openAutocompleteDropdown(input, list);
+    }
+
+    function handleAdminIjazahMahasiswaKeydown(event, prefix) {
+      if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) return;
+      if (event.key === 'Escape') { hideAutocompleteDropdown(`${prefix}-student-list`); return; }
+      if (!adminIjazahStudentMatches.length) return;
+      event.preventDefault();
+      selectAdminIjazahMahasiswa(prefix, 0);
+    }
+
+    function selectAdminIjazahMahasiswa(prefix, index) {
+      const student = adminIjazahStudentMatches[index];
+      if (!student) return;
+      const nimInput = document.getElementById(`${prefix}-nim`);
+      const namaInput = document.getElementById(`${prefix}-nama`);
+      const namaLengkapInput = document.getElementById(`${prefix}-namaLengkap`);
+      const titleInput = document.getElementById(`${prefix}-judulTugasAkhir`);
+      if (nimInput) nimInput.value = student.nim;
+      if (namaInput) namaInput.value = student.nama;
+      if (namaLengkapInput) namaLengkapInput.value = student.nama;
+      if (titleInput) titleInput.value = student.title || '';
+      const searchInput = document.getElementById(`${prefix}-student-search`);
+      if (searchInput) searchInput.value = `${student.nama} — ${student.nim}`;
+      hideAutocompleteDropdown(document.getElementById(`${prefix}-student-list`));
+    }
+
     function openTambahFormulirIjazahModal() {
       ijazahModalFiles = { permohonan: {}, kelengkapan: {} };
       openFormulirIjazahAdminModal(null, 'Tambah Formulir Ijazah');
@@ -7462,8 +7508,9 @@
       const kelengkapanCards = publicIjazahKelengkapanUploadFields.map(([key, label]) => renderIjazahModalFileCard('kelengkapan', key, label, ijazahModalFiles?.kelengkapan?.[key], prefix)).join('');
       document.getElementById('modal-title').textContent = title;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="graduation-cap" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Identitas Permohonan</h3><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${field(`${prefix}-nim`, 'NIM', record?.nim || '')}${field(`${prefix}-nama`, 'Nama Mahasiswa', record?.nama || '')}${field(`${prefix}-namaLengkap`, 'Nama Lengkap (Sesuai Ijazah Terakhir)', record?.namaLengkap || '')}${field(`${prefix}-tempatLahir`, 'Tempat', record?.tempatLahir || '')}${field(`${prefix}-tanggalLahir`, 'Tanggal Lahir', record?.tanggalLahir || '', 'date')}${field(`${prefix}-noHp`, 'Nomor HP / WA', record?.noHp || '')}${field(`${prefix}-nik`, 'Nomor Induk Kependudukan', record?.nik || '')}${field(`${prefix}-namaIbu`, 'Nama Ibu Kandung', record?.namaIbu || '')}<label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Alamat Sesuai KTP<textarea id="${prefix}-alamatKtp" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">${htmlEscape(record?.alamatKtp || '')}</textarea></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Alamat Domisili<textarea id="${prefix}-alamatDomisili" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">${htmlEscape(record?.alamatDomisili || '')}</textarea></label></div></section><section><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Berkas Permohonan</h3><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${permohonanCards}</div></section><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Data Kelulusan</h3><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${field(`${prefix}-tanggalYudisium`, 'Tanggal Yudisium', kelengkapan.tanggalYudisium || '', 'date')}${field(`${prefix}-ipk`, 'IPK', kelengkapan.ipk || '', 'number')}<label class="block text-xs font-semibold text-slate-600">Predikat Kelulusan<select id="${prefix}-predikat" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih predikat</option>${['Dengan Pujian','Sangat Memuaskan','Memuaskan'].map(value => `<option value="${value}" ${kelengkapan.predikat === value ? 'selected' : ''}>${value}</option>`).join('')}</select></label><label class="block text-xs font-semibold text-slate-600">Status<select id="${prefix}-status" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="Menunggu Verifikasi">Menunggu Verifikasi</option><option value="LENGKAP - MENUNGGU_VERIFIKASI" ${record?.status === 'LENGKAP - MENUNGGU_VERIFIKASI' ? 'selected' : ''}>Lengkap - Menunggu Verifikasi</option><option value="DISETUJUI" ${record?.status === 'DISETUJUI' ? 'selected' : ''}>Disetujui</option></select></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Judul Skripsi/Tesis/Disertasi<textarea id="${prefix}-judulTugasAkhir" rows="3" class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">${htmlEscape(kelengkapan.judulTugasAkhir || '')}</textarea></label></div></section><section><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Berkas Kelengkapan Kelulusan</h3><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${kelengkapanCards}</div></section></div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Identitas Permohonan</h3><div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="relative sm:col-span-2"><label for="${prefix}-student-search" class="block text-xs font-semibold text-slate-600 mb-1.5">Mahasiswa / NIM</label><input id="${prefix}-student-search" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${prefix}-student-list" value="${htmlEscape(record ? `${record.nama || ''} — ${record.nim || ''}` : '')}" oninput="filterAdminIjazahMahasiswa('${prefix}', this.value)" onkeydown="handleAdminIjazahMahasiswaKeydown(event,'${prefix}')" placeholder="Ketik nama atau NIM (min. 3 karakter)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><div id="${prefix}-student-list" role="listbox" class="hidden absolute left-0 right-0 top-full z-[70] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${field(`${prefix}-nim`, 'NIM', record?.nim || '')}${field(`${prefix}-nama`, 'Nama Mahasiswa', record?.nama || '')}${field(`${prefix}-namaLengkap`, 'Nama Lengkap (Sesuai Ijazah Terakhir)', record?.namaLengkap || '')}${field(`${prefix}-tempatLahir`, 'Tempat', record?.tempatLahir || '')}${field(`${prefix}-tanggalLahir`, 'Tanggal Lahir', record?.tanggalLahir || '', 'date')}${field(`${prefix}-noHp`, 'Nomor HP / WA', record?.noHp || '')}${field(`${prefix}-nik`, 'Nomor Induk Kependudukan', record?.nik || '')}${field(`${prefix}-namaIbu`, 'Nama Ibu Kandung', record?.namaIbu || '')}<label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Alamat Sesuai KTP<textarea id="${prefix}-alamatKtp" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">${htmlEscape(record?.alamatKtp || '')}</textarea></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Alamat Domisili<textarea id="${prefix}-alamatDomisili" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">${htmlEscape(record?.alamatDomisili || '')}</textarea></label></div></section><section><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Berkas Permohonan</h3><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${permohonanCards}</div></section><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Data Kelulusan</h3><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${field(`${prefix}-tanggalYudisium`, 'Tanggal Yudisium', kelengkapan.tanggalYudisium || '', 'date')}${field(`${prefix}-ipk`, 'IPK', kelengkapan.ipk || '', 'number')}<label class="block text-xs font-semibold text-slate-600">Predikat Kelulusan<select id="${prefix}-predikat" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih predikat</option>${['Dengan Pujian','Sangat Memuaskan','Memuaskan'].map(value => `<option value="${value}" ${kelengkapan.predikat === value ? 'selected' : ''}>${value}</option>`).join('')}</select></label><label class="block text-xs font-semibold text-slate-600">Status<select id="${prefix}-status" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="Menunggu Verifikasi">Menunggu Verifikasi</option><option value="LENGKAP - MENUNGGU_VERIFIKASI" ${record?.status === 'LENGKAP - MENUNGGU_VERIFIKASI' ? 'selected' : ''}>Lengkap - Menunggu Verifikasi</option><option value="DISETUJUI" ${record?.status === 'DISETUJUI' ? 'selected' : ''}>Disetujui</option></select></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Judul Skripsi/Tesis/Disertasi<textarea id="${prefix}-judulTugasAkhir" rows="3" class="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">${htmlEscape(kelengkapan.judulTugasAkhir || '')}</textarea></label></div></section><section><h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700">Berkas Kelengkapan Kelulusan</h3><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${kelengkapanCards}</div></section></div>`;
       document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveFormulirIjazahAdmin('${record?.id || ''}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Perubahan</button>`;
+      window.requestAnimationFrame(() => { if (record) return; const input = document.getElementById(`${prefix}-student-search`); input?.focus(); });
       [`${prefix}-noHp`, `${prefix}-nik`].forEach(id => {
         const input = document.getElementById(id);
         input?.addEventListener('input', () => { input.value = input.value.replace(/[^0-9]/g, ''); });
@@ -9404,7 +9451,7 @@
         data.verificationValid = false;
         delete item.verificationValidAt;
       }
-      Object.assign(item, data, { nim, nama, status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString() });
+      Object.assign(item, data, { nim, nama, academicYearId: item.academicYearId || activeAcademicYear?.id || '', status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString() });
       appendPortalStatusHistory(item, item.status, nama, '', existing.state === 'retry' ? 'Pengajuan ulang setelah revisi' : 'Pengajuan awal');
       if (existing.state !== 'retry') appData[dataKey].unshift(item);
       if (dataKey === 'ujikom' && data.ijazah) {
@@ -10748,7 +10795,7 @@
       const judulRevisi = String(document.getElementById('layanan-judul-revisi')?.value || '').trim();
       const penguji1 = String(document.getElementById('layanan-penguji1')?.value || '').trim();
       const penguji2 = String(document.getElementById('layanan-penguji2')?.value || '').trim();
-      const item = { id: `SIDANG-${Date.now()}`, nim, nama, approvedTitle: eligibility.title, judulRevisi, judul: judulRevisi || eligibility.title, gelombang, pembimbing1: eligibility.pembimbing1, pembimbing2: eligibility.pembimbing2, berkas, penguji1, penguji2, status: 'MENUNGGU_STAF', verificationValid: false, tanggalAjuan: new Date().toISOString(), statusHistory: [] };
+      const item = { id: `SIDANG-${Date.now()}`, academicYearId: activeAcademicYear?.id || '', nim, nama, approvedTitle: eligibility.title, judulRevisi, judul: judulRevisi || eligibility.title, gelombang, pembimbing1: eligibility.pembimbing1, pembimbing2: eligibility.pembimbing2, berkas, penguji1, penguji2, status: 'MENUNGGU_STAF', verificationValid: false, tanggalAjuan: new Date().toISOString(), statusHistory: [] };
       appendPortalStatusHistory(item, item.status, source === 'mandiri' ? nama : getApprovalActorName(), '', 'Pengajuan awal');
       appData.sidangAkhir.unshift(item);
       try {
@@ -10877,6 +10924,7 @@
         judulRevisi,
         judul: judulRevisi || (eligibility.eligible ? eligibility.title : item.judul),
         gelombang: document.getElementById('edit-sidang-sidang-gelombang')?.value || item.gelombang || '1',
+        academicYearId: item.academicYearId || activeAcademicYear?.id || '',
         pembimbing1: eligibility.eligible ? eligibility.pembimbing1 : item.pembimbing1,
         pembimbing2: eligibility.eligible ? eligibility.pembimbing2 : item.pembimbing2,
         penguji1,
