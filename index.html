@@ -3910,7 +3910,7 @@
         if (String(dataKey).toLowerCase() === 'ijazah') {
           await Promise.all([
             withTimeout(loadPublicPortalLinks()).catch(() => null),
-            withTimeout(loadAcademicWorkflows(['ijazah', 'ujikom'])).catch(() => null),
+            withTimeout(loadAcademicWorkflows(['ijazah', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir'])).catch(() => null),
             withTimeout(loadMahasiswaFromDatabase()).catch(() => null),
             withTimeout(loadIdentitiesFromDatabase()).catch(() => null)
           ]);
@@ -8795,7 +8795,7 @@
     }
 
     function normalizeSidangApprovalStatus(status) {
-      return String(status || '').normalize('NFKC').trim().toLocaleLowerCase('id-ID').replace(/[\s_-]+/g, '');
+      return String(status || '').normalize('NFKC').trim().toLocaleLowerCase('id-ID').replace(/[^a-z0-9]+/g, '');
     }
 
     function isApprovedSidangStatus(status) {
@@ -8806,16 +8806,21 @@
     function getApprovedSidangIjazahStudents() {
       const activeYear = normalizeAcademicYearValue(activeAcademicYear?.id || '');
       const seen = new Set();
-      const sidangMatches = (appData.sidangAkhir || []).filter(item => {
+      return (appData.sidangAkhir || []).filter(item => {
         const statusApproved = isApprovedSidangStatus(item.status) || normalizeWorkflowStatus(item.status) === 'DISETUJUI';
+        if (!statusApproved) return false;
+
+        const nim = normalizeStudentNim(item.nim);
+        const relatedStudent = (appData.mahasiswaAktif || []).find(student => normalizeStudentNim(student.nim) === nim);
         const itemYear = normalizeAcademicYearValue(item.academicYearId || item.tahunAkademik || item.tahun || '');
-        const relatedStudent = (appData.mahasiswaAktif || []).find(student => String(student.nim || '').trim() === String(item.nim || '').trim());
-        const relatedYear = normalizeAcademicYearValue(relatedStudent?.academicYearId || relatedStudent?.tahunAkademik || '');
-        const yearMatch = !activeYear || !itemYear || !relatedYear || itemYear === activeYear || relatedYear === activeYear;
-        return statusApproved && yearMatch;
+        const relatedYear = normalizeAcademicYearValue(relatedStudent?.academicYearId || relatedStudent?.tahunAkademik || item.academicYearId || item.tahunAkademik || item.tahun || '');
+        if (!activeYear) return true;
+
+        return itemYear === activeYear || (!itemYear && relatedYear === activeYear);
       }).map(item => {
-        const nim = String(item.nim || '').trim();
-        const nama = String(item.nama || (appData.mahasiswaAktif || []).find(student => String(student.nim || '').trim() === nim)?.nama || '').trim();
+        const nim = normalizeStudentNim(item.nim);
+        const relatedStudent = (appData.mahasiswaAktif || []).find(student => normalizeStudentNim(student.nim) === nim);
+        const nama = String(item.nama || relatedStudent?.nama || '').trim();
         const title = String(item.judulRevisi || item.judul || '').trim();
         return { nim, nama, title };
       }).filter(item => {
@@ -8823,14 +8828,6 @@
         seen.add(item.nim);
         return true;
       });
-
-      if (sidangMatches.length) return sidangMatches;
-      return (appData.skripsiSempro || []).filter(item => isApprovedSidangStatus(item.status) || normalizeWorkflowStatus(item.status) === 'DISETUJUI').map(item => {
-        const nim = String(item.nim || '').trim();
-        const student = (appData.mahasiswaAktif || []).find(candidate => String(candidate.nim || '').trim() === nim);
-        const studentYear = normalizeAcademicYearValue(student?.academicYearId || student?.tahunAkademik || item.academicYearId || item.tahunAkademik || '');
-        return { nim, nama: String(student?.nama || item.nama || '').trim(), title: String(item.judulRevisi || item.judul || '').trim(), studentYear };
-      }).filter(item => item.nim && item.nama && (!activeYear || !item.studentYear || item.studentYear === activeYear));
     }
 
     function filterPublicIjazahMahasiswa(query) {
@@ -8860,6 +8857,8 @@
       if (!item) return;
       document.getElementById('public-kelengkapan-mahasiswa').value = `${item.nama} — ${item.nim}`;
       document.getElementById('public-kelengkapan-nim').value = item.nim;
+      const titleInput = document.getElementById('public-kelengkapan-judul');
+      if (titleInput && item.title) titleInput.value = item.title;
       hideAutocompleteDropdown(document.getElementById('public-kelengkapan-mahasiswa-list'));
       loadPublicIjazahSelectedRecord(item.nim);
     }
@@ -8874,7 +8873,8 @@
     }
 
     function loadPublicIjazahSelectedRecord(nim) {
-      const record = getPublicIjazahRecordsForActiveYear().find(item => String(item.nim) === String(nim));
+      const normalizedNim = normalizeStudentNim(nim);
+      const record = getPublicIjazahRecordsForActiveYear().find(item => normalizeStudentNim(item.nim) === normalizedNim);
       const box = document.getElementById('public-kelengkapan-record');
       if (!box) return;
       box.classList.toggle('hidden', !record);
