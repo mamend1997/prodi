@@ -504,6 +504,43 @@
       transition: width 0.3s ease-in-out, height 0.3s ease-in-out;
     }
 
+    .persuratan-editor-ruler {
+      position: relative;
+      height: 28px;
+      min-width: 210mm;
+      margin: 0 auto;
+      border: 1px solid #cbd5e1;
+      border-bottom: 0;
+      background-color: #fff;
+      background-image:
+        repeating-linear-gradient(90deg, #94a3b8 0, #94a3b8 1px, transparent 1px, transparent 3.78mm),
+        repeating-linear-gradient(90deg, #cbd5e1 0, #cbd5e1 1px, transparent 1px, transparent 0.945mm);
+      background-size: 100% 9px, 100% 5px;
+      background-position: 0 100%, 0 100%;
+      background-repeat: no-repeat;
+      color: #64748b;
+    }
+    .persuratan-editor-ruler::before,
+    .persuratan-editor-ruler::after {
+      content: '';
+      position: absolute;
+      top: 5px;
+      width: 8px;
+      height: 14px;
+      background: #10b981;
+      clip-path: polygon(0 0, 100% 0, 50% 100%);
+    }
+    .persuratan-editor-ruler::before { left: var(--ruler-left, 14mm); }
+    .persuratan-editor-ruler::after { right: var(--ruler-right, 14mm); }
+    .persuratan-page-break {
+      position: relative;
+      width: 100%;
+      break-after: page;
+      page-break-after: always;
+      border-top: 1px dashed #10b981;
+      margin: 12mm 0;
+    }
+
     /* Print Styling untuk Dokumen Surat */
     html:has(#pundak-print-container),
     body:has(#pundak-print-container),
@@ -1376,6 +1413,7 @@
     let currentPersuratanMode = 'monitoring';
     let persuratanActiveCategory = 'all';
     let persuratanTemplates = {};
+    let persuratanFormatSettings = {};
     let activePersuratanEditorRange = null;
     let suratMonitoring = [];
 
@@ -1929,13 +1967,22 @@
 
     async function loadPersuratanTemplates() {
       let localTemplates = {};
-      try { localTemplates = JSON.parse(localStorage.getItem('pundakprodi-persuratan-templates') || '{}'); } catch {}
+      let localFormatSettings = {};
+      try { localTemplates = JSON.parse(localStorage.getItem(`pundakprodi-persuratan-templates-${String(activeAcademicYear?.id || 'TA')}`) || localStorage.getItem('pundakprodi-persuratan-templates') || '{}'); } catch {}
+      try { localFormatSettings = JSON.parse(localStorage.getItem(`pundakprodi-persuratan-format-settings-${String(activeAcademicYear?.id || 'TA')}`) || '{}'); } catch {}
       try {
         const stored = await apiRequest('/api/app-state/persuratan-templates');
-        if (stored && typeof stored === 'object' && !Array.isArray(stored) && Object.keys(stored).length) persuratanTemplates = { ...localTemplates, ...stored };
-        else persuratanTemplates = localTemplates;
+        if (stored && typeof stored === 'object' && !Array.isArray(stored) && Object.keys(stored).length) {
+          const yearKey = String(activeAcademicYear?.id || 'TA');
+          const yearTemplates = stored.__years?.[yearKey] || stored;
+          persuratanTemplates = { ...localTemplates, ...yearTemplates };
+        } else persuratanTemplates = localTemplates;
+        const storedSettings = await apiRequest('/api/app-state/persuratan-format-settings');
+        persuratanFormatSettings = storedSettings?.__years?.[String(activeAcademicYear?.id || 'TA')] || storedSettings || localFormatSettings;
+        persuratanFormatSettings = { ...localFormatSettings, ...persuratanFormatSettings };
       } catch {
         persuratanTemplates = localTemplates;
+        persuratanFormatSettings = localFormatSettings;
       }
     }
 
@@ -2094,6 +2141,8 @@
     }
 
     function applyPersuratanFontSize(size) {
+      const settings = currentPersuratanSlug ? getActivePersuratanFormatSettings(currentPersuratanSlug) : null;
+      if (settings) settings.fontSize = Number(size);
       const editor = document.getElementById('persuratan-template-editor');
       if (!editor) return;
       editor.focus();
@@ -2160,6 +2209,88 @@
       updatePersuratanTemplatePreview();
     }
 
+    function getPersuratanFormatKey(slug) {
+      return `${String(activeAcademicYear?.id || 'TA')}::${slug}`;
+    }
+
+    function getDefaultPersuratanFormatSettings() {
+      return { orientation: 'portrait', margins: { top: 12, right: 14, bottom: 15, left: 14 }, fontFamily: 'Times New Roman', fontSize: 12 };
+    }
+
+    function getActivePersuratanFormatSettings(slug) {
+      const key = getPersuratanFormatKey(slug);
+      persuratanFormatSettings[key] ||= getDefaultPersuratanFormatSettings();
+      return persuratanFormatSettings[key];
+    }
+
+    function updatePersuratanPageCanvas(slug) {
+      const editor = document.getElementById('persuratan-template-editor');
+      const ruler = document.getElementById('persuratan-editor-ruler');
+      const settings = getActivePersuratanFormatSettings(slug);
+      const orientation = document.getElementById('persuratan-page-orientation')?.value || settings.orientation;
+      const marginTop = Number(document.getElementById('persuratan-margin-top')?.value ?? settings.margins.top);
+      const marginRight = Number(document.getElementById('persuratan-margin-right')?.value ?? settings.margins.right);
+      const marginBottom = Number(document.getElementById('persuratan-margin-bottom')?.value ?? settings.margins.bottom);
+      const marginLeft = Number(document.getElementById('persuratan-margin-left')?.value ?? settings.margins.left);
+      settings.orientation = orientation;
+      settings.margins = { top: marginTop, right: marginRight, bottom: marginBottom, left: marginLeft };
+      persuratanFormatSettings[getPersuratanFormatKey(slug)] = settings;
+      if (editor) {
+        editor.style.width = orientation === 'landscape' ? '297mm' : '210mm';
+        editor.style.minHeight = orientation === 'landscape' ? '210mm' : '297mm';
+        editor.style.padding = `${marginTop}mm ${marginRight}mm ${marginBottom}mm ${marginLeft}mm`;
+      }
+      if (ruler) {
+        ruler.style.width = orientation === 'landscape' ? '297mm' : '210mm';
+        ruler.style.setProperty('--ruler-left', `${marginLeft}mm`);
+        ruler.style.setProperty('--ruler-right', `${marginRight}mm`);
+      }
+    }
+
+    function applyPersuratanMarginPreset(preset, slug) {
+      const presets = { normal: [12, 14, 15, 14], narrow: [10, 10, 10, 10], moderate: [18, 19, 18, 19], wide: [25, 25, 25, 25] };
+      const values = presets[preset] || presets.normal;
+      [['top', values[0]], ['right', values[1]], ['bottom', values[2]], ['left', values[3]]].forEach(([side, value]) => {
+        const input = document.getElementById(`persuratan-margin-${side}`);
+        if (input) input.value = value;
+      });
+      updatePersuratanPageCanvas(slug);
+    }
+
+    function applyPersuratanFontFamily(value) {
+      settingsFontFamily(value);
+    }
+
+    function settingsFontFamily(value) {
+      if (currentPersuratanSlug) getActivePersuratanFormatSettings(currentPersuratanSlug).fontFamily = value;
+      runPersuratanEditorCommand('fontName', value);
+      const editor = document.getElementById('persuratan-template-editor');
+      if (editor) editor.style.fontFamily = `'${value}', serif`;
+    }
+
+    function applyPersuratanTextColor(value) { runPersuratanEditorCommand('foreColor', value); }
+    function applyPersuratanHighlight(value) { runPersuratanEditorCommand('hiliteColor', value); }
+    function applyPersuratanLineHeight(value) {
+      const editor = document.getElementById('persuratan-template-editor');
+      const selection = window.getSelection();
+      if (!editor || !selection?.rangeCount) return;
+      const range = selection.getRangeAt(0);
+      let node = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+      const block = node?.closest('p,div,h1,h2,h3,li,td') || node;
+      if (block && editor.contains(block)) block.style.lineHeight = value;
+      updatePersuratanTemplatePreview();
+    }
+    function clearPersuratanFormatting() { runPersuratanEditorCommand('removeFormat'); }
+
+    function insertPersuratanPageBreak() {
+      const editor = document.getElementById('persuratan-template-editor');
+      if (!editor) return;
+      editor.focus();
+      document.execCommand('insertHTML', false, '<div class="persuratan-page-break" style="break-after:page;page-break-after:always;height:1px;border:0;margin:0"></div><p><br></p>');
+      rememberPersuratanEditorSelection();
+      updatePersuratanTemplatePreview();
+    }
+
     function runPersuratanEditorCommand(command, value = null) {
       document.getElementById('persuratan-template-editor')?.focus();
       if (activePersuratanEditorRange) {
@@ -2186,7 +2317,11 @@
           })
         : getPersuratanPlaceholderValues(slug, { nama: 'Nama Mahasiswa', nim: 'NIM', nomor: getNextPersuratanNumber(slug) });
       const preview = resolvePersuratanTemplate(template, sampleValues);
-      return `<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Edit Format${slug === 'formulir-ijazah' ? ' · Formulir Permohonan Ijazah' : ''}</h3><p class="mt-1 text-xs text-slate-500">${slug === 'formulir-ijazah' ? 'Editor menampilkan struktur lengkap A/B/C yang sama dengan hasil Word/PDF. Sunting teks atau tabel langsung di area dokumen.' : 'Format tersimpan per jenis surat dan digunakan saat ekspor.'}</p></div><div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_270px]"><div class="min-w-0 p-3 sm:p-4"><div class="mb-3 flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-[#f7fcf9] p-2"><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('bold')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold">B</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('italic')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs italic">I</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('underline')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs underline">U</button><label class="flex items-center gap-1 text-xs font-semibold text-slate-600"><span>Ukuran</span><select onchange="applyPersuratanFontSize(this.value)" onmousedown="event.stopPropagation()" class="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs"><option value="10">10pt</option><option value="11">11pt</option><option value="12">12pt</option><option value="14">14pt</option><option value="16">16pt</option></select></label><span class="mx-1 border-l border-slate-200"></span><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyLeft')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Rata kiri</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyCenter')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Tengah</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyRight')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Rata kanan</button><button type="button" onmousedown="event.preventDefault()" onclick="openPersuratanAddTableDialog()" class="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800">Tambah Tabel</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('insertUnorderedList')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Daftar</button></div><div id="persuratan-template-editor" contenteditable="true" role="textbox" aria-label="Editor format surat" onkeyup="rememberPersuratanEditorSelection()" onmouseup="rememberPersuratanEditorSelection()" oninput="rememberPersuratanEditorSelection();updatePersuratanTemplatePreview()" class="min-h-[420px] rounded-lg border border-slate-300 bg-white p-5 text-sm leading-7 text-slate-800 outline-none focus:border-emerald-500 sm:p-8" style="font-family:'Times New Roman',serif">${template}</div><div class="mt-3 flex flex-wrap justify-end gap-2"><button type="button" onclick="resetPersuratanTemplate('${htmlEscape(slug)}')" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Reset ke Default</button><button type="button" onclick="savePersuratanTemplate('${htmlEscape(slug)}')" class="btn-press inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white"><i data-lucide="save" class="h-4 w-4"></i>Simpan Format</button></div><div class="mt-4 border-t border-slate-100 pt-4"><h4 class="text-xs font-bold text-slate-800">Pratinjau Data Contoh</h4><div id="persuratan-template-preview" class="mt-2 min-h-28 rounded-lg border border-slate-200 bg-white p-4 text-sm leading-6" style="font-family:'Times New Roman',serif">${preview}</div></div></div><aside class="border-t border-slate-100 bg-[#f7fcf9] p-3 lg:border-l lg:border-t-0"><label for="persuratan-placeholder-search" class="block text-xs font-semibold text-slate-700">Variabel</label><input id="persuratan-placeholder-search" type="search" oninput="filterPersuratanPlaceholders()" placeholder="Cari variabel..." class="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-500"><div id="persuratan-placeholder-list" class="mt-3 max-h-[560px] space-y-4 overflow-y-auto pr-1">${renderPersuratanPlaceholders()}</div></aside></div></section>`;
+      const yearKey = String(activeAcademicYear?.id || 'TA');
+      const formatKey = `${yearKey}::${slug}`;
+      const settings = persuratanFormatSettings[formatKey] || getDefaultPersuratanFormatSettings();
+      persuratanFormatSettings[formatKey] = settings;
+      return `<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><h3 class="text-sm font-bold text-slate-900">Edit Format${slug === 'formulir-ijazah' ? ' · Formulir Permohonan Ijazah' : ''}</h3><p class="mt-1 text-xs text-slate-500">${slug === 'formulir-ijazah' ? 'Editor menampilkan struktur lengkap A/B/C yang sama dengan hasil Word/PDF. Sunting teks atau tabel langsung di area dokumen.' : 'Format tersimpan per jenis surat dan digunakan saat ekspor.'}</p></div><div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_270px]"><div class="min-w-0 p-3 sm:p-4"><div class="mb-3 space-y-2 rounded-lg border border-slate-200 bg-[#f7fcf9] p-2"><div class="flex flex-wrap items-center gap-1.5"><select aria-label="Font" onchange="applyPersuratanFontFamily(this.value)" onmousedown="event.stopPropagation()" class="h-8 min-w-32 rounded-md border border-slate-200 bg-white px-2 text-xs"><option value="Times New Roman">Times New Roman</option><option value="Arial">Arial</option><option value="Calibri">Calibri</option><option value="Georgia">Georgia</option><option value="Verdana">Verdana</option></select><select aria-label="Ukuran font" onchange="applyPersuratanFontSize(this.value)" onmousedown="event.stopPropagation()" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs"><option value="10">10pt</option><option value="11">11pt</option><option value="12" selected>12pt</option><option value="14">14pt</option><option value="16">16pt</option><option value="18">18pt</option><option value="24">24pt</option></select><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('bold')" class="h-8 min-w-8 rounded-md border border-slate-200 bg-white text-xs font-bold">B</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('italic')" class="h-8 min-w-8 rounded-md border border-slate-200 bg-white text-xs italic">I</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('underline')" class="h-8 min-w-8 rounded-md border border-slate-200 bg-white text-xs underline">U</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('strikeThrough')" class="h-8 min-w-8 rounded-md border border-slate-200 bg-white text-xs line-through">ab</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('subscript')" class="h-8 min-w-8 rounded-md border border-slate-200 bg-white text-xs">X₂</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('superscript')" class="h-8 min-w-8 rounded-md border border-slate-200 bg-white text-xs">X²</button><label class="h-8 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs">A<input type="color" value="#111111" onchange="applyPersuratanTextColor(this.value)" class="h-5 w-5 cursor-pointer border-0 p-0"></label><label class="h-8 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs">Mark<input type="color" value="#fff59d" onchange="applyPersuratanHighlight(this.value)" class="h-5 w-5 cursor-pointer border-0 p-0"></label><button type="button" onmousedown="event.preventDefault()" onclick="clearPersuratanFormatting()" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Clear</button></div><div class="flex flex-wrap items-center gap-1.5"><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyLeft')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Rata kiri</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyCenter')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Tengah</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyRight')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Rata kanan</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyFull')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Justify</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('insertUnorderedList')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Daftar bullet</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('insertOrderedList')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Daftar nomor</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('indent')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Inden +</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('outdent')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Inden -</button><select aria-label="Spasi baris" onchange="applyPersuratanLineHeight(this.value)" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs"><option value="1">1</option><option value="1.15">1.15</option><option value="1.5">1.5</option><option value="2">2</option></select><button type="button" onmousedown="event.preventDefault()" onclick="openPersuratanAddTableDialog()" class="h-8 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-xs font-semibold text-emerald-800">Tambah Tabel</button><button type="button" onmousedown="event.preventDefault()" onclick="insertPersuratanPageBreak('${htmlEscape(slug)}')" class="h-8 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-xs font-semibold text-emerald-800">Tambah Halaman</button></div><div class="flex flex-wrap items-center gap-1.5 border-t border-slate-200 pt-2"><button type="button" onclick="applyPersuratanMarginPreset('normal','${htmlEscape(slug)}')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Normal</button><button type="button" onclick="applyPersuratanMarginPreset('narrow','${htmlEscape(slug)}')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Narrow</button><button type="button" onclick="applyPersuratanMarginPreset('moderate','${htmlEscape(slug)}')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Moderate</button><button type="button" onclick="applyPersuratanMarginPreset('wide','${htmlEscape(slug)}')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">Wide</button><select id="persuratan-page-orientation" onchange="updatePersuratanPageCanvas('${htmlEscape(slug)}')" class="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs"><option value="portrait" ${settings.orientation === 'portrait' ? 'selected' : ''}>Portrait</option><option value="landscape" ${settings.orientation === 'landscape' ? 'selected' : ''}>Landscape</option></select>${['top','right','bottom','left'].map(side => `<label class="text-[10px] font-semibold text-slate-600">${side[0].toUpperCase()+side.slice(1)}<input id="persuratan-margin-${side}" type="number" min="0" max="50" value="${settings.margins[side]}" onchange="updatePersuratanPageCanvas('${htmlEscape(slug)}')" class="ml-1 h-8 w-14 rounded-md border border-slate-200 bg-white px-2 text-xs"></label>`).join('')}</div></div><div class="mb-3 flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-white p-2"><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('bold')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold">B</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('italic')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs italic">I</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('underline')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs underline">U</button><label class="flex items-center gap-1 text-xs font-semibold text-slate-600"><span>Ukuran</span><select onchange="applyPersuratanFontSize(this.value)" onmousedown="event.stopPropagation()" class="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs"><option value="10">10pt</option><option value="11">11pt</option><option value="12">12pt</option><option value="14">14pt</option><option value="16">16pt</option></select></label><span class="mx-1 border-l border-slate-200"></span><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyLeft')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Rata kiri</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyCenter')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Tengah</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('justifyRight')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Rata kanan</button><button type="button" onmousedown="event.preventDefault()" onclick="openPersuratanAddTableDialog()" class="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800">Tambah Tabel</button><button type="button" onmousedown="event.preventDefault()" onclick="runPersuratanEditorCommand('insertUnorderedList')" class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs">Daftar</button></div><div class="overflow-x-auto pb-3"><div id="persuratan-editor-ruler" class="persuratan-editor-ruler" style="width:${settings.orientation === 'landscape' ? '297mm' : '210mm'};--ruler-left:${settings.margins.left}mm;--ruler-right:${settings.margins.right}mm"><div class="pointer-events-none absolute left-0 top-0 flex h-full w-full justify-between px-1 text-[8px] leading-3">${Array.from({length: 22}, (_, index) => `<span>${index}</span>`).join('')}</div></div></div><div class="overflow-x-auto rounded-lg bg-slate-100 p-4 sm:p-6"><div id="persuratan-template-editor" contenteditable="true" role="textbox" aria-label="Editor format surat" onkeyup="rememberPersuratanEditorSelection()" onmouseup="rememberPersuratanEditorSelection()" oninput="rememberPersuratanEditorSelection();updatePersuratanTemplatePreview()" class="mx-auto min-h-[297mm] rounded-sm border border-slate-300 bg-white text-sm leading-7 text-slate-800 shadow-lg outline-none focus:border-emerald-500" style="width:${settings.orientation === 'landscape' ? '297mm' : '210mm'};min-height:${settings.orientation === 'landscape' ? '210mm' : '297mm'};font-family:'${settings.fontFamily}',serif;padding:${settings.margins.top}mm ${settings.margins.right}mm ${settings.margins.bottom}mm ${settings.margins.left}mm">${template}</div></div><div class="mt-3 flex flex-wrap justify-end gap-2"><button type="button" onclick="resetPersuratanTemplate('${htmlEscape(slug)}')" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Reset ke Default</button><button type="button" onclick="savePersuratanTemplate('${htmlEscape(slug)}')" class="btn-press inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white"><i data-lucide="save" class="h-4 w-4"></i>Simpan Format</button></div><div class="mt-4 border-t border-slate-100 pt-4"><h4 class="text-xs font-bold text-slate-800">Pratinjau Data Contoh</h4><div id="persuratan-template-preview" class="mt-2 min-h-28 rounded-lg border border-slate-200 bg-white p-4 text-sm leading-6" style="font-family:'Times New Roman',serif">${preview}</div></div></div><aside class="border-t border-slate-100 bg-[#f7fcf9] p-3 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-2rem)] lg:border-l lg:border-t-0"><label for="persuratan-placeholder-search" class="block text-xs font-semibold text-slate-700">Variabel</label><input id="persuratan-placeholder-search" type="search" oninput="filterPersuratanPlaceholders()" placeholder="Cari variabel..." class="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-500"><div id="persuratan-placeholder-list" class="mt-3 max-h-[560px] space-y-4 overflow-y-auto pr-1">${renderPersuratanPlaceholders()}</div></aside></div></section>`;
     }
 
     function filterPersuratanPlaceholders() {
@@ -2294,12 +2429,27 @@
     async function savePersuratanTemplate(slug) {
       const editor = document.getElementById('persuratan-template-editor');
       if (!editor) return;
+      updatePersuratanPageCanvas(slug);
+      const yearKey = String(activeAcademicYear?.id || 'TA');
       persuratanTemplates[slug] = editor.innerHTML;
-      const serialized = JSON.stringify(persuratanTemplates);
-      try { localStorage.setItem('pundakprodi-persuratan-templates', serialized); } catch {}
+      const templatePayload = { __years: { [yearKey]: persuratanTemplates } };
+      const yearSettings = Object.fromEntries(Object.entries(persuratanFormatSettings).filter(([key]) => key.startsWith(`${yearKey}::`)));
+      const settingsPayload = { __years: { [yearKey]: yearSettings } };
       try {
-        await apiRequest('/api/app-state/persuratan-templates', { method: 'PUT', body: serialized });
-        showToast('Format surat berhasil disimpan.', 'success');
+        localStorage.setItem(`pundakprodi-persuratan-templates-${yearKey}`, JSON.stringify(persuratanTemplates));
+        localStorage.setItem(`pundakprodi-persuratan-format-settings-${yearKey}`, JSON.stringify(yearSettings));
+        localStorage.setItem('pundakprodi-persuratan-templates', JSON.stringify(persuratanTemplates));
+      } catch {}
+      try {
+        let existingTemplates = null;
+        let existingSettings = null;
+        try { existingTemplates = await apiRequest('/api/app-state/persuratan-templates'); } catch {}
+        try { existingSettings = await apiRequest('/api/app-state/persuratan-format-settings'); } catch {}
+        const mergedTemplates = { __years: { ...(existingTemplates?.__years || {}), [yearKey]: persuratanTemplates } };
+        const mergedSettings = { __years: { ...(existingSettings?.__years || {}), [yearKey]: yearSettings } };
+        await apiRequest('/api/app-state/persuratan-templates', { method: 'PUT', body: JSON.stringify(mergedTemplates) });
+        await apiRequest('/api/app-state/persuratan-format-settings', { method: 'PUT', body: JSON.stringify(mergedSettings) });
+        showToast(`Format surat tersimpan untuk Tahun Akademik ${yearKey}.`, 'success');
       } catch (error) {
         showToast(`Format tersimpan di perangkat ini; sinkronisasi server gagal: ${error.message}`, 'warning');
       }
@@ -2318,12 +2468,15 @@
       const record = suratMonitoring.find(item => String(item.id) === String(recordId));
       if (!record) return;
       const values = getPersuratanPlaceholderValues(slug, record);
+      const formatSettings = getActivePersuratanFormatSettings(slug);
+      const pageMargin = `${formatSettings.margins.top}mm ${formatSettings.margins.right}mm ${formatSettings.margins.bottom}mm ${formatSettings.margins.left}mm`;
+      const pageSize = `A4 ${formatSettings.orientation === 'landscape' ? 'landscape' : 'portrait'}`;
       const body = resolvePersuratanTemplate(slug === 'formulir-ijazah'
         ? ensureCompletePersuratanIjazahTemplate(getPersuratanTemplate('formulir-ijazah'))
         : (persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug)), values);
       const content = slug === 'formulir-ijazah'
-        ? `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Formulir Ijazah')}</title><style>@page{size:A4;margin:12mm 14mm 15mm}body{font-family:'Times New Roman',serif;color:#111;font-size:9pt;line-height:1.25;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;margin-bottom:4mm;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:170mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}</style></head><body><main>${renderKopHtml()}${body}</main></body></html>`
-        : `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat')}</title><style>@page{size:A4;margin:12mm 14mm 15mm}body{font-family:'Times New Roman',serif;color:#111;line-height:1.6;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:170mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.kop{text-align:center}.body{margin-top:28px}.signature{text-align:center;margin:48px auto 0;break-inside:avoid}</style></head><body><main>${renderKopHtml()}<div class="body">${body}</div><div class="signature">${htmlEscape(values.tanggal_surat)}<br><br><br><strong>${htmlEscape(values.nama_penandatangan)}</strong></div></main></body></html>`;
+        ? `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Formulir Ijazah')}</title><style>@page{size:${pageSize};margin:${pageMargin}}body{font-family:'Times New Roman',serif;color:#111;font-size:9pt;line-height:1.25;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;margin-bottom:4mm;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:170mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}</style></head><body><main>${renderKopHtml()}${body}</main></body></html>`
+        : `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat')}</title><style>@page{size:${pageSize};margin:${pageMargin}}body{font-family:'Times New Roman',serif;color:#111;line-height:1.6;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:170mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.kop{text-align:center}.body{margin-top:28px}.signature{text-align:center;margin:48px auto 0;break-inside:avoid}</style></head><body><main>${renderKopHtml()}<div class="body">${body}</div><div class="signature">${htmlEscape(values.tanggal_surat)}<br><br><br><strong>${htmlEscape(values.nama_penandatangan)}</strong></div></main></body></html>`;
       if (format === 'word') {
         const url = URL.createObjectURL(new Blob(['\ufeff', content], { type: 'application/msword;charset=utf-8' }));
         const link = document.createElement('a');
@@ -2763,7 +2916,10 @@
       }
       const values = getPersuratanPlaceholderValues('formulir-ijazah', { ijazahId: record.id, nama: record.nama, namaLengkap: record.namaLengkap, nim: record.nim });
       const body = resolvePersuratanTemplate(getPersuratanTemplate('formulir-ijazah'), values);
-      const content = `<!doctype html><html><head><meta charset="utf-8"><title>Formulir Permohonan Ijazah</title><style>@page{size:A4;margin:12mm 14mm 15mm}html,body{background:#fff!important;color:#111;font-family:'Times New Roman',serif;font-size:9pt;line-height:1.25}.ijazah-print-document{background:#fff!important;max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}.ijazah-section-c{break-before:page;page-break-before:always}.ijazah-print-document table,.ijazah-print-document tr,.ijazah-signature-block{break-inside:avoid;page-break-inside:avoid}.signature-table,.signature-table th,.signature-table td{border:0!important;outline:0!important;box-shadow:none!important}h1,h2,h3,p{margin-top:0}</style></head><body><article class="ijazah-print-document">${renderKopHtml()}${body}</article></body></html>`;
+      const formatSettings = getActivePersuratanFormatSettings('formulir-ijazah');
+      const pageMargin = `${formatSettings.margins.top}mm ${formatSettings.margins.right}mm ${formatSettings.margins.bottom}mm ${formatSettings.margins.left}mm`;
+      const pageSize = `A4 ${formatSettings.orientation === 'landscape' ? 'landscape' : 'portrait'}`;
+      const content = `<!doctype html><html><head><meta charset="utf-8"><title>Formulir Permohonan Ijazah</title><style>@page{size:${pageSize};margin:${pageMargin}}html,body{background:#fff!important;color:#111;font-family:'Times New Roman',serif;font-size:9pt;line-height:1.25}.ijazah-print-document{background:#fff!important;max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}.ijazah-section-c{break-before:page;page-break-before:always}.ijazah-print-document table,.ijazah-print-document tr,.ijazah-signature-block{break-inside:avoid;page-break-inside:avoid}.signature-table,.signature-table th,.signature-table td{border:0!important;outline:0!important;box-shadow:none!important}h1,h2,h3,p{margin-top:0}</style></head><body><article class="ijazah-print-document">${renderKopHtml()}${body}</article></body></html>`;
       if (format === 'word') {
         const blob = new Blob(['\ufeff', content], { type: 'application/msword;charset=utf-8' });
         const url = URL.createObjectURL(blob);
