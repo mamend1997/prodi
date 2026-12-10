@@ -7504,7 +7504,11 @@
 
     function openFormulirIjazahDetail(recordId) {
       const record = (appData.ijazah || []).find(item => String(item.id) === String(recordId));
-      if (!record) return;
+      if (!record) {
+        showToast('Data permohonan ijazah tidak ditemukan.', 'error');
+        return;
+      }
+      formulirIjazahSelectedId = String(recordId);
       const fileCards = publicUjikomIjazahUploadFields.map(([key, label]) => {
         const file = record.files?.[key] || record[key];
         if (!file?.data) return `<div class="rounded-xl border border-dashed border-slate-200 p-3"><p class="text-xs font-semibold text-slate-700">${htmlEscape(label)}</p><p class="mt-1 text-[11px] text-slate-500">Berkas lama tidak tersedia.</p></div>`;
@@ -8701,16 +8705,34 @@
 
     let publicIjazahApprovedSidangMatches = [];
 
+    function normalizeAcademicYearValue(value) {
+      const text = String(value || '').trim().replace(/[—–\s]/g, '');
+      const match = text.match(/(20\d{2})\D*(20\d{2})/);
+      return match ? `${match[1]}/${match[2]}` : text;
+    }
+
+    function normalizeSidangApprovalStatus(status) {
+      return String(status || '').normalize('NFKC').trim().toLocaleLowerCase('id-ID').replace(/[\s_-]+/g, '');
+    }
+
+    function isApprovedSidangStatus(status) {
+      const normalized = normalizeSidangApprovalStatus(status);
+      return ['disetujui', 'approved', 'approve', 'lulus', 'dinyatakanlulus', 'sidanglulus'].includes(normalized);
+    }
+
     function getApprovedSidangIjazahStudents() {
-      const activeYear = activeAcademicYear?.id || '';
+      const activeYear = normalizeAcademicYearValue(activeAcademicYear?.id || '');
       const seen = new Set();
-      return (appData.sidangAkhir || []).filter(item => {
-        const status = normalizeWorkflowStatus(item.status);
-        const itemYear = String(item.academicYearId || '').trim();
-        return status === 'DISETUJUI' && (!activeYear || !itemYear || itemYear === activeYear);
+      const sidangMatches = (appData.sidangAkhir || []).filter(item => {
+        const statusApproved = isApprovedSidangStatus(item.status) || normalizeWorkflowStatus(item.status) === 'DISETUJUI';
+        const itemYear = normalizeAcademicYearValue(item.academicYearId || item.tahunAkademik || item.tahun || '');
+        const relatedStudent = (appData.mahasiswaAktif || []).find(student => String(student.nim || '').trim() === String(item.nim || '').trim());
+        const relatedYear = normalizeAcademicYearValue(relatedStudent?.academicYearId || relatedStudent?.tahunAkademik || '');
+        const yearMatch = !activeYear || !itemYear || !relatedYear || itemYear === activeYear || relatedYear === activeYear;
+        return statusApproved && yearMatch;
       }).map(item => {
         const nim = String(item.nim || '').trim();
-        const nama = String(item.nama || '').trim();
+        const nama = String(item.nama || (appData.mahasiswaAktif || []).find(student => String(student.nim || '').trim() === nim)?.nama || '').trim();
         const title = String(item.judulRevisi || item.judul || '').trim();
         return { nim, nama, title };
       }).filter(item => {
@@ -8718,6 +8740,14 @@
         seen.add(item.nim);
         return true;
       });
+
+      if (sidangMatches.length) return sidangMatches;
+      return (appData.skripsiSempro || []).filter(item => isApprovedSidangStatus(item.status) || normalizeWorkflowStatus(item.status) === 'DISETUJUI').map(item => {
+        const nim = String(item.nim || '').trim();
+        const student = (appData.mahasiswaAktif || []).find(candidate => String(candidate.nim || '').trim() === nim);
+        const studentYear = normalizeAcademicYearValue(student?.academicYearId || student?.tahunAkademik || item.academicYearId || item.tahunAkademik || '');
+        return { nim, nama: String(student?.nama || item.nama || '').trim(), title: String(item.judulRevisi || item.judul || '').trim(), studentYear };
+      }).filter(item => item.nim && item.nama && (!activeYear || !item.studentYear || item.studentYear === activeYear));
     }
 
     function filterPublicIjazahMahasiswa(query) {
@@ -12030,7 +12060,6 @@
     function openFormulirIjazahDetail(recordId) {
       const record = (appData.ijazah || []).find(item => String(item.id) === String(recordId));
       if (!record) return;
-      formulirIjazahSelectedId = String(recordId);
       const fileCards = publicUjikomIjazahUploadFields.map(([key, label]) => {
         const file = record.files?.[key] || record[key];
         if (!file?.data) return `<div class="rounded-xl border border-dashed border-slate-200 p-3"><p class="text-xs font-semibold text-slate-700">${htmlEscape(label)}</p><p class="mt-1 text-[11px] text-slate-500">Berkas lama tidak tersedia.</p></div>`;
