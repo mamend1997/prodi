@@ -1951,6 +1951,10 @@
     function getPersuratanTemplate(slug) {
       let template = String(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug));
       if (slug === 'formulir-ijazah') {
+        const hasIdentity = /A\.\s*IDENTITAS MAHASISWA/i.test(template);
+        const hasRequirements = /B\.\s*PERSYARATAN YANG DISERAHKAN/i.test(template);
+        const hasStatement = /C\.\s*PERNYATAAN/i.test(template);
+        if (!hasIdentity || !hasRequirements || !hasStatement) template = getDefaultPersuratanTemplate(slug);
         template = template
           .replace(/<h1[^>]*>\s*<strong>UNIVERSITAS ISLAM TASIKMALAYA<\/strong>\s*<\/h1>/gi, '')
           .replace(/\[x\]\s*Ada/gi, 'Ada')
@@ -2116,10 +2120,13 @@
       const ijazahRecord = (appData.ijazah || []).find(item => String(item.id) === String(record.ijazahId || '')
         || (identity && [item.nim, item.nama, item.namaLengkap].some(value => String(value || '').toLocaleLowerCase('id-ID') === identity)));
       const related = ijazahRecord || Object.values(appData).flat().find(item => [item.nim, item.nama].some(value => String(value || '').toLocaleLowerCase('id-ID') === identity)) || {};
-      const kelengkapan = ijazahRecord?.kelengkapan || {};
-      const files = ijazahRecord?.files || {};
-      const kelengkapanFiles = kelengkapan.files || {};
-      const statusAda = file => file?.data ? 'Ada' : 'Belum Upload';
+      const kelengkapan = ijazahRecord?.kelengkapan || ijazahRecord?.kelengkapan_ijazah || {};
+      const files = ijazahRecord?.files || ijazahRecord?.berkas || {};
+      const kelengkapanFiles = kelengkapan.files || kelengkapan.berkas || {};
+      const master = (appData.mahasiswaAktif || []).find(student => normalizeStudentNim(student.nim) === normalizeStudentNim(ijazahRecord?.nim || record.nim))
+        || (kknStudentsCache || []).find(student => normalizeStudentNim(student.nim) === normalizeStudentNim(ijazahRecord?.nim || record.nim))
+        || {};
+      const statusAda = file => (file?.data || (typeof file === 'string' && file.trim())) ? 'Ada' : 'Tidak';
       const formatTanggalIndonesia = value => {
         const text = String(value || '').trim();
         if (!text) return '';
@@ -2137,30 +2144,38 @@
         ? (/,/.test(statementDateValue) ? statementDateValue : `${addressCity}, ${formatTanggalIndonesia(statementDateValue)}`)
         : `${addressCity}, ${today}`;
       return {
-        nama_mahasiswa: record.nama || ijazahRecord?.nama || related.nama || 'Nama Mahasiswa',
-        nama_ijazah: ijazahRecord?.namaLengkap || record.namaLengkap || related.namaLengkap || record.nama || 'Nama Sesuai Ijazah',
+        nama_mahasiswa: record.nama || ijazahRecord?.nama || master.nama || master.name || related.nama || 'Nama Mahasiswa',
+        nama_ijazah: ijazahRecord?.namaLengkap || ijazahRecord?.namaLengkapIjazah || record.namaLengkap || master.namaLengkap || master.namaLengkapIjazah || master.nama || master.name || related.namaLengkap || record.nama || 'Nama Sesuai Ijazah',
         tanda_tangan_mahasiswa: String(kelengkapan.tandaTanganMahasiswa || '').trim(),
-        nim: record.nim || ijazahRecord?.nim || related.nim || 'NIM', nik: ijazahRecord?.nik || record.nik || related.nik || '',
-        tempat_lahir: ijazahRecord?.tempatLahir || related.tempatLahir || '',
-        tempat_tanggal_lahir: [ijazahRecord?.tempatLahir || related.tempatLahir, formatTanggalIndonesia(ijazahRecord?.tanggalLahir || related.tanggalLahir)].filter(Boolean).join(', '),
-        no_hp: ijazahRecord?.noHp || record.noHp || related.noHp || related.telepon || '',
-        alamat: ijazahRecord?.alamatDomisili || related.alamatDomisili || related.alamat || '', alamat_ktp: ijazahRecord?.alamatKtp || '', alamat_domisili: ijazahRecord?.alamatDomisili || '', nama_ibu: ijazahRecord?.namaIbu || '',
-        tanggal_yudisium: formatTanggalIndonesia(kelengkapan.tanggalYudisium || ''), ipk: kelengkapan.ipk || '', predikat_kelulusan: kelengkapan.predikat || '', judul_tugas_akhir: kelengkapan.judulRevisi || kelengkapan.judulTugasAkhir || '',
+        nim: record.nim || ijazahRecord?.nim || master.nim || related.nim || 'NIM',
+        nik: ijazahRecord?.nik || ijazahRecord?.nomorIndukKependudukan || record.nik || master.nik || master.NIK || related.nik || '',
+        tempat_lahir: ijazahRecord?.tempatLahir || ijazahRecord?.tempat_lahir || master.tempatLahir || master.tempat_lahir || master.tempat || related.tempatLahir || '',
+        tempat_tanggal_lahir: [ijazahRecord?.tempatLahir || ijazahRecord?.tempat_lahir || master.tempatLahir || master.tempat_lahir || master.tempat || related.tempatLahir, formatTanggalIndonesia(ijazahRecord?.tanggalLahir || ijazahRecord?.tanggal_lahir || master.tanggalLahir || master.tanggal_lahir || master.tglLahir || related.tanggalLahir)].filter(Boolean).join(', '),
+        no_hp: ijazahRecord?.noHp || ijazahRecord?.nomorHp || record.noHp || master.noHp || master.nomorHp || master.phone || related.noHp || related.telepon || '',
+        alamat: ijazahRecord?.alamatDomisili || master.alamatDomisili || master.alamat_domisili || master.alamat || related.alamatDomisili || related.alamat || '',
+        alamat_ktp: ijazahRecord?.alamatKtp || ijazahRecord?.alamat_ktp || master.alamatKtp || master.alamat_ktp || master.alamat || '',
+        alamat_domisili: ijazahRecord?.alamatDomisili || ijazahRecord?.alamat_domisili || master.alamatDomisili || master.alamat_domisili || master.alamat || '',
+        nama_ibu: ijazahRecord?.namaIbu || ijazahRecord?.namaIbuKandung || master.namaIbuKandung || master.nama_ibu_kandung || master.ibuKandung || master.namaIbu || master.nama_ibu || '',
+        tanggal_yudisium: formatTanggalIndonesia(kelengkapan.tanggalYudisium || kelengkapan.tanggal_yudisium || ijazahRecord?.tanggalYudisium || ijazahRecord?.tanggal_yudisium || ''),
+        ipk: kelengkapan.ipk || kelengkapan.IPK || ijazahRecord?.ipk || '',
+        predikat_kelulusan: kelengkapan.predikat || kelengkapan.predikatKelulusan || ijazahRecord?.predikat || '',
+        judul_tugas_akhir: kelengkapan.judulRevisi || kelengkapan.judulTugasAkhir || kelengkapan.judul_tugas_akhir || ijazahRecord?.judulTugasAkhir || ijazahRecord?.judul || '',
         persyaratan_ijazah_sma: statusAda(files.ijazahSma), persyaratan_pas_foto: statusAda(files.pasFoto),
-        persyaratan_ktp_kk: statusAda(files.ktp) === 'Ada' || statusAda(files.kk) === 'Ada' ? 'Ada' : 'Belum Upload',
+        persyaratan_ktp_kk: statusAda(files.ktp) === 'Ada' || statusAda(files.kk) === 'Ada' ? 'Ada' : 'Tidak',
         persyaratan_akta: statusAda(files.aktaKelahiran), persyaratan_transkrip: statusAda(kelengkapanFiles.transkripNilai),
-        persyaratan_lunas: statusAda(kelengkapanFiles.buktiLunas), persyaratan_perpus_repository: statusAda(kelengkapanFiles.bebasPerpustakaan) === 'Ada' || statusAda(kelengkapanFiles.repository) === 'Ada' ? 'Ada' : 'Belum Upload',
+        persyaratan_lunas: statusAda(kelengkapanFiles.buktiLunas), persyaratan_perpus_repository: statusAda(kelengkapanFiles.bebasPerpustakaan) === 'Ada' || statusAda(kelengkapanFiles.repository) === 'Ada' ? 'Ada' : 'Tidak',
         persyaratan_tugas_akhir: statusAda(kelengkapanFiles.buktiDaftarTugasAkhir),
         pembimbing_1: related.pembimbing1 || '', pembimbing_2: related.pembimbing2 || '', penguji_1: related.penguji1 || '', penguji_2: related.penguji2 || '',
         dpl: related.dpl || related.pembimbingLapangan || '', lokasi: related.lokasiDesa || related.lokasi || '', kelompok: related.kelompok || '', instansi_ppl: related.instansi || '', judul: related.judul || '',
-        nomor_surat: record.nomor || getNextPersuratanNumber(slug), tanggal_surat: record.tanggalPernyataan || today,
+        nomor_surat: record.nomor || getNextPersuratanNumber(slug),
+        tanggal_surat: statementDateValue ? statementDate : `${addressCity}, ${today}`,
         tahun_akademik: ijazahRecord?.academicYearId || activeAcademicYear?.id || `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`,
-        nama_prodi: prodiIdentity.name || prodiIdentity.faculty || 'Program Studi', nama_fakultas: prodiIdentity.faculty || prodiIdentity.name || 'Fakultas', nama_kampus: campusIdentity.name || campusIdentity.abbreviation || 'Universitas',
+        nama_prodi: ijazahRecord?.namaProdi || master.namaProdi || master.programStudi || prodiIdentity.name || prodiIdentity.faculty || 'Program Studi', nama_fakultas: ijazahRecord?.namaFakultas || master.namaFakultas || master.fakultas || prodiIdentity.faculty || prodiIdentity.name || 'Fakultas', nama_kampus: campusIdentity.name || campusIdentity.abbreviation || 'Universitas',
         nama_penandatangan: prodiIdentity.namaKaprodi || kaprodi?.name || activeProfile?.name || 'Kaprodi',
         nama_kaprodi: prodiIdentity.namaKaprodi || kaprodi?.name || activeProfile?.name || 'Kaprodi',
         nidn_kaprodi: (prodiIdentity.nidnKaprodi || kaprodi?.nidn || '').trim() ? `NIDN. ${(prodiIdentity.nidnKaprodi || kaprodi?.nidn || '').trim()}` : '' ,
         nuptk_kaprodi: prodiIdentity.nuptkKaprodi || kaprodi?.nuptk || '',
-        tanda_tangan_kaprodi: prodiIdentity.tandaTanganKaprodi || '', kota_tanggal_pernyataan: statementDate, tanggal_titik_titik: record.tanggalPernyataan || '............................'
+        tanda_tangan_kaprodi: prodiIdentity.tandaTanganKaprodi || '', kota_tanggal_pernyataan: statementDate, tanggal_titik_titik: statementDateValue ? formatTanggalIndonesia(statementDateValue) : '............................'
       };
     }
 
