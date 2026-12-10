@@ -4960,6 +4960,39 @@
       }
     }
 
+    function handleDosenSearch(val) {
+      resetTablePage('dosen');
+      searchQuery = val;
+      refreshSearchResultsOnly('dosen', 'dosen-search-input');
+    }
+
+    function refreshSearchResultsOnly(key, inputId) {
+      const input = document.getElementById(inputId);
+      const selectionStart = input?.selectionStart ?? String(searchQuery || '').length;
+      const temp = document.createElement('div');
+      temp.innerHTML = key === 'mahasiswa' ? renderMahasiswaAktifView() : renderDataDosenView();
+
+      const tableBody = temp.querySelector(key === 'mahasiswa' ? '#mahasiswa-table-body' : '#dosen-table-body');
+      const currentTableBody = document.querySelector(key === 'mahasiswa' ? '#mahasiswa-table-body' : '#dosen-table-body');
+      if (tableBody && currentTableBody) currentTableBody.innerHTML = tableBody.innerHTML;
+
+      const pagination = temp.querySelector(`#table-pagination-${key}`);
+      const currentPagination = document.querySelector(`#table-pagination-${key}`);
+      if (pagination && currentPagination) currentPagination.outerHTML = pagination.outerHTML;
+
+      if (key === 'mahasiswa') {
+        const summary = temp.querySelector('#mahasiswa-results-summary');
+        const currentSummary = document.querySelector('#mahasiswa-results-summary');
+        if (summary && currentSummary) currentSummary.innerHTML = summary.innerHTML;
+      }
+
+      if (input) {
+        input.focus();
+        if (typeof input.setSelectionRange === 'function') input.setSelectionRange(selectionStart, selectionStart);
+      }
+      refreshIcons();
+    }
+
     function toggleSelectAllLecturers(checked) {
       const q = searchQuery.toLowerCase();
       lecturers.filter(d => !q || [d.nip, d.name, d.nidn, d.nuptk, d.email, d.phone].some(value => String(value || '').toLowerCase().includes(q))).forEach(d => checked ? selectedLecturerIds.add(d.id) : selectedLecturerIds.delete(d.id));
@@ -5135,7 +5168,7 @@
         <div class="space-y-5">
           <div class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
             <div class="p-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i><input oninput="resetTablePage('dosen');searchQuery=this.value;renderCurrentView(false)" value="${searchQuery}" placeholder="Cari NIP, nama, NIDN..." class="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-emerald-500"></div>
+              <div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i><input id="dosen-search-input" oninput="handleDosenSearch(this.value)" value="${searchQuery}" placeholder="Cari NIP, nama, NIDN..." class="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-emerald-500"></div>
               <div class="flex flex-wrap gap-2 shrink-0">
                 <button onclick="openDosenImportModal()" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs sm:text-sm font-semibold"><i data-lucide="file-up" class="w-4 h-4"></i>Import</button>
                 <button onclick="openDosenFormModal()" class="btn-press inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs sm:text-sm font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Dosen</button>
@@ -5157,7 +5190,7 @@
                     <th class="px-3 py-3 text-center font-semibold">Aksi</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody id="dosen-table-body" class="divide-y divide-slate-100">
                   ${filtered.map(d => `
                     <tr class="hover:bg-emerald-50/30">
                       <td class="px-4 py-3 text-center"><input type="checkbox" onchange="toggleLecturerSelection(${d.id}, this.checked)" ${selectedLecturerIds.has(d.id) ? 'checked' : ''} class="accent-emerald-700"></td>
@@ -8986,10 +9019,14 @@
     }
 
     async function submitPublicIjazahKelengkapan(event) {
-      event.preventDefault();
-      const nim = document.getElementById('public-kelengkapan-nim')?.value || '';
-      const record = getPublicIjazahRecordsForActiveYear().find(item => String(item.nim) === String(nim));
-      if (!record) { showToast('Pilih mahasiswa yang memiliki permohonan ijazah pada Tahun Akademik aktif.', 'warning'); return; }
+      event?.preventDefault();
+      const nim = normalizeStudentNim(document.getElementById('public-kelengkapan-nim')?.value || '');
+      const eligibleStudent = getApprovedSidangIjazahStudents().find(student => normalizeStudentNim(student.nim) === nim);
+      if (!nim || !eligibleStudent) {
+        showToast('Pilih mahasiswa yang sudah Disetujui Sidang Akhir pada Tahun Akademik aktif.', 'warning');
+        return;
+      }
+      let record = getPublicIjazahRecordsForActiveYear().find(item => normalizeStudentNim(item.nim) === nim);
       const kelengkapan = {
         tanggalYudisium: document.getElementById('public-kelengkapan-tanggal-yudisium')?.value || '',
         ipk: document.getElementById('public-kelengkapan-ipk')?.value || '',
@@ -9008,7 +9045,24 @@
       if (!kelengkapan.tandaTanganMahasiswa) missing.push('Tanda Tangan Mahasiswa');
       publicIjazahKelengkapanUploadFields.forEach(([key, label]) => { if (!kelengkapan.files[key]) missing.push(label); });
       if (missing.length) { showToast(`Lengkapi Kelengkapan Ijazah: ${missing.join(', ')}.`, 'warning'); return; }
-      Object.assign(record, { kelengkapan, status: 'LENGKAP - MENUNGGU_VERIFIKASI' });
+      const previousRecord = record ? JSON.parse(JSON.stringify(record)) : null;
+      const createdRecord = !record;
+      if (record) {
+        Object.assign(record, { nama: record.nama || eligibleStudent.nama, namaLengkap: record.namaLengkap || eligibleStudent.nama, nim: normalizeStudentNim(record.nim || nim), kelengkapan, status: 'LENGKAP - MENUNGGU_VERIFIKASI' });
+      } else {
+        record = {
+          id: `IJAZAH-${Date.now()}`,
+          academicYearId: activeAcademicYear?.id || '',
+          tanggalAjuan: new Date().toISOString(),
+          nim,
+          nama: eligibleStudent.nama,
+          namaLengkap: eligibleStudent.nama,
+          status: 'LENGKAP - MENUNGGU_VERIFIKASI',
+          files: {},
+          kelengkapan
+        };
+        appData.ijazah = [record, ...(appData.ijazah || [])];
+      }
       try {
         await saveAcademicWorkflows();
         showToast('Kelengkapan Ijazah berhasil disimpan ke rekap mahasiswa.', 'success');
@@ -9017,7 +9071,11 @@
         publicIjazahStudentSignature = '';
         const signaturePreview = document.getElementById('public-kelengkapan-signature-preview');
         if (signaturePreview) signaturePreview.innerHTML = '<p class="py-3 text-center text-xs text-slate-500">Tanda tangan belum diisi.</p>';
-      } catch (error) { showToast(error.message, 'error'); }
+      } catch (error) {
+        if (createdRecord) appData.ijazah = (appData.ijazah || []).filter(item => item !== record);
+        else if (previousRecord && record) Object.assign(record, previousRecord);
+        showToast(error.message, 'error');
+      }
     }
 
     let pplIdentityMatches = {};
@@ -14613,7 +14671,7 @@
       const startLabel = result.total ? result.start + 1 : 0;
       const endLabel = result.end;
       const pageText = `${startLabel}-${endLabel} dari ${result.total} data · ${TABLE_PAGE_SIZE} per halaman`;
-      return `<div class="flex flex-col gap-3 border-t border-slate-200/80 bg-white px-4 py-3 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-5"><p class="whitespace-nowrap font-medium">${htmlEscape(pageText)}</p><div class="flex flex-wrap items-center gap-2"><button type="button" onclick="setTablePage('${htmlEscape(key)}', ${result.page - 1})" ${result.page <= 1 ? 'disabled' : ''} class="btn-press rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">Sebelumnya</button><label class="inline-flex items-center gap-1.5 whitespace-nowrap">Halaman <input id="pagination-page-${htmlEscape(key)}" type="number" min="1" max="${totalPages}" value="${result.page}" onkeydown="if(event.key==='Enter'){event.preventDefault();jumpTablePage('${htmlEscape(key)}')}" class="h-8 w-16 rounded-lg border border-slate-200 px-2 text-center outline-none focus:border-emerald-500"> dari ${totalPages}</label><button type="button" onclick="jumpTablePage('${htmlEscape(key)}')" class="btn-press rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 font-semibold text-emerald-800">Ke</button><button type="button" onclick="setTablePage('${htmlEscape(key)}', ${result.page + 1})" ${result.page >= totalPages || result.total === 0 ? 'disabled' : ''} class="btn-press rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">Berikutnya</button></div></div>`;
+      return `<div id="table-pagination-${htmlEscape(key)}" class="flex flex-col gap-3 border-t border-slate-200/80 bg-white px-4 py-3 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-5"><p class="whitespace-nowrap font-medium">${htmlEscape(pageText)}</p><div class="flex flex-wrap items-center gap-2"><button type="button" onclick="setTablePage('${htmlEscape(key)}', ${result.page - 1})" ${result.page <= 1 ? 'disabled' : ''} class="btn-press rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">Sebelumnya</button><label class="inline-flex items-center gap-1.5 whitespace-nowrap">Halaman <input id="pagination-page-${htmlEscape(key)}" type="number" min="1" max="${totalPages}" value="${result.page}" onkeydown="if(event.key==='Enter'){event.preventDefault();jumpTablePage('${htmlEscape(key)}')}" class="h-8 w-16 rounded-lg border border-slate-200 px-2 text-center outline-none focus:border-emerald-500"> dari ${totalPages}</label><button type="button" onclick="jumpTablePage('${htmlEscape(key)}')" class="btn-press rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 font-semibold text-emerald-800">Ke</button><button type="button" onclick="setTablePage('${htmlEscape(key)}', ${result.page + 1})" ${result.page >= totalPages || result.total === 0 ? 'disabled' : ''} class="btn-press rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">Berikutnya</button></div></div>`;
     }
 
     function toggleMhsFilterPanel() {
@@ -14660,7 +14718,7 @@
           ${mhsFilterPanelOpen ? `<div class="rounded-2xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="grid grid-cols-1 gap-3 sm:grid-cols-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Angkatan</label><select onchange="updateMhsFilter('angkatan', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${mhsFilters.angkatan === 'ALL' ? 'selected' : ''}>Semua Angkatan</option>${angkatanOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.angkatan === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Sistem Kuliah</label><select onchange="updateMhsFilter('sistemKuliah', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${mhsFilters.sistemKuliah === 'ALL' ? 'selected' : ''}>Semua Sistem Kuliah</option>${sistemOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.sistemKuliah === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Kelas</label><select onchange="updateMhsFilter('kelas', this.value)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${mhsFilters.kelas === 'ALL' ? 'selected' : ''}>Semua Kelas</option>${kelasOptions.map(value => `<option value="${htmlEscape(value)}" ${mhsFilters.kelas === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></div></div><div class="mt-3 flex items-center justify-between gap-3"><span class="text-xs text-slate-500">${activeFilterCount ? `${activeFilterCount} filter aktif` : 'Tidak ada filter aktif'}</span><button onclick="resetMhsFilters()" class="btn-press inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700"><i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>Reset Filter</button></div></div>` : ''}
           <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
             <div class="flex items-center justify-between border-b border-slate-200/80 bg-[#f9fbfa] px-5 py-3 text-xs text-slate-600"><span>Menampilkan <strong>${list.length}</strong> dari <strong>${appData.mahasiswaAktif.length}</strong> data mahasiswa</span><details class="relative"><summary class="btn-press inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 font-semibold text-emerald-700"><i data-lucide="download" class="h-3.5 w-3.5"></i>Ekspor Hasil Filter<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></summary><div class="absolute right-0 z-30 mt-2 w-52 rounded-xl border border-slate-200 bg-white p-2 shadow-elevated"><button type="button" onclick="exportMahasiswaToExcel()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Excel (.xlsx)</button><button type="button" onclick="exportMahasiswaToWord()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Word (.docx)</button><button type="button" onclick="exportMahasiswaToPdf()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">PDF</button></div></details></div>
-            <div class="overflow-x-auto"><table class="w-full min-w-[780px] text-left border-collapse"><thead><tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500"><th class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectAllMahasiswa(this.checked)" ${list.length && list.every(m => selectedMahasiswaIds.has(m.nim)) ? 'checked' : ''} class="accent-emerald-700"></th><th class="py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3 text-left">Angkatan</th><th class="py-3.5 px-3 text-left">Sistem Kuliah</th><th class="py-3.5 px-3 text-left">Kelas</th><th class="py-3.5 px-3">Jenis Kelamin</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-xs">${list.length === 0 ? `<tr><td colspan="10" class="py-12 text-center"><p class="font-semibold text-slate-700">${q ? 'Nama mahasiswa tidak ditemukan.' : 'Belum ada data mahasiswa.'}</p>${q ? '<p class="text-xs text-slate-400 mt-1">Coba kata kunci atau NIM lain.</p>' : ''}</td></tr>` : list.map((m, idx) => `<tr class="hover:bg-emerald-50/40 transition-colors"><td class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectedMahasiswa('${m.nim}', this.checked)" ${selectedMahasiswaIds.has(m.nim) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-3.5 px-3 text-slate-600">${pagination.start + idx + 1}</td><td class="py-3.5 px-3 font-bold text-slate-900">${m.nama}</td><td class="py-3.5 px-3 font-mono text-slate-700">${m.nim}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.angkatan || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.sistemKuliah || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas))}</td><td class="py-3.5 px-3"><span class="inline-flex px-2 py-1 rounded-lg text-xs font-semibold ${normalizeJenisKelamin(m.jenisKelamin) === 'Perempuan' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-sky-50 text-sky-700 border border-sky-200'}">${normalizeJenisKelamin(m.jenisKelamin)}</span></td><td class="py-3.5 px-3"><select title="Ganti Status" onchange="updateMahasiswaStatus('${m.nim}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800 outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(m.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td class="py-3.5 px-5"><div class="flex justify-end gap-1.5"><button onclick="openMahasiswaFormModal('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteMahasiswaConfirm('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('')}</tbody></table></div>
+            <div class="overflow-x-auto"><table class="w-full min-w-[780px] text-left border-collapse"><thead><tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500"><th class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectAllMahasiswa(this.checked)" ${list.length && list.every(m => selectedMahasiswaIds.has(m.nim)) ? 'checked' : ''} class="accent-emerald-700"></th><th class="py-3.5 px-3">No</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3 text-left">Angkatan</th><th class="py-3.5 px-3 text-left">Sistem Kuliah</th><th class="py-3.5 px-3 text-left">Kelas</th><th class="py-3.5 px-3">Jenis Kelamin</th><th class="py-3.5 px-3">Status</th><th class="py-3.5 px-5 text-right">Aksi</th></tr></thead><tbody id="mahasiswa-table-body" class="divide-y divide-slate-100 text-xs">${list.length === 0 ? `<tr><td colspan="10" class="py-12 text-center"><p class="font-semibold text-slate-700">${q ? 'Nama mahasiswa tidak ditemukan.' : 'Belum ada data mahasiswa.'}</p>${q ? '<p class="text-xs text-slate-400 mt-1">Coba kata kunci atau NIM lain.</p>' : ''}</td></tr>` : list.map((m, idx) => `<tr class="hover:bg-emerald-50/40 transition-colors"><td class="py-3.5 px-5 text-center"><input type="checkbox" onchange="toggleSelectedMahasiswa('${m.nim}', this.checked)" ${selectedMahasiswaIds.has(m.nim) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-3.5 px-3 text-slate-600">${pagination.start + idx + 1}</td><td class="py-3.5 px-3 font-bold text-slate-900">${m.nama}</td><td class="py-3.5 px-3 font-mono text-slate-700">${m.nim}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.angkatan || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(String(m.sistemKuliah || '').trim() || '-')}</td><td class="py-3.5 px-3 text-left text-slate-700">${htmlEscape(normalizeKelasPerkuliahan(m.kelasPerkuliahan || m.kelas))}</td><td class="py-3.5 px-3"><span class="inline-flex px-2 py-1 rounded-lg text-xs font-semibold ${normalizeJenisKelamin(m.jenisKelamin) === 'Perempuan' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-sky-50 text-sky-700 border border-sky-200'}">${normalizeJenisKelamin(m.jenisKelamin)}</span></td><td class="py-3.5 px-3"><select title="Ganti Status" onchange="updateMahasiswaStatus('${m.nim}', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-emerald-800 outline-none focus:border-emerald-500">${mahasiswaStatusOptions.map(status => `<option value="${status}" ${(m.status || 'Aktif') === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td class="py-3.5 px-5"><div class="flex justify-end gap-1.5"><button onclick="openMahasiswaFormModal('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="openDeleteMahasiswaConfirm('${m.nim}')" class="btn-press px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></td></tr>`).join('')}</tbody></table></div>
           </div>
           ${renderTablePagination('mahasiswa', pagination)}
           ${renderFloatingSelectionBar(selectedMahasiswaIds.size, 'mahasiswa', 'clearSelectedMahasiswa()', 'openBulkDeleteMahasiswaConfirm()')}
@@ -14959,12 +15017,7 @@
     function handleMhsSearch(val) {
       resetTablePage('mahasiswa');
       searchQuery = val;
-      renderCurrentView(false);
-      const input = document.getElementById('mhs-search-input');
-      if (input) {
-        input.focus();
-        input.setSelectionRange(val.length, val.length);
-      }
+      refreshSearchResultsOnly('mahasiswa', 'mhs-search-input');
     }
 
     // =========================================================================
