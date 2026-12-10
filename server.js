@@ -110,8 +110,23 @@ async function initializeDatabase() {
     phone TEXT NOT NULL DEFAULT '',
     email TEXT NOT NULL DEFAULT '',
     logo_url TEXT NOT NULL DEFAULT '',
+    nama_kaprodi TEXT NOT NULL DEFAULT '',
+    nidn_kaprodi TEXT NOT NULL DEFAULT '',
+    nuptk_kaprodi TEXT NOT NULL DEFAULT '',
+    tanda_tangan_kaprodi TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
+
+  const prodiIdentityColumns = await all('PRAGMA table_info(prodi_identity)');
+  const prodiColumnNames = new Set(prodiIdentityColumns.map(column => column.name));
+  for (const [columnName, definition] of Object.entries({
+    nama_kaprodi: 'TEXT NOT NULL DEFAULT \'\'',
+    nidn_kaprodi: 'TEXT NOT NULL DEFAULT \'\'',
+    nuptk_kaprodi: 'TEXT NOT NULL DEFAULT \'\'',
+    tanda_tangan_kaprodi: 'TEXT NOT NULL DEFAULT \'\''
+  })) {
+    if (!prodiColumnNames.has(columnName)) await run(`ALTER TABLE prodi_identity ADD COLUMN ${columnName} ${definition}`);
+  }
 
   await run(`CREATE TABLE IF NOT EXISTS lecturers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -832,21 +847,24 @@ app.get('/api/prodi-identity', async (req, res) => {
       address: row.address,
       phone: row.phone,
       email: row.email,
-      logoUrl: row.logo_url || ''
-    } : { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '' });
+      logoUrl: row.logo_url || '',
+      namaKaprodi: row.nama_kaprodi || '',
+      nidnKaprodi: row.nidn_kaprodi || '',
+      nuptkKaprodi: row.nuptk_kaprodi || '',
+      tandaTanganKaprodi: row.tanda_tangan_kaprodi || ''
+    } : { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '', namaKaprodi: '', nidnKaprodi: '', nuptkKaprodi: '', tandaTanganKaprodi: '' });
   } catch (error) {
     res.status(500).json({ message: 'Gagal memuat identitas prodi.', error: error.message });
   }
 });
 
 app.put('/api/prodi-identity', async (req, res) => {
-  const allowed = ['name', 'degree', 'faculty', 'code', 'address', 'phone', 'email', 'logoUrl'];
+  const allowed = ['name', 'degree', 'faculty', 'code', 'address', 'phone', 'email', 'logoUrl', 'namaKaprodi', 'nidnKaprodi', 'nuptkKaprodi', 'tandaTanganKaprodi'];
   const values = allowed.map(key => String(req.body[key] || '').trim());
-  const logoUrl = values.pop();
-  const [name, degree, faculty, code, address, phone, email] = values;
+  const [name, degree, faculty, code, address, phone, email, logoUrl, namaKaprodi, nidnKaprodi, nuptkKaprodi, tandaTanganKaprodi] = values;
   try {
-    await run(`UPDATE prodi_identity SET name=?, degree=?, faculty=?, code=?, address=?, phone=?, email=?, logo_url=?, updated_at=CURRENT_TIMESTAMP WHERE id=1`,
-      [name, degree, faculty, code, address, phone, email, logoUrl]);
+    await run(`UPDATE prodi_identity SET name=?, degree=?, faculty=?, code=?, address=?, phone=?, email=?, logo_url=?, nama_kaprodi=?, nidn_kaprodi=?, nuptk_kaprodi=?, tanda_tangan_kaprodi=?, updated_at=CURRENT_TIMESTAMP WHERE id=1`,
+      [name, degree, faculty, code, address, phone, email, logoUrl, namaKaprodi, nidnKaprodi, nuptkKaprodi, tandaTanganKaprodi]);
     const row = await get('SELECT * FROM prodi_identity WHERE id = 1');
     res.json({
       name: row.name,
@@ -856,7 +874,11 @@ app.put('/api/prodi-identity', async (req, res) => {
       address: row.address,
       phone: row.phone,
       email: row.email,
-      logoUrl: row.logo_url || ''
+      logoUrl: row.logo_url || '',
+      namaKaprodi: row.nama_kaprodi || '',
+      nidnKaprodi: row.nidn_kaprodi || '',
+      nuptkKaprodi: row.nuptk_kaprodi || '',
+      tandaTanganKaprodi: row.tanda_tangan_kaprodi || ''
     });
   } catch (error) {
     res.status(500).json({ message: 'Gagal menyimpan identitas prodi.', error: error.message });

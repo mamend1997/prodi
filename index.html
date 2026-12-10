@@ -1083,7 +1083,7 @@
     let isAuthenticated = false;
     let lecturers = [];
     let campusIdentity = { name: '', abbreviation: '', address: '', website: '', phone: '', email: '' };
-    let prodiIdentity = { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '' };
+    let prodiIdentity = { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '', namaKaprodi: '', nidnKaprodi: '', nuptkKaprodi: '', tandaTanganKaprodi: '' };
     let prodiIdentityLoaded = false;
     let settingsTab = 'campus';
     let pendingBackupRestore = null;
@@ -1857,6 +1857,10 @@
         const earlyIdentity = await window.__pundakProdiIdentityPromise;
         prodiIdentity = earlyIdentity || await apiRequest('/api/prodi-identity');
         prodiIdentity.logoUrl = prodiIdentity.logoUrl || prodiIdentity.logo_url || '';
+        prodiIdentity.namaKaprodi = prodiIdentity.namaKaprodi || '';
+        prodiIdentity.nidnKaprodi = prodiIdentity.nidnKaprodi || '';
+        prodiIdentity.nuptkKaprodi = prodiIdentity.nuptkKaprodi || '';
+        prodiIdentity.tandaTanganKaprodi = prodiIdentity.tandaTanganKaprodi || '';
         prodiIdentityLoaded = true;
         try { localStorage.setItem('pundakprodi-prodi-name', prodiIdentity.name || prodiIdentity.faculty || ''); } catch {}
         updatePublicPortalLoaderBranding();
@@ -1917,7 +1921,7 @@
       { title: 'Nomor, Tanggal & Identitas Prodi/Kampus', items: [
         ['nomor_surat', 'Nomor surat atau SK'], ['tanggal_surat', 'Tanggal penerbitan surat'], ['tahun_akademik', 'Tahun akademik berjalan'],
         ['nama_prodi', 'Nama program studi'], ['nama_fakultas', 'Nama fakultas'], ['nama_kampus', 'Nama perguruan tinggi'],
-        ['nama_penandatangan', 'Nama pejabat penandatangan']
+        ['nama_penandatangan', 'Nama pejabat penandatangan'], ['nama_kaprodi', 'Nama Kaprodi'], ['nidn_kaprodi', 'NIDN Kaprodi'], ['nuptk_kaprodi', 'NUPTK Kaprodi'], ['tanda_tangan_kaprodi', 'Tanda tangan Kaprodi']
       ] }
     ];
 
@@ -1938,7 +1942,7 @@
           .replace(/\[\s*\]\s*Tidak/gi, 'Belum Upload')
           .replace(/<tr[^>]*><td[^>]*>Tempat \/ Tanggal Lahir<\/td><td[^>]*>(?:<[^>]+>)?{{tempat_tanggal_lahir}}(?:<\/[^>]+>)?<\/td><\/tr>/gi, '<tr><td style="width:28%;text-align:left;vertical-align:top">Tempat / Tanggal Lahir</td><td style="text-align:left;vertical-align:top;padding:2.5mm">{{tempat_tanggal_lahir}}</td></tr>')
           .replace(/<p\s+style="font-size:10pt(?:;text-align:right)?;margin:18px 0 8px">{{kota_tanggal_pernyataan}}<\/p>/gi, '<p style="font-size:10pt;text-align:center;margin:18px 0 8px">{{kota_tanggal_pernyataan}}</p>')
-          .replace(/<table\s+[^>]*>[\s\S]*?Mengetahui,[\s\S]*?Pemohon,[\s\S]*?<\/table>/gi, '<table class="signature-table" style="width:100%;margin-top:8px;table-layout:fixed;border-collapse:collapse;border:0;outline:0;background:#ffffff;font-size:10pt"><tr><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Mengetahui,<br><span>Kaprodi {{nama_prodi}}</span><div style="height:29mm"></div><strong style="display:block;line-height:1.2">{{nama_penandatangan}}</strong></td><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Pemohon,<div style="height:29mm;display:flex;align-items:flex-end;justify-content:center">{{tanda_tangan_mahasiswa}}</div><strong style="display:block;line-height:1.2">{{nama_ijazah}}</strong></td></tr></table>')
+          .replace(/<table\s+[^>]*>[\s\S]*?Mengetahui,[\s\S]*?Pemohon,[\s\S]*?<\/table>/gi, '<table class="signature-table" style="width:100%;margin-top:8px;table-layout:fixed;border-collapse:collapse;border:0;outline:0;background:#ffffff;font-size:10pt"><tr><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Mengetahui,<br><span>Kaprodi {{nama_prodi}}</span><div style="height:29mm;display:flex;align-items:flex-end;justify-content:center">{{tanda_tangan_kaprodi}}</div><strong style="display:block;line-height:1.2">{{nama_kaprodi}}</strong><span style="display:block;line-height:1.2">{{nidn_kaprodi}}</span></td><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Pemohon,<div style="height:29mm;display:flex;align-items:flex-end;justify-content:center">{{tanda_tangan_mahasiswa}}</div><strong style="display:block;line-height:1.2">{{nama_ijazah}}</strong></td></tr></table>')
           .replace(/<table\s+style="width:100%;margin-top:12px;font-size:10pt"[^>]*>\s*<tr><td style="width:50%;text-align:center">Mengetahui,<br>Kaprodi {{nama_prodi}}<br><br><br><strong>{{nama_penandatangan}}<\/strong><\/td><td style="width:50%;text-align:center">Pemohon,<br><br><br><strong>{{nama_ijazah}}<\/strong><\/td><\/tr><\/table>/gi, '<table style="width:100%;margin-top:8px;table-layout:fixed;font-size:10pt"><tr><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Mengetahui,<br>Kaprodi {{nama_prodi}}<div style="height:32mm"></div><strong>{{nama_penandatangan}}</strong></td><td style="width:50%;text-align:center;vertical-align:top;padding:0 8mm">Pemohon,<div style="height:32mm"></div><strong>{{nama_ijazah}}</strong></td></tr></table>');
       }
       return template;
@@ -2136,12 +2140,21 @@
         nomor_surat: record.nomor || getNextPersuratanNumber(slug), tanggal_surat: record.tanggalPernyataan || today,
         tahun_akademik: ijazahRecord?.academicYearId || activeAcademicYear?.id || `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`,
         nama_prodi: prodiIdentity.name || prodiIdentity.faculty || 'Program Studi', nama_fakultas: prodiIdentity.faculty || prodiIdentity.name || 'Fakultas', nama_kampus: campusIdentity.name || campusIdentity.abbreviation || 'Universitas',
-        nama_penandatangan: kaprodi?.name || activeProfile?.name || 'Kaprodi', kota_tanggal_pernyataan: statementDate, tanggal_titik_titik: record.tanggalPernyataan || '............................'
+        nama_penandatangan: prodiIdentity.namaKaprodi || kaprodi?.name || activeProfile?.name || 'Kaprodi',
+        nama_kaprodi: prodiIdentity.namaKaprodi || kaprodi?.name || activeProfile?.name || 'Kaprodi',
+        nidn_kaprodi: (prodiIdentity.nidnKaprodi || kaprodi?.nidn || '').trim() ? `NIDN. ${(prodiIdentity.nidnKaprodi || kaprodi?.nidn || '').trim()}` : '' ,
+        nuptk_kaprodi: prodiIdentity.nuptkKaprodi || kaprodi?.nuptk || '',
+        tanda_tangan_kaprodi: prodiIdentity.tandaTanganKaprodi || '', kota_tanggal_pernyataan: statementDate, tanggal_titik_titik: record.tanggalPernyataan || '............................'
       };
     }
 
     function resolvePersuratanTemplate(template, values) {
-      let resolved = String(template || '').replace(/{{\s*tanda_tangan_mahasiswa\s*}}/gi, () => {
+      let resolved = String(template || '').replace(/{{\s*tanda_tangan_kaprodi\s*}}/gi, () => {
+        const signature = String(values.tanda_tangan_kaprodi || '').trim();
+        if (!/^data:image\/(png|jpe?g|webp|svg\+xml);base64,/i.test(signature) && !/^data:image\/svg\+xml,/i.test(signature)) return '';
+        return `<img src="${htmlEscape(signature)}" alt="Tanda tangan Kaprodi" style="display:block;width:auto;height:auto;max-width:180px;max-height:72px;margin:0 auto 2mm;object-fit:contain;background:#ffffff">`;
+      });
+      resolved = resolved.replace(/{{\s*tanda_tangan_mahasiswa\s*}}/gi, () => {
         const signature = String(values.tanda_tangan_mahasiswa || '').trim();
         if (!/^data:image\/png;base64,/i.test(signature)) return '';
         return `<img src="${htmlEscape(signature)}" alt="Tanda tangan mahasiswa" style="display:block;width:auto;height:auto;max-width:180px;max-height:72px;margin:0 auto 2mm;object-fit:contain;background:#ffffff">`;
@@ -4325,6 +4338,8 @@
           <h2 class="font-display text-base sm:text-lg font-bold text-slate-900 mb-5">Identitas Prodi</h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             ${[['prodi-name','Nama Prodi',prodiIdentity.name],['prodi-degree','Jenjang',prodiIdentity.degree],['prodi-faculty','Fakultas/Jurusan',prodiIdentity.faculty],['prodi-code','Kode Prodi',prodiIdentity.code],['prodi-address','Alamat',prodiIdentity.address],['prodi-phone','Kontak',prodiIdentity.phone],['prodi-email','Email',prodiIdentity.email]].map(([id,label,value]) => `<div class="${id === 'prodi-address' ? 'sm:col-span-2' : ''}"><label for="${id}" class="block text-xs font-semibold text-slate-600 mb-1.5">${label}</label><input id="${id}" value="${value || ''}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>`).join('')}
+            <div class="sm:col-span-2"><div class="grid grid-cols-1 gap-4 sm:grid-cols-3"><div class="sm:col-span-1 relative"><label for="prodi-kaprodi-name" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Kaprodi</label><input id="prodi-kaprodi-name" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="prodi-kaprodi-list" value="${htmlEscape(prodiIdentity.namaKaprodi || '')}" oninput="filterProdiKaprodi(this.value)" onkeydown="handleProdiKaprodiKeydown(event)" placeholder="Ketik nama dosen (min. 3 karakter)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><div id="prodi-kaprodi-list" role="listbox" class="hidden absolute left-0 right-0 top-full z-[70] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><div><label for="prodi-kaprodi-nidn" class="block text-xs font-semibold text-slate-600 mb-1.5">NIDN</label><input id="prodi-kaprodi-nidn" value="${htmlEscape(prodiIdentity.nidnKaprodi || '')}" readonly placeholder="Terisi otomatis" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label for="prodi-kaprodi-nuptk" class="block text-xs font-semibold text-slate-600 mb-1.5">NUPTK</label><input id="prodi-kaprodi-nuptk" value="${htmlEscape(prodiIdentity.nuptkKaprodi || '')}" readonly placeholder="Terisi otomatis bila tersedia" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div></div></div>
+            <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-2">Tanda Tangan Kaprodi</label><div class="flex items-center gap-4 p-4 rounded-2xl border border-slate-200 bg-[#f9fbfa]"><div id="prodi-kaprodi-signature-preview" class="flex h-20 w-40 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shrink-0">${prodiIdentity.tandaTanganKaprodi ? `<img src="${htmlEscape(prodiIdentity.tandaTanganKaprodi)}" alt="Tanda tangan Kaprodi" class="h-full w-full object-contain p-2">` : '<span class="text-[11px] text-slate-400">Belum ada tanda tangan</span>'}</div><div class="min-w-0 flex-1"><input id="prodi-kaprodi-signature-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="previewProdiKaprodiSignature(this)" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"><button type="button" onclick="resetProdiKaprodiSignature()" class="mt-2 text-xs font-semibold text-rose-600">Hapus / Reset Tanda Tangan</button></div></div></div>
             <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-2">Logo Prodi</label><div class="flex items-center gap-4 p-4 rounded-2xl border border-slate-200 bg-[#f9fbfa]"><div id="prodi-logo-preview" class="w-20 h-20 rounded-2xl border border-emerald-200 bg-white flex items-center justify-center overflow-hidden shrink-0">${prodiIdentity.logoUrl ? `<img src="${prodiIdentity.logoUrl}" alt="Logo Prodi" class="w-full h-full object-contain p-2">` : '<i data-lucide="image" class="w-7 h-7 text-slate-300"></i>'}</div><div class="min-w-0 flex-1"><input id="prodi-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="previewProdiLogo(this)" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"><button type="button" onclick="resetProdiLogo()" class="mt-2 text-xs font-semibold text-rose-600">Hapus/Reset Logo</button></div></div></div>
           </div>
           <div class="flex justify-end mt-5"><button onclick="saveProdiIdentity()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="save" class="w-4 h-4"></i>Simpan Identitas Prodi</button></div>
@@ -4590,6 +4605,76 @@
       refreshIcons();
     }
 
+    let prodiKaprodiMatches = [];
+    let prodiKaprodiActiveIndex = -1;
+
+    function filterProdiKaprodi(query) {
+      const input = document.getElementById('prodi-kaprodi-name');
+      const list = document.getElementById('prodi-kaprodi-list');
+      if (!input || !list) return;
+      const normalized = String(query || '').trim().toLocaleLowerCase('id-ID');
+      document.getElementById('prodi-kaprodi-nidn').value = '';
+      document.getElementById('prodi-kaprodi-nuptk').value = '';
+      if (normalized.length < 3) {
+        prodiKaprodiMatches = [];
+        prodiKaprodiActiveIndex = -1;
+        list.innerHTML = '';
+        hideAutocompleteDropdown(list);
+        return;
+      }
+      prodiKaprodiMatches = (lecturers || []).filter(dosen => normalizeLecturerStatus(dosen.statusCode || dosen.statusDescription) === 'Aktif'
+        && [dosen.name, dosen.nama, dosen.nidn, dosen.nuptk].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(normalized))).slice(0, 8);
+      prodiKaprodiActiveIndex = -1;
+      list.innerHTML = prodiKaprodiMatches.length
+        ? prodiKaprodiMatches.map((dosen, index) => `<button type="button" role="option" onmousedown="event.preventDefault()" onclick="selectProdiKaprodi(${index})" class="block w-full px-3.5 py-2.5 text-left hover:bg-emerald-50"><span class="block text-sm font-semibold text-slate-800">${htmlEscape(dosen.name || dosen.nama || '-')}</span><span class="mt-0.5 block text-xs text-slate-500">NIDN ${htmlEscape(dosen.nidn || '-')} · NUPTK ${htmlEscape(dosen.nuptk || '-')}</span></button>`).join('')
+        : '<div class="px-3.5 py-3 text-xs font-medium text-amber-800">Tidak ada dosen aktif yang cocok.</div>';
+      openAutocompleteDropdown(input, list);
+    }
+
+    function handleProdiKaprodiKeydown(event) {
+      if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) return;
+      if (event.key === 'Escape') { hideAutocompleteDropdown('prodi-kaprodi-list'); return; }
+      if (!prodiKaprodiMatches.length) return;
+      event.preventDefault();
+      if (event.key === 'ArrowDown') prodiKaprodiActiveIndex = (prodiKaprodiActiveIndex + 1) % prodiKaprodiMatches.length;
+      if (event.key === 'ArrowUp') prodiKaprodiActiveIndex = (prodiKaprodiActiveIndex - 1 + prodiKaprodiMatches.length) % prodiKaprodiMatches.length;
+      if (event.key === 'Enter') selectProdiKaprodi(prodiKaprodiActiveIndex >= 0 ? prodiKaprodiActiveIndex : 0);
+    }
+
+    function selectProdiKaprodi(index) {
+      const dosen = prodiKaprodiMatches[index];
+      if (!dosen) return;
+      document.getElementById('prodi-kaprodi-name').value = dosen.name || dosen.nama || '';
+      document.getElementById('prodi-kaprodi-nidn').value = dosen.nidn || '';
+      document.getElementById('prodi-kaprodi-nuptk').value = dosen.nuptk || '';
+      hideAutocompleteDropdown(document.getElementById('prodi-kaprodi-list'));
+    }
+
+    function previewProdiKaprodiSignature(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (!['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+        input.value = '';
+        showToast('Pilih gambar tanda tangan PNG/JPG/WEBP/SVG maksimal 2 MB.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = event => {
+        prodiIdentity.tandaTanganKaprodi = event.target.result;
+        const preview = document.getElementById('prodi-kaprodi-signature-preview');
+        if (preview) preview.innerHTML = `<img src="${htmlEscape(event.target.result)}" alt="Preview tanda tangan Kaprodi" class="h-full w-full object-contain p-2">`;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetProdiKaprodiSignature() {
+      prodiIdentity.tandaTanganKaprodi = '';
+      const preview = document.getElementById('prodi-kaprodi-signature-preview');
+      const input = document.getElementById('prodi-kaprodi-signature-file');
+      if (preview) preview.innerHTML = '<span class="text-[11px] text-slate-400">Belum ada tanda tangan</span>';
+      if (input) input.value = '';
+    }
+
     async function saveProdiIdentity() {
       const payload = {
         name: document.getElementById('prodi-name')?.value.trim() || '',
@@ -4599,10 +4684,18 @@
         address: document.getElementById('prodi-address')?.value.trim() || '',
         phone: document.getElementById('prodi-phone')?.value.trim() || '',
         email: document.getElementById('prodi-email')?.value.trim() || '',
-        logoUrl: prodiIdentity.logoUrl || ''
+        logoUrl: prodiIdentity.logoUrl || '',
+        namaKaprodi: document.getElementById('prodi-kaprodi-name')?.value.trim() || '',
+        nidnKaprodi: document.getElementById('prodi-kaprodi-nidn')?.value.trim() || '',
+        nuptkKaprodi: document.getElementById('prodi-kaprodi-nuptk')?.value.trim() || '',
+        tandaTanganKaprodi: prodiIdentity.tandaTanganKaprodi || ''
       };
       try {
         prodiIdentity = await apiRequest('/api/prodi-identity', { method: 'PUT', body: JSON.stringify(payload) });
+        prodiIdentity.namaKaprodi = prodiIdentity.namaKaprodi || payload.namaKaprodi;
+        prodiIdentity.nidnKaprodi = prodiIdentity.nidnKaprodi || payload.nidnKaprodi;
+        prodiIdentity.nuptkKaprodi = prodiIdentity.nuptkKaprodi || payload.nuptkKaprodi;
+        prodiIdentity.tandaTanganKaprodi = prodiIdentity.tandaTanganKaprodi || payload.tandaTanganKaprodi;
         applyProdiFavicon(prodiIdentity.logoUrl);
         try { localStorage.setItem('pundakprodi-prodi-name', prodiIdentity.name || ''); } catch {}
         try { if (prodiIdentity.logoUrl) localStorage.setItem('pundakprodi-prodi-logo', prodiIdentity.logoUrl); else localStorage.removeItem('pundakprodi-prodi-logo'); } catch {}
