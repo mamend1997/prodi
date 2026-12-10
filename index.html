@@ -1318,6 +1318,10 @@
     let selectedServiceIds = {};
     let dpaLecturerMatches = {};
     let selectedSuratMonitoringIds = new Set();
+    let selectedPersuratanIjazahIds = new Set();
+    let persuratanIjazahSearch = '';
+    let persuratanIjazahFilterPanelOpen = false;
+    let persuratanIjazahFilters = { angkatan: 'ALL', sistemKuliah: 'ALL', kelas: 'ALL' };
     let selectedInstansiIds = new Set();
     let instansiPpl = [];
 
@@ -2128,9 +2132,10 @@
       const kaprodi = (accountProfiles || []).find(account => String(account.roleLabel || '').toLowerCase().includes('kaprodi'))
         || activeProfile;
       const statementDateValue = String(record.tanggalPernyataan || '').trim();
+      const addressCity = String(prodiIdentity.address || '').split(',')[0].trim() || 'Tasikmalaya';
       const statementDate = statementDateValue
-        ? (/,/.test(statementDateValue) ? statementDateValue : `Tasikmalaya, ${formatTanggalIndonesia(statementDateValue)}`)
-        : 'Tasikmalaya, ............................';
+        ? (/,/.test(statementDateValue) ? statementDateValue : `${addressCity}, ${formatTanggalIndonesia(statementDateValue)}`)
+        : `${addressCity}, ${today}`;
       return {
         nama_mahasiswa: record.nama || ijazahRecord?.nama || related.nama || 'Nama Mahasiswa',
         nama_ijazah: ijazahRecord?.namaLengkap || record.namaLengkap || related.namaLengkap || record.nama || 'Nama Sesuai Ijazah',
@@ -2419,9 +2424,193 @@
       catch (error) { suratMonitoring = suratMonitoring.filter(item => item !== record); showToast(error.message, 'error'); }
     }
 
+    function getPersuratanIjazahFilterOptions(field) {
+      const students = appData.mahasiswaAktif || [];
+      if (field === 'angkatan') {
+        const values = [...new Set([...getDynamicAngkatanOptions(), ...students.map(student => String(student.angkatan || '').trim()).filter(Boolean)])];
+        return values.sort((a, b) => Number(a) - Number(b));
+      }
+      if (field === 'sistemKuliah') return [...new Set([...sistemKuliahOptions, ...students.map(student => String(student.sistemKuliah || '').trim()).filter(Boolean)])];
+      return [...new Set([...kelasPerkuliahanOptions, ...students.map(student => normalizeKelasPerkuliahan(student.kelasPerkuliahan || student.kelas)).filter(Boolean)])];
+    }
+
+    function getFilteredPersuratanIjazahRecords() {
+      const activeYear = normalizeAcademicYearValue(activeAcademicYear?.id || '');
+      const query = persuratanIjazahSearch.trim().toLowerCase();
+      return (appData.ijazah || []).filter(record => {
+        const recordYear = normalizeAcademicYearValue(record.academicYearId || '');
+        if (activeYear && recordYear && recordYear !== activeYear) return false;
+        if (query && ![record.nama, record.namaLengkap, record.nim, record.nik].some(value => String(value || '').toLowerCase().includes(query))) return false;
+        const student = (appData.mahasiswaAktif || []).find(item => normalizeStudentNim(item.nim) === normalizeStudentNim(record.nim));
+        if (persuratanIjazahFilters.angkatan !== 'ALL' && String(student?.angkatan || record.angkatan || '').trim() !== persuratanIjazahFilters.angkatan) return false;
+        if (persuratanIjazahFilters.sistemKuliah !== 'ALL' && String(student?.sistemKuliah || record.sistemKuliah || '').trim() !== persuratanIjazahFilters.sistemKuliah) return false;
+        const kelas = normalizeKelasPerkuliahan(student?.kelasPerkuliahan || student?.kelas || record.kelasPerkuliahan || record.kelas);
+        if (persuratanIjazahFilters.kelas !== 'ALL' && kelas !== persuratanIjazahFilters.kelas) return false;
+        return true;
+      });
+    }
+
+    function togglePersuratanIjazahFilterPanel() {
+      persuratanIjazahFilterPanelOpen = !persuratanIjazahFilterPanelOpen;
+      const panel = document.getElementById('persuratan-ijazah-filter-panel');
+      panel?.classList.toggle('hidden', !persuratanIjazahFilterPanelOpen);
+      document.getElementById('persuratan-ijazah-filter-toggle')?.setAttribute('aria-expanded', String(persuratanIjazahFilterPanelOpen));
+      if (persuratanIjazahFilterPanelOpen) renderPersuratanIjazahFilterPanel();
+    }
+
+    function renderPersuratanIjazahFilterPanel() {
+      const panel = document.getElementById('persuratan-ijazah-filter-panel');
+      if (!panel) return;
+      const activeCount = Object.values(persuratanIjazahFilters).filter(value => value !== 'ALL').length;
+      panel.innerHTML = `<div class="grid grid-cols-1 gap-3 sm:grid-cols-3"><label class="block text-xs font-semibold text-slate-600">Angkatan<select onchange="updatePersuratanIjazahFilter('angkatan', this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Angkatan</option>${getPersuratanIjazahFilterOptions('angkatan').map(value => `<option value="${htmlEscape(value)}" ${persuratanIjazahFilters.angkatan === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></label><label class="block text-xs font-semibold text-slate-600">Sistem Kuliah<select onchange="updatePersuratanIjazahFilter('sistemKuliah', this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Sistem Kuliah</option>${getPersuratanIjazahFilterOptions('sistemKuliah').map(value => `<option value="${htmlEscape(value)}" ${persuratanIjazahFilters.sistemKuliah === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></label><label class="block text-xs font-semibold text-slate-600">Kelas<select onchange="updatePersuratanIjazahFilter('kelas', this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Kelas</option>${getPersuratanIjazahFilterOptions('kelas').map(value => `<option value="${htmlEscape(value)}" ${persuratanIjazahFilters.kelas === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></label></div><div class="mt-3 flex items-center justify-between gap-3"><span class="text-xs text-slate-500">${activeCount ? `${activeCount} filter aktif` : 'Tidak ada filter aktif'}</span><button type="button" onclick="resetPersuratanIjazahFilters()" class="btn-press inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700"><i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>Reset Filter</button></div>`;
+      refreshPersuratanIjazahFilterIndicator(activeCount);
+      refreshIcons();
+    }
+
+    function refreshPersuratanIjazahFilterIndicator(activeCount) {
+      const button = document.getElementById('persuratan-ijazah-filter-toggle');
+      const badge = document.getElementById('persuratan-ijazah-filter-count');
+      button?.classList.toggle('border-emerald-300', activeCount > 0);
+      button?.classList.toggle('bg-emerald-50', activeCount > 0);
+      if (badge) {
+        badge.textContent = activeCount ? String(activeCount) : '';
+        badge.className = activeCount ? 'inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-[10px] text-white' : 'hidden';
+      }
+    }
+
+    function updatePersuratanIjazahFilter(field, value) {
+      persuratanIjazahFilters[field] = value || 'ALL';
+      renderPersuratanIjazahFilterPanel();
+      renderPersuratanIjazahTable();
+    }
+
+    function resetPersuratanIjazahFilters() {
+      persuratanIjazahFilters = { angkatan: 'ALL', sistemKuliah: 'ALL', kelas: 'ALL' };
+      renderPersuratanIjazahFilterPanel();
+      renderPersuratanIjazahTable();
+    }
+
+    function renderPersuratanIjazahTable() {
+      const table = document.getElementById('persuratan-ijazah-table');
+      if (!table) return;
+      const records = getFilteredPersuratanIjazahRecords();
+      table.innerHTML = `<div class="overflow-x-auto"><table class="w-full min-w-[980px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-12 px-3 py-3 text-center"><input type="checkbox" onchange="toggleAllPersuratanIjazah(this.checked)" ${records.length > 0 && records.every(record => selectedPersuratanIjazahIds.has(String(record.id))) ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih semua formulir ijazah"></th><th class="px-3 py-3">No</th><th class="px-3 py-3">Nama</th><th class="px-3 py-3">NIM</th><th class="px-3 py-3">Sistem Kuliah</th><th class="px-3 py-3">Kelas</th><th class="px-3 py-3">Jenis Kelamin</th><th class="px-3 py-3 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100">${records.length ? records.map((record, index) => { const student = (appData.mahasiswaAktif || []).find(item => normalizeStudentNim(item.nim) === normalizeStudentNim(record.nim)); const sistemKuliah = student?.sistemKuliah || record.sistemKuliah || '-'; const kelas = normalizeKelasPerkuliahan(student?.kelasPerkuliahan || student?.kelas || record.kelasPerkuliahan || record.kelas); const gender = student?.jenisKelamin || student?.gender || record.jenisKelamin || record.gender || '-'; return `<tr class="hover:bg-emerald-50/35"><td class="px-3 py-3 text-center"><input type="checkbox" onchange="togglePersuratanIjazahSelection('${htmlEscape(record.id)}',this.checked)" ${selectedPersuratanIjazahIds.has(String(record.id)) ? 'checked' : ''} class="accent-emerald-700"></td><td class="px-3 py-3 text-xs text-slate-600">${index + 1}</td><td class="px-3 py-3 text-sm font-semibold text-slate-900">${htmlEscape(record.namaLengkap || record.nama || '-')}</td><td class="px-3 py-3 font-mono text-xs text-slate-700">${htmlEscape(record.nim || '-')}</td><td class="px-3 py-3 text-xs text-slate-700">${htmlEscape(sistemKuliah)}</td><td class="px-3 py-3 text-xs text-slate-700">${htmlEscape(kelas)}</td><td class="px-3 py-3 text-xs text-slate-700">${htmlEscape(gender)}</td><td class="px-3 py-3"><div class="flex justify-end gap-1.5"><button type="button" onclick="downloadPersuratanIjazahDirect('${htmlEscape(record.id)}','word')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadPersuratanIjazahDirect('${htmlEscape(record.id)}','pdf')" class="btn-press rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700">PDF</button><button type="button" onclick="deletePersuratanIjazahRecord('${htmlEscape(record.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-700" title="Hapus" aria-label="Hapus formulir ijazah"><i data-lucide="trash-2" class="h-4 w-4"></i></button></div></td></tr>`; }).join('') : '<tr><td colspan="8" class="py-10 text-center text-sm text-slate-500">Belum ada data formulir ijazah.</td></tr>'}</tbody></table></div>`;
+      syncFloatingSelectionBar(selectedPersuratanIjazahIds.size, 'formulir ijazah', 'clearPersuratanIjazahSelection()', 'openBulkDeletePersuratanIjazahConfirm()');
+      refreshIcons();
+    }
+
+    function togglePersuratanIjazahSelection(recordId, checked) {
+      checked ? selectedPersuratanIjazahIds.add(String(recordId)) : selectedPersuratanIjazahIds.delete(String(recordId));
+      syncFloatingSelectionBar(selectedPersuratanIjazahIds.size, 'formulir ijazah', 'clearPersuratanIjazahSelection()', 'openBulkDeletePersuratanIjazahConfirm()');
+      const header = document.querySelector('#persuratan-ijazah-table thead input[type="checkbox"]');
+      if (header) {
+        const inputs = [...document.querySelectorAll('#persuratan-ijazah-table tbody input[type="checkbox"]')];
+        header.checked = inputs.length > 0 && inputs.every(input => input.checked);
+      }
+    }
+
+    function toggleAllPersuratanIjazah(checked) {
+      getFilteredPersuratanIjazahRecords().forEach(record => checked ? selectedPersuratanIjazahIds.add(String(record.id)) : selectedPersuratanIjazahIds.delete(String(record.id)));
+      document.querySelectorAll('#persuratan-ijazah-table tbody input[type="checkbox"]').forEach(input => { input.checked = checked; });
+      syncFloatingSelectionBar(selectedPersuratanIjazahIds.size, 'formulir ijazah', 'clearPersuratanIjazahSelection()', 'openBulkDeletePersuratanIjazahConfirm()');
+    }
+
+    function clearPersuratanIjazahSelection() {
+      selectedPersuratanIjazahIds.clear();
+      document.querySelectorAll('#persuratan-ijazah-table input[type="checkbox"]').forEach(input => { input.checked = false; });
+      syncFloatingSelectionBar(0, 'formulir ijazah', 'clearPersuratanIjazahSelection()', 'openBulkDeletePersuratanIjazahConfirm()');
+    }
+
+    function openBulkDeletePersuratanIjazahConfirm() {
+      if (!selectedPersuratanIjazahIds.size) return;
+      const count = selectedPersuratanIjazahIds.size;
+      openConfirmModal('Hapus Formulir Ijazah Terpilih', `Hapus ${count} formulir ijazah pada Tahun Akademik aktif?`, 'Hapus Terpilih', async () => {
+        const previous = [...(appData.ijazah || [])];
+        const deleted = new Set(selectedPersuratanIjazahIds);
+        appData.ijazah = previous.filter(record => !deleted.has(String(record.id)));
+        try {
+          await saveAcademicWorkflows();
+          selectedPersuratanIjazahIds.clear();
+          closeModal();
+          renderPersuratanIjazahTable();
+          syncFloatingSelectionBar(0, 'formulir ijazah', 'clearPersuratanIjazahSelection()', 'openBulkDeletePersuratanIjazahConfirm()');
+          showToast('Formulir Ijazah terpilih berhasil dihapus.', 'success');
+        } catch (error) {
+          appData.ijazah = previous;
+          closeModal();
+          renderPersuratanIjazahTable();
+          showToast(error.message, 'error');
+        }
+      });
+    }
+
+    function deletePersuratanIjazahRecord(recordId) {
+      const record = (appData.ijazah || []).find(item => String(item.id) === String(recordId));
+      if (!record) return;
+      openConfirmModal('Hapus Formulir Ijazah', `Hapus permohonan ${record.namaLengkap || record.nama || record.nim}?`, 'Hapus', async () => {
+        const previous = [...(appData.ijazah || [])];
+        appData.ijazah = previous.filter(item => String(item.id) !== String(recordId));
+        try {
+          await saveAcademicWorkflows();
+          selectedPersuratanIjazahIds.delete(String(recordId));
+          closeModal();
+          renderPersuratanIjazahTable();
+          showToast('Formulir Ijazah berhasil dihapus.', 'success');
+        } catch (error) {
+          appData.ijazah = previous;
+          closeModal();
+          renderPersuratanIjazahTable();
+          showToast(error.message, 'error');
+        }
+      });
+    }
+
+    function downloadPersuratanIjazahDirect(recordId, format) {
+      const record = (appData.ijazah || []).find(item => String(item.id) === String(recordId));
+      if (!record) return;
+      const values = getPersuratanPlaceholderValues('formulir-ijazah', { ijazahId: record.id, nama: record.nama, namaLengkap: record.namaLengkap, nim: record.nim });
+      const body = resolvePersuratanTemplate(getPersuratanTemplate('formulir-ijazah'), values);
+      const content = `<!doctype html><html><head><meta charset="utf-8"><title>Formulir Permohonan Ijazah</title><style>@page{size:A4;margin:12mm 14mm 15mm}html,body{background:#fff!important;color:#111;font-family:'Times New Roman',serif;font-size:9pt;line-height:1.25}.document-page{background:#fff!important;max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}</style></head><body>${renderKopHtml()}${body}</body></html>`;
+      if (format === 'word') {
+        const blob = new Blob(['\ufeff', content], { type: 'application/msword;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `formulir_ijazah_${String(record.nim || record.nama || 'mahasiswa').replace(/[^a-z0-9]+/gi, '_')}.doc`;
+        document.body.append(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
+      printInPlace('Formulir Permohonan Ijazah', content.replace(/^<!doctype[^>]*>|<html[^>]*>|<\/html>|<head>.*?<\/head>|<body>|<\/body>/gis, ''), false);
+    }
+
+    function exportPersuratanIjazah(format) {
+      const records = getFilteredPersuratanIjazahRecords();
+      if (!records.length) { showToast('Tidak ada data Formulir Ijazah untuk diekspor.', 'warning'); return; }
+      if (format === 'csv') {
+        const rows = [['Nama','NIM','Nama Sesuai Ijazah','Sistem Kuliah','Kelas','Jenis Kelamin','Status'], ...records.map(record => { const student = (appData.mahasiswaAktif || []).find(item => normalizeStudentNim(item.nim) === normalizeStudentNim(record.nim)); return [record.nama || '', record.nim || '', record.namaLengkap || '', student?.sistemKuliah || record.sistemKuliah || '', normalizeKelasPerkuliahan(student?.kelasPerkuliahan || student?.kelas || record.kelas), student?.jenisKelamin || student?.gender || record.jenisKelamin || record.gender || '', record.status || 'Menunggu Verifikasi']; })];
+        const csv = rows.map(row => row.map(value => `"${String(value).replaceAll('"','""')}"`).join(',')).join('\n');
+        const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a'); link.href = url; link.download = `formulir_ijazah_${activeAcademicYear?.id || 'TA'}.csv`; document.body.append(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } else {
+        let rowNumberFromData = 1;
+        const rows = records.map(record => { const student = (appData.mahasiswaAktif || []).find(item => normalizeStudentNim(item.nim) === normalizeStudentNim(record.nim)); return `<tr><td>${rowNumberFromData++}</td><td>${htmlEscape(record.nama || '')}</td><td>${htmlEscape(record.nim || '')}</td><td>${htmlEscape(student?.sistemKuliah || record.sistemKuliah || '-')}</td><td>${htmlEscape(normalizeKelasPerkuliahan(student?.kelasPerkuliahan || student?.kelas || record.kelas))}</td><td>${htmlEscape(student?.jenisKelamin || student?.gender || record.jenisKelamin || record.gender || '-')}</td></tr>`; }).join('');
+        printInPlace('Export Formulir Ijazah', `<article class="document-page"><h1 style="text-align:center">FORMULIR IJAZAH<br>TA ${htmlEscape(activeAcademicYear?.id || '-')}</h1><table class="doc-table"><thead><tr><th>No</th><th>Nama</th><th>NIM</th><th>Sistem Kuliah</th><th>Kelas</th><th>Jenis Kelamin</th></tr></thead><tbody>${rows}</tbody></table></article>`, true);
+      }
+    }
+
     renderPersuratanDetailView = function renderPersuratanDetailViewWithEditor(slug) {
       const config = persuratanSlugs[slug];
       if (!config) return '<p class="text-sm text-slate-500">Jenis persuratan tidak ditemukan.</p>';
+      if (slug === 'formulir-ijazah') {
+        persuratanIjazahFilters = persuratanIjazahFilters || { angkatan: 'ALL', sistemKuliah: 'ALL', kelas: 'ALL' };
+        renderPersuratanIjazahFilterPanel();
+        const activeCount = Object.values(persuratanIjazahFilters).filter(value => value !== 'ALL').length;
+        const toolbar = `<div class="space-y-3"><div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div class="flex w-full flex-wrap items-center gap-2 sm:max-w-xl"><div class="relative min-w-[220px] flex-1"><i data-lucide="search" class="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i><input value="${htmlEscape(persuratanIjazahSearch)}" oninput="persuratanIjazahSearch=this.value;renderPersuratanIjazahTable()" placeholder="Cari nama, NIM, atau NIK..." class="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-4 text-sm focus:border-emerald-500"></div><button type="button" id="persuratan-ijazah-filter-toggle" onclick="togglePersuratanIjazahFilterPanel()" aria-expanded="${persuratanIjazahFilterPanelOpen}" class="btn-press inline-flex items-center gap-2 rounded-xl border ${activeCount ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700'} px-3.5 py-2.5 text-xs font-semibold"><i data-lucide="sliders-horizontal" class="h-4 w-4"></i>Filter${activeCount ? `<span id="persuratan-ijazah-filter-count" class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-[10px] text-white">${activeCount}</span>` : '<span id="persuratan-ijazah-filter-count" class="hidden"></span>'}</button></div><details class="relative"><summary class="btn-press inline-flex cursor-pointer list-none items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="download" class="h-4 w-4"></i>Export</summary><div class="absolute right-0 z-30 mt-2 w-44 rounded-xl border border-slate-200 bg-white p-2 shadow-elevated"><button type="button" onclick="exportPersuratanIjazah('csv')" class="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-emerald-50">Excel / CSV</button><button type="button" onclick="exportPersuratanIjazah('pdf')" class="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-emerald-50">Cetak / PDF</button></div></details></div><div id="persuratan-ijazah-filter-panel" class="${persuratanIjazahFilterPanelOpen ? '' : 'hidden'} rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"></div></div>`;
+        const markup = `<div class="space-y-4"><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-3.5 sm:px-5"><p class="text-xs font-semibold text-emerald-800">Persuratan / ${htmlEscape(config.title)}</p><h2 class="mt-1 font-display text-base font-bold text-slate-900">${htmlEscape(config.title)}</h2></div><div class="p-4 sm:p-5">${toolbar}<div id="persuratan-ijazah-table" class="mt-4"></div></div></section><div><button type="button" onclick="navigate('persuratan')" class="btn-press inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke Persuratan</button></div></div>`;
+        window.requestAnimationFrame(() => { renderPersuratanIjazahFilterPanel(); renderPersuratanIjazahTable(); refreshIcons(); });
+        return markup;
+      }
       const records = suratMonitoring.filter(item => item.slug === slug);
       const action = slug === 'sk-pembimbing-ppl'
         ? `<form onsubmit="issuePplAppointmentSk(event)" class="flex flex-col gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs leading-relaxed text-slate-600">Keputusan memakai data PPL aktif dan melampirkan daftar mahasiswa yang dikelompokkan menurut DPL.</p><button type="submit" class="btn-press inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="stamp" class="h-4 w-4"></i>Buat &amp; Monitoring</button></form>`
