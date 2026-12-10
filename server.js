@@ -123,10 +123,33 @@ async function initializeDatabase() {
     nama_kaprodi: 'TEXT NOT NULL DEFAULT \'\'',
     nidn_kaprodi: 'TEXT NOT NULL DEFAULT \'\'',
     nuptk_kaprodi: 'TEXT NOT NULL DEFAULT \'\'',
-    tanda_tangan_kaprodi: 'TEXT NOT NULL DEFAULT \'\''
+    tanda_tangan_kaprodi: 'TEXT NOT NULL DEFAULT \'\'',
+    nama_dekan: 'TEXT NOT NULL DEFAULT \'\'',
+    nuptk_dekan: 'TEXT NOT NULL DEFAULT \'\'',
+    tanda_tangan_dekan: 'TEXT NOT NULL DEFAULT \'\''
   })) {
     if (!prodiColumnNames.has(columnName)) await run(`ALTER TABLE prodi_identity ADD COLUMN ${columnName} ${definition}`);
   }
+
+  await run(`CREATE TABLE IF NOT EXISTS prodi_identity_by_year (
+    academic_year_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    degree TEXT NOT NULL DEFAULT '',
+    faculty TEXT NOT NULL DEFAULT '',
+    code TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    logo_url TEXT NOT NULL DEFAULT '',
+    nama_kaprodi TEXT NOT NULL DEFAULT '',
+    nidn_kaprodi TEXT NOT NULL DEFAULT '',
+    nuptk_kaprodi TEXT NOT NULL DEFAULT '',
+    tanda_tangan_kaprodi TEXT NOT NULL DEFAULT '',
+    nama_dekan TEXT NOT NULL DEFAULT '',
+    nuptk_dekan TEXT NOT NULL DEFAULT '',
+    tanda_tangan_dekan TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
 
   await run(`CREATE TABLE IF NOT EXISTS lecturers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -836,50 +859,50 @@ app.put('/api/campus-identity', async (req, res) => {
   }
 });
 
+function serializeProdiIdentity(row) {
+  return row ? {
+    name: row.name || '', degree: row.degree || '', faculty: row.faculty || '', code: row.code || '',
+    address: row.address || '', phone: row.phone || '', email: row.email || '', logoUrl: row.logo_url || '',
+    namaKaprodi: row.nama_kaprodi || '', nidnKaprodi: row.nidn_kaprodi || '', nuptkKaprodi: row.nuptk_kaprodi || '',
+    tandaTanganKaprodi: row.tanda_tangan_kaprodi || '', namaDekan: row.nama_dekan || '', nuptkDekan: row.nuptk_dekan || '',
+    tandaTanganDekan: row.tanda_tangan_dekan || ''
+  } : { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '', namaKaprodi: '', nidnKaprodi: '', nuptkKaprodi: '', tandaTanganKaprodi: '', namaDekan: '', nuptkDekan: '', tandaTanganDekan: '' };
+}
+
 app.get('/api/prodi-identity', async (req, res) => {
   try {
-    const row = await get('SELECT * FROM prodi_identity WHERE id = 1');
-    res.json(row ? {
-      name: row.name,
-      degree: row.degree,
-      faculty: row.faculty,
-      code: row.code,
-      address: row.address,
-      phone: row.phone,
-      email: row.email,
-      logoUrl: row.logo_url || '',
-      namaKaprodi: row.nama_kaprodi || '',
-      nidnKaprodi: row.nidn_kaprodi || '',
-      nuptkKaprodi: row.nuptk_kaprodi || '',
-      tandaTanganKaprodi: row.tanda_tangan_kaprodi || ''
-    } : { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '', namaKaprodi: '', nidnKaprodi: '', nuptkKaprodi: '', tandaTanganKaprodi: '' });
+    const yearId = String(req.query.yearId || '').trim();
+    const row = yearId
+      ? await get('SELECT * FROM prodi_identity_by_year WHERE academic_year_id = ?', [yearId]) || await get('SELECT * FROM prodi_identity WHERE id = 1')
+      : await get('SELECT * FROM prodi_identity WHERE id = 1');
+    res.json(serializeProdiIdentity(row));
   } catch (error) {
     res.status(500).json({ message: 'Gagal memuat identitas prodi.', error: error.message });
   }
 });
 
 app.put('/api/prodi-identity', async (req, res) => {
-  const allowed = ['name', 'degree', 'faculty', 'code', 'address', 'phone', 'email', 'logoUrl', 'namaKaprodi', 'nidnKaprodi', 'nuptkKaprodi', 'tandaTanganKaprodi'];
+  const allowed = ['name', 'degree', 'faculty', 'code', 'address', 'phone', 'email', 'logoUrl', 'namaKaprodi', 'nidnKaprodi', 'nuptkKaprodi', 'tandaTanganKaprodi', 'namaDekan', 'nuptkDekan', 'tandaTanganDekan'];
   const values = allowed.map(key => String(req.body[key] || '').trim());
-  const [name, degree, faculty, code, address, phone, email, logoUrl, namaKaprodi, nidnKaprodi, nuptkKaprodi, tandaTanganKaprodi] = values;
+  const [name, degree, faculty, code, address, phone, email, logoUrl, namaKaprodi, nidnKaprodi, nuptkKaprodi, tandaTanganKaprodi, namaDekan, nuptkDekan, tandaTanganDekan] = values;
+  const yearId = String(req.query.yearId || '').trim();
   try {
-    await run(`UPDATE prodi_identity SET name=?, degree=?, faculty=?, code=?, address=?, phone=?, email=?, logo_url=?, nama_kaprodi=?, nidn_kaprodi=?, nuptk_kaprodi=?, tanda_tangan_kaprodi=?, updated_at=CURRENT_TIMESTAMP WHERE id=1`,
-      [name, degree, faculty, code, address, phone, email, logoUrl, namaKaprodi, nidnKaprodi, nuptkKaprodi, tandaTanganKaprodi]);
+    if (yearId) {
+      await run(`INSERT INTO prodi_identity_by_year (academic_year_id, name, degree, faculty, code, address, phone, email, logo_url, nama_kaprodi, nidn_kaprodi, nuptk_kaprodi, tanda_tangan_kaprodi, nama_dekan, nuptk_dekan, tanda_tangan_dekan, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(academic_year_id) DO UPDATE SET name=excluded.name, degree=excluded.degree, faculty=excluded.faculty, code=excluded.code,
+        address=excluded.address, phone=excluded.phone, email=excluded.email, logo_url=excluded.logo_url,
+        nama_kaprodi=excluded.nama_kaprodi, nidn_kaprodi=excluded.nidn_kaprodi, nuptk_kaprodi=excluded.nuptk_kaprodi,
+        tanda_tangan_kaprodi=excluded.tanda_tangan_kaprodi, nama_dekan=excluded.nama_dekan, nuptk_dekan=excluded.nuptk_dekan,
+        tanda_tangan_dekan=excluded.tanda_tangan_dekan, updated_at=CURRENT_TIMESTAMP`,
+        [yearId, name, degree, faculty, code, address, phone, email, logoUrl, namaKaprodi, nidnKaprodi, nuptkKaprodi, tandaTanganKaprodi, namaDekan, nuptkDekan, tandaTanganDekan]);
+      const row = await get('SELECT * FROM prodi_identity_by_year WHERE academic_year_id = ?', [yearId]);
+      return res.json(serializeProdiIdentity(row));
+    }
+    await run(`UPDATE prodi_identity SET name=?, degree=?, faculty=?, code=?, address=?, phone=?, email=?, logo_url=?, nama_kaprodi=?, nidn_kaprodi=?, nuptk_kaprodi=?, tanda_tangan_kaprodi=?, nama_dekan=?, nuptk_dekan=?, tanda_tangan_dekan=?, updated_at=CURRENT_TIMESTAMP WHERE id=1`,
+      [name, degree, faculty, code, address, phone, email, logoUrl, namaKaprodi, nidnKaprodi, nuptkKaprodi, tandaTanganKaprodi, namaDekan, nuptkDekan, tandaTanganDekan]);
     const row = await get('SELECT * FROM prodi_identity WHERE id = 1');
-    res.json({
-      name: row.name,
-      degree: row.degree,
-      faculty: row.faculty,
-      code: row.code,
-      address: row.address,
-      phone: row.phone,
-      email: row.email,
-      logoUrl: row.logo_url || '',
-      namaKaprodi: row.nama_kaprodi || '',
-      nidnKaprodi: row.nidn_kaprodi || '',
-      nuptkKaprodi: row.nuptk_kaprodi || '',
-      tandaTanganKaprodi: row.tanda_tangan_kaprodi || ''
-    });
+    res.json(serializeProdiIdentity(row));
   } catch (error) {
     res.status(500).json({ message: 'Gagal menyimpan identitas prodi.', error: error.message });
   }

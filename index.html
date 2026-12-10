@@ -1091,7 +1091,7 @@
     let isAuthenticated = false;
     let lecturers = [];
     let campusIdentity = { name: '', abbreviation: '', address: '', website: '', phone: '', email: '' };
-    let prodiIdentity = { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '', namaKaprodi: '', nidnKaprodi: '', nuptkKaprodi: '', tandaTanganKaprodi: '' };
+    let prodiIdentity = { name: '', degree: '', faculty: '', code: '', address: '', phone: '', email: '', logoUrl: '', namaKaprodi: '', nidnKaprodi: '', nuptkKaprodi: '', tandaTanganKaprodi: '', namaDekan: '', nuptkDekan: '', tandaTanganDekan: '' };
     let prodiIdentityLoaded = false;
     let settingsTab = 'campus';
     const defaultIpkRules = {
@@ -1832,7 +1832,7 @@
 
     function addAcademicYearQuery(url) {
       if (!activeAcademicYear?.id) return url;
-      const scopedStateKeys = ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin'];
+      const scopedStateKeys = ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin', 'prodi-identity'];
       const isScopedState = scopedStateKeys.some(key => url.startsWith(`/api/app-state/${key}`));
       const isStudentRequest = /^\/api\/students(?:\/|$)/.test(url);
       if (!isScopedState && !isStudentRequest) return url;
@@ -1842,6 +1842,7 @@
 
     async function apiRequest(url, options = {}) {
       const needsAcademicYear = /^\/api\/students(?:\/|$)/.test(url)
+        || url.startsWith('/api/prodi-identity')
         || ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin'].some(key => url.startsWith(`/api/app-state/${key}`));
       if (needsAcademicYear && !activeAcademicYear?.id) await loadAcademicYears();
       url = addAcademicYearQuery(url);
@@ -1885,12 +1886,15 @@
       try {
         campusIdentity = await apiRequest('/api/campus-identity');
         const earlyIdentity = await window.__pundakProdiIdentityPromise;
-        prodiIdentity = earlyIdentity || await apiRequest('/api/prodi-identity');
+        prodiIdentity = await apiRequest('/api/prodi-identity').catch(() => earlyIdentity || {});
         prodiIdentity.logoUrl = prodiIdentity.logoUrl || prodiIdentity.logo_url || '';
         prodiIdentity.namaKaprodi = prodiIdentity.namaKaprodi || '';
         prodiIdentity.nidnKaprodi = prodiIdentity.nidnKaprodi || '';
         prodiIdentity.nuptkKaprodi = prodiIdentity.nuptkKaprodi || '';
         prodiIdentity.tandaTanganKaprodi = prodiIdentity.tandaTanganKaprodi || '';
+        prodiIdentity.namaDekan = prodiIdentity.namaDekan || '';
+        prodiIdentity.nuptkDekan = prodiIdentity.nuptkDekan || '';
+        prodiIdentity.tandaTanganDekan = prodiIdentity.tandaTanganDekan || '';
         prodiIdentityLoaded = true;
         try { localStorage.setItem('pundakprodi-prodi-name', prodiIdentity.name || prodiIdentity.faculty || ''); } catch {}
         updatePublicPortalLoaderBranding();
@@ -2383,8 +2387,20 @@
       });
       const dismissed = new Map(suratMonitoring.filter(item => item.kind === 'surat-tugas-dismissed')
         .map(item => [String(item.id), String(item.signature || '')]));
+      const edits = new Map(suratMonitoring.filter(item => item.kind === 'surat-tugas-edit')
+        .map(item => [String(item.id), item]));
       return [...grouped.values()].map(group => {
         group.signature = group.students.map(student => `${student.nim}|${student.nama}`).sort().join(';;');
+        const edit = edits.get(String(group.id));
+        if (edit) {
+          group.nomorSurat = String(edit.nomorSurat || '').trim();
+          group.tanggal = String(edit.tanggal || group.tanggal || '').trim();
+          group.tempat = String(edit.tempat || '').trim();
+          group.examinerName = String(edit.examinerName || group.examinerName).trim();
+          group.nuptk = String(edit.nuptk || group.nuptk || '').trim();
+          group.signatoryName = String(edit.signatoryName || '').trim();
+          group.signatoryNuptk = String(edit.signatoryNuptk || '').trim();
+        }
         return group;
       }).filter(group => dismissed.get(String(group.id)) !== group.signature)
         .sort((first, second) => first.examinerName.localeCompare(second.examinerName, 'id-ID')
@@ -2823,7 +2839,7 @@
         const rows = groups.map((group, index) => {
           const students = group.students.map(student => `${student.nama || '-'} - ${student.nim || '-'}`).join('<br>');
           const dateText = group.tanggal ? formatPplDateForDisplay(group.tanggal) : `Gelombang ${group.gelombang}`;
-          return `<tr class="hover:bg-emerald-50/35"><td class="px-3 py-3 text-center"><input type="checkbox" onchange="toggleUjikomSuratTugasSelection('${htmlEscape(group.id)}',this.checked)" ${selectedUjikomSuratTugasIds.has(String(group.id)) ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih surat tugas ${htmlEscape(group.examinerName)}"></td><td class="px-3 py-3 text-xs text-slate-600">${index + 1}</td><td class="px-3 py-3 text-sm font-semibold text-slate-900">${htmlEscape(group.examinerName)}<span class="mt-1 block text-[11px] font-semibold text-emerald-700">${htmlEscape(group.roleLabel)}</span></td><td class="px-3 py-3 text-xs text-slate-700">${htmlEscape(dateText)}<span class="mt-1 block text-[11px] text-slate-500">Gelombang ${htmlEscape(group.gelombang)}</span></td><td class="px-3 py-3 text-xs leading-relaxed text-slate-700">${students}</td><td class="px-3 py-3"><button type="button" onclick="openUjikomSuratTugasDetail('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700">Detail</button></td><td class="px-3 py-3"><div class="flex flex-wrap gap-1.5"><button type="button" onclick="downloadUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}','word')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}','pdf')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div></td><td class="px-3 py-3"><button type="button" onclick="deleteUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-lg border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-700">Hapus</button></td></tr>`;
+          return `<tr class="hover:bg-emerald-50/35"><td class="px-3 py-3 text-center"><input type="checkbox" onchange="toggleUjikomSuratTugasSelection('${htmlEscape(group.id)}',this.checked)" ${selectedUjikomSuratTugasIds.has(String(group.id)) ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih surat tugas ${htmlEscape(group.examinerName)}"></td><td class="px-3 py-3 text-xs text-slate-600">${index + 1}</td><td class="px-3 py-3 text-sm font-semibold text-slate-900">${htmlEscape(group.examinerName)}<span class="mt-1 block text-[11px] font-semibold text-emerald-700">${htmlEscape(group.roleLabel)}</span></td><td class="px-3 py-3 text-xs text-slate-700">${htmlEscape(dateText)}<span class="mt-1 block text-[11px] text-slate-500">Gelombang ${htmlEscape(group.gelombang)}</span></td><td class="px-3 py-3 text-xs leading-relaxed text-slate-700">${students}</td><td class="px-3 py-3"><div class="flex flex-wrap gap-1.5"><button type="button" onclick="openUjikomSuratTugasDetail('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700">Detail</button><button type="button" onclick="openUjikomSuratTugasEdit('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-800">Edit</button></div></td><td class="px-3 py-3"><div class="flex flex-wrap gap-1.5"><button type="button" onclick="downloadUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}','word')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}','pdf')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div></td><td class="px-3 py-3"><button type="button" onclick="deleteUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-lg border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-700">Hapus</button></td></tr>`;
         }).join('');
         const table = groups.length
           ? `<div class="overflow-x-auto"><table class="w-full min-w-[1180px] border-collapse text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-12 px-3 py-3 text-center"><input type="checkbox" onchange="toggleAllUjikomSuratTugas('${htmlEscape(slug)}',this.checked)" ${allVisibleSelected ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih semua surat tugas"></th><th class="px-3 py-3">No</th><th class="px-3 py-3">Nama Penguji</th><th class="px-3 py-3">Tanggal Pelaksanaan</th><th class="px-3 py-3">Nama Mahasiswa - NIM</th><th class="px-3 py-3">Aksi</th><th class="px-3 py-3">Export (Word, PDF)</th><th class="px-3 py-3">Hapus</th></tr></thead><tbody class="divide-y divide-slate-100">${rows}</tbody></table></div>`
@@ -2867,7 +2883,7 @@
       const rows = groups.map((group, index) => {
         const students = group.students.map(student => `${student.nama || '-'} - ${student.nim || '-'}`).join('<br>');
         const dateText = group.tanggal ? formatPplDateForDisplay(group.tanggal) : `Gelombang ${group.gelombang}`;
-        return `<tr class="hover:bg-emerald-50/35"><td class="px-3 py-3 text-center"><input type="checkbox" onchange="toggleUjikomSuratTugasSelection('${htmlEscape(group.id)}',this.checked)" ${selectedUjikomSuratTugasIds.has(String(group.id)) ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih surat tugas ${htmlEscape(group.examinerName)}"></td><td class="px-3 py-3 text-xs text-slate-600">${index + 1}</td><td class="px-3 py-3 text-sm font-semibold text-slate-900">${htmlEscape(group.examinerName)}<span class="mt-1 block text-[11px] font-semibold text-emerald-700">${htmlEscape(group.roleLabel)}</span></td><td class="px-3 py-3 text-xs text-slate-700">${htmlEscape(dateText)}<span class="mt-1 block text-[11px] text-slate-500">Gelombang ${htmlEscape(group.gelombang)}</span></td><td class="px-3 py-3 text-xs leading-relaxed text-slate-700">${students}</td><td class="px-3 py-3"><button type="button" onclick="openUjikomSuratTugasDetail('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700">Detail</button></td><td class="px-3 py-3"><div class="flex flex-wrap gap-1.5"><button type="button" onclick="downloadUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}','word')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}','pdf')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div></td><td class="px-3 py-3"><button type="button" onclick="deleteUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-lg border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-700">Hapus</button></td></tr>`;
+        return `<tr class="hover:bg-emerald-50/35"><td class="px-3 py-3 text-center"><input type="checkbox" onchange="toggleUjikomSuratTugasSelection('${htmlEscape(group.id)}',this.checked)" ${selectedUjikomSuratTugasIds.has(String(group.id)) ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih surat tugas ${htmlEscape(group.examinerName)}"></td><td class="px-3 py-3 text-xs text-slate-600">${index + 1}</td><td class="px-3 py-3 text-sm font-semibold text-slate-900">${htmlEscape(group.examinerName)}<span class="mt-1 block text-[11px] font-semibold text-emerald-700">${htmlEscape(group.roleLabel)}</span></td><td class="px-3 py-3 text-xs text-slate-700">${htmlEscape(dateText)}<span class="mt-1 block text-[11px] text-slate-500">Gelombang ${htmlEscape(group.gelombang)}</span></td><td class="px-3 py-3 text-xs leading-relaxed text-slate-700">${students}</td><td class="px-3 py-3"><div class="flex flex-wrap gap-1.5"><button type="button" onclick="openUjikomSuratTugasDetail('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700">Detail</button><button type="button" onclick="openUjikomSuratTugasEdit('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-800">Edit</button></div></td><td class="px-3 py-3"><div class="flex flex-wrap gap-1.5"><button type="button" onclick="downloadUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}','word')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">Word</button><button type="button" onclick="downloadUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}','pdf')" class="btn-press rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-800">PDF</button></div></td><td class="px-3 py-3"><button type="button" onclick="deleteUjikomSuratTugas('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-lg border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-700">Hapus</button></td></tr>`;
       }).join('');
       const table = document.getElementById('ujikom-surat-tugas-table');
       const toolbar = document.getElementById('ujikom-surat-tugas-toolbar');
@@ -2919,6 +2935,47 @@
       refreshIcons();
     }
 
+    function openUjikomSuratTugasEdit(slug, groupId) {
+      const group = getUjikomSuratTugasGroup(slug, groupId);
+      if (!group) return;
+      document.getElementById('modal-title').textContent = `Edit ${group.roleLabel} · Gelombang ${group.gelombang}`;
+      document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="file-pen-line" class="h-5 w-5"></i>';
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Nomor Surat<input id="ujikom-st-edit-number" value="${htmlEscape(group.nomorSurat || getNextPersuratanNumber(slug))}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Nama Penguji<input id="ujikom-st-edit-examiner" value="${htmlEscape(group.examinerName)}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">NUPTK Penguji<input id="ujikom-st-edit-nuptk" value="${htmlEscape(group.nuptk || '')}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Hari / Tanggal<input id="ujikom-st-edit-date" type="date" value="${htmlEscape(group.tanggal || '')}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Tempat Pelaksanaan<input id="ujikom-st-edit-location" value="${htmlEscape(group.tempat || campusIdentity.address || prodiIdentity.address || '')}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Nama Dekan Fakultas Tarbiyah<input id="ujikom-st-edit-signatory" value="${htmlEscape(group.signatoryName || prodiIdentity.namaDekan || '')}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">NUPTK Dekan<input id="ujikom-st-edit-signatory-nuptk" value="${htmlEscape(group.signatoryNuptk || prodiIdentity.nuptkDekan || '')}" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label></div><p class="mt-3 text-[11px] leading-relaxed text-slate-500">Perubahan tersimpan khusus untuk Tahun Akademik ${htmlEscape(activeAcademicYear?.id || '-')} dan langsung dipakai pada pratinjau, Word, serta PDF.</p>`;
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveUjikomSuratTugasEdit('${htmlEscape(slug)}','${htmlEscape(group.id)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2 text-xs font-semibold text-white">Simpan Perubahan</button>`;
+      showModalElement();
+      refreshIcons();
+    }
+
+    async function saveUjikomSuratTugasEdit(slug, groupId) {
+      const group = getUjikomSuratTugasGroup(slug, groupId);
+      if (!group) return;
+      const payload = {
+        id: group.id,
+        slug,
+        kind: 'surat-tugas-edit',
+        academicYearId: activeAcademicYear?.id || '',
+        nomorSurat: document.getElementById('ujikom-st-edit-number')?.value.trim() || '',
+        tanggal: document.getElementById('ujikom-st-edit-date')?.value.trim() || group.tanggal,
+        tempat: document.getElementById('ujikom-st-edit-location')?.value.trim() || '',
+        examinerName: document.getElementById('ujikom-st-edit-examiner')?.value.trim() || group.examinerName,
+        nuptk: document.getElementById('ujikom-st-edit-nuptk')?.value.trim() || '',
+        signatoryName: document.getElementById('ujikom-st-edit-signatory')?.value.trim() || '',
+        signatoryNuptk: document.getElementById('ujikom-st-edit-signatory-nuptk')?.value.trim() || '',
+        updatedAt: new Date().toISOString()
+      };
+      const existing = suratMonitoring.find(item => String(item.id) === String(group.id) && item.kind === 'surat-tugas-edit');
+      if (existing) Object.assign(existing, payload);
+      else suratMonitoring.push(payload);
+      try {
+        await saveSuratMonitoring();
+        closeModal();
+        renderCurrentView(false);
+        showToast('Isi Surat Tugas berhasil diperbarui.', 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
     async function dismissUjikomSuratTugasGroups(groups) {
       const activeYear = activeAcademicYear?.id || '';
       groups.forEach(group => {
@@ -2953,18 +3010,19 @@
         const date = new Date(`${group.tanggal}T00:00:00`);
         return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('id-ID', { weekday: 'long' }).format(date);
       })();
-      const location = String(campusIdentity.address || prodiIdentity.address || 'Gedung Fakultas').trim();
-      const signatoryName = String(prodiIdentity.namaKaprodi || activeProfile?.name || 'Kaprodi').trim();
-      const signatoryNuptk = String(prodiIdentity.nuptkKaprodi || '').trim();
-      const signatorySignature = String(prodiIdentity.tandaTanganKaprodi || '').trim();
+      const location = String(group.tempat || campusIdentity.address || prodiIdentity.address || 'Gedung Fakultas Tarbiyah IAI Tasikmalaya').trim();
+      const signatoryName = String(group.signatoryName || prodiIdentity.namaDekan || 'Dekan Fakultas Tarbiyah').trim();
+      const signatoryNuptk = String(group.signatoryNuptk || prodiIdentity.nuptkDekan || '').trim();
+      const signatorySignature = String(prodiIdentity.tandaTanganDekan || '').trim();
       const signatureImage = /^data:image\/\w+;base64,/i.test(signatorySignature)
         ? `<img src="${htmlEscape(signatorySignature)}" alt="Tanda tangan ${htmlEscape(signatoryName)}" style="display:block;width:auto;max-width:45mm;max-height:25mm;margin:0 auto 2mm;object-fit:contain">`
         : '';
-      const nomor = getNextPersuratanNumber(slug);
+      const nomor = String(group.nomorSurat || getNextPersuratanNumber(slug)).trim();
+      const today = formatPplDateForDisplay(new Date().toISOString().slice(0, 10));
       const students = group.students.map((student, index) => `<tr><td style="width:8%;text-align:center">${index + 1}</td><td>${htmlEscape(student.nama || '-')}</td><td style="width:22%">${htmlEscape(student.nim || '-')}</td><td style="width:22%">${htmlEscape(student.prodi || prodiIdentity.name || prodiIdentity.faculty || '-')}</td></tr>`).join('');
-      const signature = `<div class="surat-tugas-signature"><p>${htmlEscape(location.split(',')[0] || 'Tasikmalaya')}, ${htmlEscape(formatPplDateForDisplay(new Date().toISOString().slice(0, 10)))}</p><p><strong>${htmlEscape(signatoryName)}</strong></p><div class="signature-space">${signatureImage}</div><p><strong>${htmlEscape(signatoryName)}</strong><br>${signatoryNuptk ? `NUPTK ${htmlEscape(signatoryNuptk)}` : ''}</p></div>`;
-      const body = `<section class="surat-tugas-page"><h1>SURAT TUGAS</h1><p class="surat-tugas-number">Nomor : ${htmlEscape(nomor)}</p><p>Dengan ini Dekan Fakultas ${htmlEscape(prodiIdentity.faculty || campusIdentity.name || 'Tarbiyah')} memberikan tugas kepada:</p><table class="examiner-info"><tbody><tr><th>Nama</th><td>:</td><td>${htmlEscape(group.examinerName)}</td></tr><tr><th>NUPTK</th><td>:</td><td>${htmlEscape(group.nuptk || '-')}</td></tr><tr><th>Peran</th><td>:</td><td>Sebagai Penguji ${roleRoman} Ujian Komprehensif Mahasiswa</td></tr></tbody></table><p>Untuk melaksanakan Ujian Komprehensif Mahasiswa Program Studi ${htmlEscape(prodiIdentity.name || prodiIdentity.faculty || 'Pendidikan')} yang akan dilaksanakan pada:</p><table class="examiner-info"><tbody><tr><th>Hari / Tanggal</th><td>:</td><td>${htmlEscape([dayText, dateText].filter(Boolean).join(', ') || '-')}</td></tr><tr><th>Tempat</th><td>:</td><td>${htmlEscape(location)}</td></tr></tbody></table><p>Daftar mahasiswa yang akan diuji sebagaimana terlampir.</p><p>Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab.</p>${signature}</section><section class="surat-tugas-attachment"><h2>Lampiran Surat Tugas ${htmlEscape(persuratanSlugs[slug]?.title || '')}</h2><p class="surat-tugas-number">Nomor : ${htmlEscape(nomor)}</p><table class="attachment-table"><thead><tr><th>No</th><th>Nama Mahasiswa</th><th>NIM</th><th>Prodi</th></tr></thead><tbody>${students}</tbody></table>${signature}</section>`;
-      return `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat Tugas')}</title><style>@page{size:A4;margin:12mm 14mm 15mm}*{box-sizing:border-box}html,body{background:#fff!important;color:#111;font-family:'Times New Roman',serif;font-size:11pt;line-height:1.45}body{margin:0}.surat-tugas-document{max-width:190mm;margin:0 auto;background:#fff}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:170mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.surat-tugas-page h1,.surat-tugas-attachment h2{text-align:center;text-decoration:underline;font-size:14pt;margin:0 0 4mm}.surat-tugas-number{text-align:center;font-weight:bold;margin:0 0 8mm}.surat-tugas-page>p,.surat-tugas-attachment>p{margin:4mm 0;text-align:justify}.examiner-info{width:100%;border-collapse:collapse;margin:4mm 0}.examiner-info th{width:28%;text-align:left;font-weight:normal}.examiner-info td{padding:1mm 0;vertical-align:top}.examiner-info td:nth-child(2){width:4mm}.attachment-table{width:100%;border-collapse:collapse;margin:6mm 0}.attachment-table th,.attachment-table td{border:1px solid #111;padding:2mm;vertical-align:top}.attachment-table th{text-align:center;font-weight:bold}.surat-tugas-attachment{break-before:page;page-break-before:always}.surat-tugas-signature{width:55%;margin:12mm 0 0 auto;text-align:center;break-inside:avoid;page-break-inside:avoid}.surat-tugas-signature p{margin:2mm 0}.signature-space{height:28mm;display:flex;align-items:flex-end;justify-content:center}.surat-tugas-signature,.surat-tugas-signature *{border:0!important;outline:0!important;box-shadow:none!important;background:#fff!important}</style></head><body><article class="surat-tugas-document">${renderKopHtml()}${body}</article></body></html>`;
+      const signature = `<div class="surat-tugas-signature"><p>${htmlEscape(location.split(',')[0] || 'Tasikmalaya')}, ${htmlEscape(today)}</p><p>Dekan Fakultas Tarbiyah,</p><div class="signature-space">${signatureImage}</div><p><strong>${htmlEscape(signatoryName)}</strong><br>${signatoryNuptk ? `NUPTK ${htmlEscape(signatoryNuptk)}` : ''}</p></div>`;
+      const body = `<section class="surat-tugas-page"><h1>SURAT TUGAS</h1><p class="surat-tugas-number">Nomor: ${htmlEscape(nomor)}</p><p>Dengan ini Dekan Fakultas Tarbiyah ${htmlEscape(campusIdentity.name || 'IAI Tasikmalaya')} memberikan tugas kepada:</p><table class="examiner-info"><tbody><tr><th>Nama</th><td>:</td><td>${htmlEscape(group.examinerName)}</td></tr><tr><th>NUPTK</th><td>:</td><td>${htmlEscape(group.nuptk || '-')}</td></tr></tbody></table><p class="examiner-role">Sebagai Penguji ${roleRoman} Ujian Komprehensif Mahasiswa</p><p>Untuk menguji pada Ujian Komprehensif Mahasiswa Program Studi ${htmlEscape(prodiIdentity.name || prodiIdentity.faculty || 'Pendidikan')} yang akan dilaksanakan pada:</p><table class="examiner-info"><tbody><tr><th>Hari/Tanggal</th><td>:</td><td>${htmlEscape([dayText, dateText].filter(Boolean).join(', ') || '-')}</td></tr><tr><th>Tempat</th><td>:</td><td>${htmlEscape(location)}</td></tr></tbody></table><p>Daftar mahasiswa yang akan diuji sebagaimana terlampir.</p><p>Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab.</p>${signature}</section><section class="surat-tugas-attachment"><h2>Lampiran Surat Tugas</h2><p class="surat-tugas-number">Nomor: ${htmlEscape(nomor)}</p><table class="attachment-table"><thead><tr><th>No</th><th>Nama Mahasiswa</th><th>NIM</th><th>Prodi</th></tr></thead><tbody>${students}</tbody></table>${signature}</section>`;
+      return `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat Tugas')}</title><style>@page{size:A4;margin:12mm 14mm 15mm}*{box-sizing:border-box}html,body{background:#fff!important;color:#111;font-family:'Times New Roman',serif;font-size:11pt;line-height:1.45}body{margin:0}.surat-tugas-document{max-width:190mm;margin:0 auto;background:#fff}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:170mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.surat-tugas-page h1,.surat-tugas-attachment h2{text-align:center;text-decoration:underline;font-size:14pt;margin:0 0 4mm}.surat-tugas-number{text-align:center;font-weight:bold;margin:0 0 8mm}.surat-tugas-page>p,.surat-tugas-attachment>p{margin:4mm 0;text-align:justify}.examiner-info{width:100%;border-collapse:collapse;margin:4mm 0}.examiner-info th{width:28%;text-align:left;font-weight:normal}.examiner-info td{padding:1mm 0;vertical-align:top}.examiner-info td:nth-child(2){width:4mm}.examiner-role{margin-top:0!important}.attachment-table{width:100%;border-collapse:collapse;margin:6mm 0}.attachment-table th,.attachment-table td{border:1px solid #111;padding:2mm;vertical-align:top}.attachment-table th{text-align:center;font-weight:bold}.surat-tugas-attachment{break-before:page;page-break-before:always}.surat-tugas-signature{width:55%;margin:12mm 0 0 auto;text-align:center;break-inside:avoid;page-break-inside:avoid}.surat-tugas-signature p{margin:2mm 0}.signature-space{height:28mm;display:flex;align-items:flex-end;justify-content:center}.surat-tugas-signature,.surat-tugas-signature *{border:0!important;outline:0!important;box-shadow:none!important;background:#fff!important}</style></head><body><article class="surat-tugas-document">${renderKopHtml()}${body}</article></body></html>`;
     }
 
     function downloadUjikomSuratTugas(slug, groupId, format) {
@@ -4909,7 +4967,9 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             ${[['prodi-name','Nama Prodi',prodiIdentity.name],['prodi-degree','Jenjang',prodiIdentity.degree],['prodi-faculty','Fakultas/Jurusan',prodiIdentity.faculty],['prodi-code','Kode Prodi',prodiIdentity.code],['prodi-address','Alamat',prodiIdentity.address],['prodi-phone','Kontak',prodiIdentity.phone],['prodi-email','Email',prodiIdentity.email]].map(([id,label,value]) => `<div class="${id === 'prodi-address' ? 'sm:col-span-2' : ''}"><label for="${id}" class="block text-xs font-semibold text-slate-600 mb-1.5">${label}</label><input id="${id}" value="${value || ''}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>`).join('')}
             <div class="sm:col-span-2"><div class="grid grid-cols-1 gap-4 sm:grid-cols-3"><div class="sm:col-span-1 relative"><label for="prodi-kaprodi-name" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Kaprodi</label><input id="prodi-kaprodi-name" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="prodi-kaprodi-list" value="${htmlEscape(prodiIdentity.namaKaprodi || '')}" oninput="filterProdiKaprodi(this.value)" onkeydown="handleProdiKaprodiKeydown(event)" placeholder="Ketik nama dosen (min. 3 karakter)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><div id="prodi-kaprodi-list" role="listbox" class="hidden absolute left-0 right-0 top-full z-[70] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><div><label for="prodi-kaprodi-nidn" class="block text-xs font-semibold text-slate-600 mb-1.5">NIDN</label><input id="prodi-kaprodi-nidn" value="${htmlEscape(prodiIdentity.nidnKaprodi || '')}" readonly placeholder="Terisi otomatis" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label for="prodi-kaprodi-nuptk" class="block text-xs font-semibold text-slate-600 mb-1.5">NUPTK</label><input id="prodi-kaprodi-nuptk" value="${htmlEscape(prodiIdentity.nuptkKaprodi || '')}" readonly placeholder="Terisi otomatis bila tersedia" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div></div></div>
-            <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-2">Tanda Tangan Kaprodi</label><div class="flex items-center gap-4 p-4 rounded-2xl border border-slate-200 bg-[#f9fbfa]"><div id="prodi-kaprodi-signature-preview" class="flex h-20 w-40 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shrink-0">${prodiIdentity.tandaTanganKaprodi ? `<img src="${htmlEscape(prodiIdentity.tandaTanganKaprodi)}" alt="Tanda tangan Kaprodi" class="h-full w-full object-contain p-2">` : '<span class="text-[11px] text-slate-400">Belum ada tanda tangan</span>'}</div><div class="min-w-0 flex-1"><input id="prodi-kaprodi-signature-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="previewProdiKaprodiSignature(this)" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"><button type="button" onclick="resetProdiKaprodiSignature()" class="mt-2 text-xs font-semibold text-rose-600">Hapus / Reset Tanda Tangan</button></div></div></div>
+            <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-2">Tanda Tangan Kaprodi</label><div class="flex items-center gap-4 p-4 rounded-2xl border border-slate-200 bg-[#f9fbfa]"><div id="prodi-kaprodi-signature-preview" class="flex h-20 w-40 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shrink-0">${prodiIdentity.tandaTanganKaprodi ? `<img src="${htmlEscape(prodiIdentity.tandaTanganKaprodi)}" alt="Tanda tangan Kaprodi" class="h-full w-full object-contain p-2">` : '<span class="text-[11px] text-slate-400">Belum ada tanda tangan</span>'}</div><div class="min-w-0 flex-1"><input id="prodi-kaprodi-signature-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="previewProdiKaprodiSignature(this)" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"><button type="button" onclick="resetProdiKaprodiSignature()" class="mt-2 text-xs font-semibold text-rose-600">Hapus / Reset Tanda Tangan Kaprodi</button></div></div></div>
+            <div class="sm:col-span-2 border-t border-slate-100 pt-5"><h3 class="text-sm font-bold text-slate-900">Dekan Fakultas Tarbiyah</h3><p class="mt-1 text-xs text-slate-500">Data ini digunakan khusus untuk tanda tangan surat tugas Dekan dan tersimpan per Tahun Akademik.</p><div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative"><label for="prodi-dekan-name" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Dekan Fakultas Tarbiyah</label><input id="prodi-dekan-name" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="prodi-dekan-list" value="${htmlEscape(prodiIdentity.namaDekan || '')}" oninput="filterProdiDekan(this.value)" onkeydown="handleProdiDekanKeydown(event)" placeholder="Ketik nama dosen (min. 3 karakter)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><div id="prodi-dekan-list" role="listbox" class="hidden absolute left-0 right-0 top-full z-[70] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><div><label for="prodi-dekan-nuptk" class="block text-xs font-semibold text-slate-600 mb-1.5">NUPTK Dekan Fakultas Tarbiyah</label><input id="prodi-dekan-nuptk" value="${htmlEscape(prodiIdentity.nuptkDekan || '')}" readonly placeholder="Terisi otomatis bila tersedia" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div></div></div>
+            <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-2">Upload Tanda Tangan Dekan Fakultas Tarbiyah</label><div class="flex items-center gap-4 p-4 rounded-2xl border border-slate-200 bg-[#f9fbfa]"><div id="prodi-dekan-signature-preview" class="flex h-20 w-40 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shrink-0">${prodiIdentity.tandaTanganDekan ? `<img src="${htmlEscape(prodiIdentity.tandaTanganDekan)}" alt="Tanda tangan Dekan Fakultas Tarbiyah" class="h-full w-full object-contain p-2">` : '<span class="text-[11px] text-slate-400">Belum ada tanda tangan</span>'}</div><div class="min-w-0 flex-1"><input id="prodi-dekan-signature-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="previewProdiDekanSignature(this)" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"><button type="button" onclick="resetProdiDekanSignature()" class="mt-2 text-xs font-semibold text-rose-600">Hapus / Reset Tanda Tangan Dekan</button></div></div></div>
             <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-2">Logo Prodi</label><div class="flex items-center gap-4 p-4 rounded-2xl border border-slate-200 bg-[#f9fbfa]"><div id="prodi-logo-preview" class="w-20 h-20 rounded-2xl border border-emerald-200 bg-white flex items-center justify-center overflow-hidden shrink-0">${prodiIdentity.logoUrl ? `<img src="${prodiIdentity.logoUrl}" alt="Logo Prodi" class="w-full h-full object-contain p-2">` : '<i data-lucide="image" class="w-7 h-7 text-slate-300"></i>'}</div><div class="min-w-0 flex-1"><input id="prodi-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="previewProdiLogo(this)" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"><button type="button" onclick="resetProdiLogo()" class="mt-2 text-xs font-semibold text-rose-600">Hapus/Reset Logo</button></div></div></div>
           </div>
           <div class="flex justify-end mt-5"><button onclick="saveProdiIdentity()" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-sm font-semibold"><i data-lucide="save" class="w-4 h-4"></i>Simpan Identitas Prodi</button></div>
@@ -5261,6 +5321,8 @@
 
     let prodiKaprodiMatches = [];
     let prodiKaprodiActiveIndex = -1;
+    let prodiDekanMatches = [];
+    let prodiDekanActiveIndex = -1;
 
     function filterProdiKaprodi(query) {
       const input = document.getElementById('prodi-kaprodi-name');
@@ -5329,6 +5391,71 @@
       if (input) input.value = '';
     }
 
+    function filterProdiDekan(query) {
+      const input = document.getElementById('prodi-dekan-name');
+      const list = document.getElementById('prodi-dekan-list');
+      if (!input || !list) return;
+      const normalized = String(query || '').trim().toLocaleLowerCase('id-ID');
+      document.getElementById('prodi-dekan-nuptk').value = '';
+      if (normalized.length < 3) {
+        prodiDekanMatches = [];
+        prodiDekanActiveIndex = -1;
+        list.innerHTML = '';
+        hideAutocompleteDropdown(list);
+        return;
+      }
+      prodiDekanMatches = (lecturers || []).filter(dosen => normalizeLecturerStatus(dosen.statusCode || dosen.statusDescription) === 'Aktif'
+        && [dosen.name, dosen.nama, dosen.nuptk].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(normalized))).slice(0, 8);
+      prodiDekanActiveIndex = -1;
+      list.innerHTML = prodiDekanMatches.length
+        ? prodiDekanMatches.map((dosen, index) => `<button type="button" role="option" onmousedown="event.preventDefault()" onclick="selectProdiDekan(${index})" class="block w-full px-3.5 py-2.5 text-left hover:bg-emerald-50"><span class="block text-sm font-semibold text-slate-800">${htmlEscape(dosen.name || dosen.nama || '-')}</span><span class="mt-0.5 block text-xs text-slate-500">NUPTK ${htmlEscape(dosen.nuptk || '-')}</span></button>`).join('')
+        : '<div class="px-3.5 py-3 text-xs font-medium text-amber-800">Tidak ada dosen aktif yang cocok.</div>';
+      openAutocompleteDropdown(input, list);
+    }
+
+    function handleProdiDekanKeydown(event) {
+      if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) return;
+      if (event.key === 'Escape') { hideAutocompleteDropdown(document.getElementById('prodi-dekan-list')); return; }
+      if (!prodiDekanMatches.length) return;
+      event.preventDefault();
+      if (event.key === 'ArrowDown') prodiDekanActiveIndex = (prodiDekanActiveIndex + 1) % prodiDekanMatches.length;
+      if (event.key === 'ArrowUp') prodiDekanActiveIndex = (prodiDekanActiveIndex - 1 + prodiDekanMatches.length) % prodiDekanMatches.length;
+      if (event.key === 'Enter') selectProdiDekan(prodiDekanActiveIndex >= 0 ? prodiDekanActiveIndex : 0);
+    }
+
+    function selectProdiDekan(index) {
+      const dosen = prodiDekanMatches[index];
+      if (!dosen) return;
+      document.getElementById('prodi-dekan-name').value = dosen.name || dosen.nama || '';
+      document.getElementById('prodi-dekan-nuptk').value = dosen.nuptk || '';
+      hideAutocompleteDropdown(document.getElementById('prodi-dekan-list'));
+    }
+
+    function previewProdiDekanSignature(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (!['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+        input.value = '';
+        showToast('Pilih gambar tanda tangan Dekan PNG/JPG/WEBP/SVG maksimal 2 MB.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = event => {
+        prodiIdentity.tandaTanganDekan = event.target.result;
+        const preview = document.getElementById('prodi-dekan-signature-preview');
+        if (preview) preview.innerHTML = `<img src="${htmlEscape(event.target.result)}" alt="Preview tanda tangan Dekan Fakultas Tarbiyah" class="h-full w-full object-contain p-2">`;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetProdiDekanSignature() {
+      prodiIdentity.tandaTanganDekan = '';
+      const preview = document.getElementById('prodi-dekan-signature-preview');
+      const input = document.getElementById('prodi-dekan-signature-file');
+      if (preview) preview.innerHTML = '<span class="text-[11px] text-slate-400">Belum ada tanda tangan</span>';
+      if (input) input.value = '';
+    }
+
     async function saveProdiIdentity() {
       const payload = {
         name: document.getElementById('prodi-name')?.value.trim() || '',
@@ -5342,7 +5469,10 @@
         namaKaprodi: document.getElementById('prodi-kaprodi-name')?.value.trim() || '',
         nidnKaprodi: document.getElementById('prodi-kaprodi-nidn')?.value.trim() || '',
         nuptkKaprodi: document.getElementById('prodi-kaprodi-nuptk')?.value.trim() || '',
-        tandaTanganKaprodi: prodiIdentity.tandaTanganKaprodi || ''
+        tandaTanganKaprodi: prodiIdentity.tandaTanganKaprodi || '',
+        namaDekan: document.getElementById('prodi-dekan-name')?.value.trim() || '',
+        nuptkDekan: document.getElementById('prodi-dekan-nuptk')?.value.trim() || '',
+        tandaTanganDekan: prodiIdentity.tandaTanganDekan || ''
       };
       try {
         prodiIdentity = await apiRequest('/api/prodi-identity', { method: 'PUT', body: JSON.stringify(payload) });
@@ -5350,6 +5480,9 @@
         prodiIdentity.nidnKaprodi = prodiIdentity.nidnKaprodi || payload.nidnKaprodi;
         prodiIdentity.nuptkKaprodi = prodiIdentity.nuptkKaprodi || payload.nuptkKaprodi;
         prodiIdentity.tandaTanganKaprodi = prodiIdentity.tandaTanganKaprodi || payload.tandaTanganKaprodi;
+        prodiIdentity.namaDekan = prodiIdentity.namaDekan || payload.namaDekan;
+        prodiIdentity.nuptkDekan = prodiIdentity.nuptkDekan || payload.nuptkDekan;
+        prodiIdentity.tandaTanganDekan = prodiIdentity.tandaTanganDekan || payload.tandaTanganDekan;
         applyProdiFavicon(prodiIdentity.logoUrl);
         try { localStorage.setItem('pundakprodi-prodi-name', prodiIdentity.name || ''); } catch {}
         try { if (prodiIdentity.logoUrl) localStorage.setItem('pundakprodi-prodi-logo', prodiIdentity.logoUrl); else localStorage.removeItem('pundakprodi-prodi-logo'); } catch {}
