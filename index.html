@@ -1915,7 +1915,8 @@
       try { localTemplates = JSON.parse(localStorage.getItem('pundakprodi-persuratan-templates') || '{}'); } catch {}
       try {
         const stored = await apiRequest('/api/app-state/persuratan-templates');
-        persuratanTemplates = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : localTemplates;
+        if (stored && typeof stored === 'object' && !Array.isArray(stored) && Object.keys(stored).length) persuratanTemplates = { ...localTemplates, ...stored };
+        else persuratanTemplates = localTemplates;
       } catch {
         persuratanTemplates = localTemplates;
       }
@@ -2105,8 +2106,12 @@
     }
 
     function renderPersuratanTemplateEditor(slug) {
-      const template = slug === 'formulir-ijazah' ? getDefaultPersuratanTemplate(slug) : getPersuratanTemplate(slug);
-      if (slug === 'formulir-ijazah') persuratanTemplates[slug] = template;
+      const storedTemplate = String(persuratanTemplates[slug] || '').trim();
+      const template = slug === 'formulir-ijazah'
+        ? (/A\.\s*IDENTITAS MAHASISWA/i.test(storedTemplate) && /B\.\s*PERSYARATAN YANG DISERAHKAN/i.test(storedTemplate) && /C\.\s*PERNYATAAN/i.test(storedTemplate)
+            ? storedTemplate
+            : getDefaultPersuratanTemplate(slug))
+        : getPersuratanTemplate(slug);
       const sampleValues = slug === 'formulir-ijazah'
         ? getPersuratanPlaceholderValues(slug, {
             nama: 'ANNIDA OKTAVIYANTI RAMADANI', namaLengkap: 'ANNIDA OKTAVIYANTI RAMADANI', nim: '23101029', nomor: getNextPersuratanNumber(slug),
@@ -2224,11 +2229,7 @@
     async function savePersuratanTemplate(slug) {
       const editor = document.getElementById('persuratan-template-editor');
       if (!editor) return;
-      persuratanTemplates[slug] = slug === 'formulir-ijazah'
-        ? (/<table/i.test(editor.innerHTML) && /A\.\s*IDENTITAS MAHASISWA/i.test(editor.innerHTML) && /B\.\s*PERSYARATAN YANG DISERAHKAN/i.test(editor.innerHTML) && /C\.\s*PERNYATAAN/i.test(editor.innerHTML)
-            ? editor.innerHTML
-            : getDefaultPersuratanTemplate(slug))
-        : editor.innerHTML;
+      persuratanTemplates[slug] = editor.innerHTML;
       const serialized = JSON.stringify(persuratanTemplates);
       try { localStorage.setItem('pundakprodi-persuratan-templates', serialized); } catch {}
       try {
@@ -2252,7 +2253,9 @@
       const record = suratMonitoring.find(item => String(item.id) === String(recordId));
       if (!record) return;
       const values = getPersuratanPlaceholderValues(slug, record);
-      const body = resolvePersuratanTemplate(slug === 'formulir-ijazah' ? getDefaultPersuratanTemplate('formulir-ijazah') : (persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug)), values);
+      const body = resolvePersuratanTemplate(slug === 'formulir-ijazah'
+        ? getPersuratanTemplate('formulir-ijazah')
+        : (persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug)), values);
       const content = slug === 'formulir-ijazah'
         ? `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Formulir Ijazah')}</title><style>@page{size:A4;margin:12mm 14mm 15mm}body{font-family:'Times New Roman',serif;color:#111;font-size:9pt;line-height:1.25;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;margin-bottom:4mm;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:170mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}</style></head><body><main>${renderKopHtml()}${body}</main></body></html>`
         : `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat')}</title><style>@page{size:A4;margin:12mm 14mm 15mm}body{font-family:'Times New Roman',serif;color:#111;line-height:1.6;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:170mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.kop{text-align:center}.body{margin-top:28px}.signature{text-align:center;margin:48px auto 0;break-inside:avoid}</style></head><body><main>${renderKopHtml()}<div class="body">${body}</div><div class="signature">${htmlEscape(values.tanggal_surat)}<br><br><br><strong>${htmlEscape(values.nama_penandatangan)}</strong></div></main></body></html>`;
@@ -2609,7 +2612,7 @@
       const record = (appData.ijazah || []).find(item => String(item.id) === String(recordId));
       if (!record) return;
       const values = getPersuratanPlaceholderValues('formulir-ijazah', { ijazahId: record.id, nama: record.nama, namaLengkap: record.namaLengkap, nim: record.nim });
-      const body = resolvePersuratanTemplate(getDefaultPersuratanTemplate('formulir-ijazah'), values);
+      const body = resolvePersuratanTemplate(getPersuratanTemplate('formulir-ijazah'), values);
       const content = `<!doctype html><html><head><meta charset="utf-8"><title>Formulir Permohonan Ijazah</title><style>@page{size:A4;margin:12mm 14mm 15mm}html,body{background:#fff!important;color:#111;font-family:'Times New Roman',serif;font-size:9pt;line-height:1.25}.document-page{background:#fff!important;max-width:190mm;margin:0 auto}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}</style></head><body>${renderKopHtml()}${body}</body></html>`;
       if (format === 'word') {
         const blob = new Blob(['\ufeff', content], { type: 'application/msword;charset=utf-8' });
