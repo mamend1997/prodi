@@ -8882,6 +8882,58 @@
       reader.readAsDataURL(file);
     }
 
+    function mergeUjikomIjazahRecord(nim, nama, ijazahData, ujikomId) {
+      const normalizedNim = normalizeStudentNim(nim);
+      const activeYear = normalizeAcademicYearValue(activeAcademicYear?.id || '');
+      const existing = (appData.ijazah || []).find(record => {
+        const recordYear = normalizeAcademicYearValue(record.academicYearId || '');
+        return normalizeStudentNim(record.nim) === normalizedNim
+          && (!activeYear || !recordYear || recordYear === activeYear);
+      });
+      if (existing) {
+        const existingFiles = existing.files && typeof existing.files === 'object' ? existing.files : {};
+        const incomingFiles = ijazahData.files && typeof ijazahData.files === 'object' ? ijazahData.files : {};
+        const merged = {
+          nim: normalizedNim,
+          nama: String(existing.nama || nama || '').trim(),
+          namaLengkap: String(ijazahData.namaLengkap || existing.namaLengkap || '').trim(),
+          tempatLahir: String(ijazahData.tempatLahir || existing.tempatLahir || '').trim(),
+          tanggalLahir: String(ijazahData.tanggalLahir || existing.tanggalLahir || '').trim(),
+          noHp: String(ijazahData.noHp || existing.noHp || '').trim(),
+          nik: String(ijazahData.nik || existing.nik || '').trim(),
+          namaIbu: String(ijazahData.namaIbu || existing.namaIbu || '').trim(),
+          alamatKtp: String(ijazahData.alamatKtp || existing.alamatKtp || '').trim(),
+          alamatDomisili: String(ijazahData.alamatDomisili || existing.alamatDomisili || '').trim(),
+          files: { ...existingFiles, ...incomingFiles },
+          ujikomId: String(existing.ujikomId || ujikomId || '')
+        };
+        Object.assign(existing, merged, { academicYearId: activeAcademicYear?.id || existing.academicYearId || '' });
+        existing.status = isFormulirIjazahComplete(existing) ? 'LENGKAP - MENUNGGU_VERIFIKASI' : 'MENUNGGU_VERIFIKASI';
+        return existing;
+      }
+      const record = {
+        id: `IJAZAH-${Date.now()}`,
+        nim: normalizedNim,
+        nama: String(nama || '').trim(),
+        namaLengkap: String(ijazahData.namaLengkap || nama || '').trim(),
+        tempatLahir: String(ijazahData.tempatLahir || '').trim(),
+        tanggalLahir: String(ijazahData.tanggalLahir || '').trim(),
+        noHp: String(ijazahData.noHp || '').trim(),
+        nik: String(ijazahData.nik || '').trim(),
+        namaIbu: String(ijazahData.namaIbu || '').trim(),
+        alamatKtp: String(ijazahData.alamatKtp || '').trim(),
+        alamatDomisili: String(ijazahData.alamatDomisili || '').trim(),
+        ujikomId: String(ujikomId || ''),
+        academicYearId: activeAcademicYear?.id || ijazahData.academicYearId || '',
+        status: 'MENUNGGU_VERIFIKASI',
+        tanggalAjuan: new Date().toISOString(),
+        files: { ...(ijazahData.files || {}) },
+        kelengkapan: {}
+      };
+      appData.ijazah = [record, ...(appData.ijazah || [])];
+      return record;
+    }
+
     function getPublicUjikomIjazahValidation() {
       const textFields = [
         ['Nama Lengkap (Sesuai Ijazah Terakhir)', 'public-ijazah-namaLengkap'],
@@ -9743,18 +9795,7 @@
       appendPortalStatusHistory(item, item.status, nama, '', existing.state === 'retry' ? 'Pengajuan ulang setelah revisi' : 'Pengajuan awal');
       if (existing.state !== 'retry') appData[dataKey].unshift(item);
       if (dataKey === 'ujikom' && data.ijazah) {
-        const ijazahRecord = {
-          id: `IJAZAH-${Date.now()}`,
-          nim,
-          nama,
-          ujikomId: item.id,
-          academicYearId: data.ijazah.academicYearId || activeAcademicYear?.id || '',
-          ...data.ijazah,
-          status: 'MENUNGGU_VERIFIKASI',
-          tanggalAjuan: new Date().toISOString()
-        };
-        appData.ijazah = (appData.ijazah || []).filter(record => String(record.ujikomId) !== String(item.id));
-        appData.ijazah.unshift(ijazahRecord);
+        mergeUjikomIjazahRecord(nim, nama, data.ijazah, item.id);
       }
       try {
         await saveAcademicWorkflows();
