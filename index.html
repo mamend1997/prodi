@@ -2513,7 +2513,9 @@
         PROSESPENINJAUAN: 'Sedang Ditinjau',
         REVISI: 'Perlu Revisi',
         DISETUJUI: 'Disetujui',
-        DITOLAK: 'Ditolak'
+        DITOLAK: 'Ditolak',
+        LENGKAPMENUNGGUVERIFIKASI: 'Lengkap - Menunggu Verifikasi',
+        MENUNGGUVERIFIKASI: 'Menunggu Verifikasi'
       };
       return labels[normalized] || String(status || 'Belum Diproses').replaceAll('_', ' ');
     }
@@ -9057,6 +9059,7 @@
         const titleInput = document.getElementById('public-kelengkapan-judul');
         const revisionInput = document.getElementById('public-kelengkapan-judul-revisi');
         publicIjazahStudentSignature = String(record.kelengkapan?.tandaTanganMahasiswa || '').trim();
+        publicIjazahKelengkapanFiles = { ...(record.kelengkapan?.files || {}) };
         const signaturePreview = document.getElementById('public-kelengkapan-signature-preview');
         if (signaturePreview) signaturePreview.innerHTML = publicIjazahStudentSignature
           ? `<img src="${htmlEscape(publicIjazahStudentSignature)}" alt="Tanda tangan mahasiswa" class="mx-auto h-16 max-w-[180px] object-contain">`
@@ -9162,6 +9165,38 @@
       showToast('Tanda tangan mahasiswa berhasil disimpan pada formulir.', 'success');
     }
 
+    function mergePublicIjazahKelengkapan(record, eligibleStudent, kelengkapan) {
+      const existingKel = record?.kelengkapan && typeof record.kelengkapan === 'object' ? record.kelengkapan : {};
+      const mergedKel = {
+        ...existingKel,
+        ...Object.fromEntries(Object.entries(kelengkapan).filter(([, value]) => value !== '' && value !== null && value !== undefined))
+      };
+      mergedKel.files = { ...(existingKel.files || {}), ...(kelengkapan.files || {}) };
+      if (!mergedKel.tandaTanganMahasiswa && existingKel.tandaTanganMahasiswa) mergedKel.tandaTanganMahasiswa = existingKel.tandaTanganMahasiswa;
+
+      const relatedStudent = (appData.mahasiswaAktif || []).find(student => normalizeStudentNim(student.nim) === normalizeStudentNim(record?.nim || eligibleStudent.nim));
+      const identityDefaults = {
+        nama: record?.nama || eligibleStudent.nama || relatedStudent?.nama || '',
+        namaLengkap: record?.namaLengkap || record?.nama || eligibleStudent.nama || relatedStudent?.namaLengkap || relatedStudent?.nama || '',
+        tempatLahir: record?.tempatLahir || relatedStudent?.tempatLahir || '',
+        tanggalLahir: record?.tanggalLahir || relatedStudent?.tanggalLahir || '',
+        noHp: record?.noHp || relatedStudent?.noHp || relatedStudent?.phone || '',
+        nik: record?.nik || relatedStudent?.nik || '',
+        namaIbu: record?.namaIbu || relatedStudent?.namaIbu || '',
+        alamatKtp: record?.alamatKtp || relatedStudent?.alamatKtp || relatedStudent?.alamat || '',
+        alamatDomisili: record?.alamatDomisili || relatedStudent?.alamatDomisili || ''
+      };
+      Object.assign(record, identityDefaults, {
+        nim: normalizeStudentNim(record.nim || eligibleStudent.nim),
+        academicYearId: activeAcademicYear?.id || record.academicYearId || '',
+        kelengkapan: mergedKel
+      });
+      record.status = isFormulirIjazahComplete(record)
+        ? 'LENGKAP - MENUNGGU_VERIFIKASI'
+        : 'MENUNGGU_VERIFIKASI';
+      return record;
+    }
+
     async function submitPublicIjazahKelengkapan(event) {
       event?.preventDefault();
       const nim = normalizeStudentNim(document.getElementById('public-kelengkapan-nim')?.value || '');
@@ -9171,6 +9206,9 @@
         return;
       }
       let record = getPublicIjazahRecordsForActiveYear().find(item => normalizeStudentNim(item.nim) === nim);
+      const existingKelengkapanFiles = record?.kelengkapan?.files && typeof record.kelengkapan.files === 'object'
+        ? record.kelengkapan.files
+        : {};
       const kelengkapan = {
         tanggalYudisium: document.getElementById('public-kelengkapan-tanggal-yudisium')?.value || '',
         ipk: formatIpkValue(document.getElementById('public-kelengkapan-ipk')?.value || ''),
@@ -9179,7 +9217,7 @@
         judulTugasAkhir: document.getElementById('public-kelengkapan-judul-revisi')?.value.trim()
           || document.getElementById('public-kelengkapan-judul')?.value.trim() || '',
         tandaTanganMahasiswa: publicIjazahStudentSignature,
-        files: { ...publicIjazahKelengkapanFiles }
+        files: { ...existingKelengkapanFiles, ...publicIjazahKelengkapanFiles }
       };
       const missing = [];
       if (!kelengkapan.tanggalYudisium) missing.push('Tanggal Yudisium');
@@ -9191,9 +9229,7 @@
       if (missing.length) { showToast(`Lengkapi Kelengkapan Ijazah: ${missing.join(', ')}.`, 'warning'); return; }
       const previousRecord = record ? JSON.parse(JSON.stringify(record)) : null;
       const createdRecord = !record;
-      if (record) {
-        Object.assign(record, { nama: record.nama || eligibleStudent.nama, namaLengkap: record.namaLengkap || eligibleStudent.nama, nim: normalizeStudentNim(record.nim || nim), kelengkapan, status: 'LENGKAP - MENUNGGU_VERIFIKASI' });
-      } else {
+      if (!record) {
         record = {
           id: `IJAZAH-${Date.now()}`,
           academicYearId: activeAcademicYear?.id || '',
@@ -9201,15 +9237,15 @@
           nim,
           nama: eligibleStudent.nama,
           namaLengkap: eligibleStudent.nama,
-          status: 'LENGKAP - MENUNGGU_VERIFIKASI',
           files: {},
-          kelengkapan
+          kelengkapan: {}
         };
         appData.ijazah = [record, ...(appData.ijazah || [])];
       }
+      mergePublicIjazahKelengkapan(record, eligibleStudent, kelengkapan);
       try {
         await saveAcademicWorkflows();
-        showToast('Kelengkapan Ijazah berhasil disimpan ke rekap mahasiswa.', 'success');
+        showPublicSubmissionSuccess('ijazah', record);
         document.getElementById('public-ijazah-kelengkapan-form')?.reset();
         publicIjazahKelengkapanFiles = {};
         publicIjazahStudentSignature = '';
@@ -9865,7 +9901,8 @@
         kkn: [['Lokasi / Posko', item.lokasiDesa], ['Kelompok', item.kelompok], ['Dosen Pembimbing Lapangan (DPL)', item.dpl || item.pembimbingLapangan]],
         ujikom: [['Gelombang', item.gelombang], ['Penguji 1', item.penguji1], ['Penguji 2', item.penguji2]],
         skripsiSempro: [['Judul Penelitian', item.judul], ['Gelombang', item.gelombang], ['Dosen Pembimbing 1', item.pembimbing1], ['Dosen Pembimbing 2', item.pembimbing2]],
-        sidangAkhir: [['Judul', item.judul], ['Gelombang', item.gelombang ? getSidangAkhirGelombangLabel(item.gelombang) : 'Belum Ditentukan'], ['Penguji 1', item.penguji1 || item.pembimbing1], ['Penguji 2', item.penguji2 || item.pembimbing2]]
+        sidangAkhir: [['Judul', item.judul], ['Gelombang', item.gelombang ? getSidangAkhirGelombangLabel(item.gelombang) : 'Belum Ditentukan'], ['Penguji 1', item.penguji1 || item.pembimbing1], ['Penguji 2', item.penguji2 || item.pembimbing2]],
+        ijazah: [['Nama Sesuai Ijazah', item.namaLengkap || item.nama], ['Tanggal Yudisium', item.kelengkapan?.tanggalYudisium], ['IPK', item.kelengkapan?.ipk], ['Predikat', item.kelengkapan?.predikat], ['Judul Skripsi/Tesis/Disertasi', item.kelengkapan?.judulRevisi || item.kelengkapan?.judulTugasAkhir]]
       }[dataKey] || [];
       return `<dl class="mt-3 space-y-2">${fields.map(([label, value]) => `<div class="rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-3"><dt class="text-sm font-bold text-emerald-950">${htmlEscape(label)}</dt><dd class="mt-1 break-words text-base leading-relaxed text-slate-900">${htmlEscape(value || 'Belum ditentukan')}</dd></div>`).join('')}</dl>`;
     }
