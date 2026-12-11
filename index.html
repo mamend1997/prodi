@@ -11269,12 +11269,53 @@
       if (prefix === 'public-ppl') saveGenericPublicDraft('ppl');
     }
 
+    function filterPplInstitutionOptions(prefix, query = '') {
+      const input = document.getElementById(`${prefix}-instansi`);
+      const list = document.getElementById(`${prefix}-instansi-list`);
+      if (!input || !list) return;
+      const normalizedQuery = String(query || '').trim().toLocaleLowerCase('id-ID');
+      const matches = instansiPpl.filter(item => !normalizedQuery || String(item.nama || '').toLocaleLowerCase('id-ID').includes(normalizedQuery)).slice(0, 8);
+      list.innerHTML = matches.length
+        ? matches.map(item => `<button type="button" role="option" data-instansi-id="${htmlEscape(item.id)}" onmousedown="event.preventDefault()" onclick="selectPplInstitutionOption('${prefix}', this.dataset.instansiId)" class="block w-full px-3.5 py-2.5 text-left hover:bg-emerald-50"><span class="block text-sm font-semibold text-slate-800">${htmlEscape(item.nama)}</span><span class="mt-0.5 block text-xs text-slate-500">${htmlEscape(item.lokasi || '-')}</span></button>`).join('')
+        : '<div class="px-3.5 py-3 text-xs font-medium text-amber-800">Instansi PPL tidak ditemukan.</div>';
+      if (normalizedQuery.length < 3) hideAutocompleteDropdown(list);
+      else {
+        list.classList.remove('hidden');
+        list.style.position = '';
+        list.style.left = '';
+        list.style.right = '';
+        list.style.top = '';
+        list.style.bottom = '';
+        list.style.width = '';
+        list.style.zIndex = '';
+        input.setAttribute('aria-expanded', 'true');
+      }
+    }
+
+    function selectPplInstitutionOption(prefix, instansiId) {
+      const instansi = instansiPpl.find(item => String(item.id) === String(instansiId));
+      if (!instansi) return;
+      const instansiInput = document.getElementById(`${prefix}-instansi`);
+      const lokasiInput = document.getElementById(`${prefix}-lokasi`);
+      if (instansiInput) instansiInput.value = instansi.nama;
+      if (lokasiInput) lokasiInput.value = instansi.lokasi || '';
+      hideAutocompleteDropdown(`${prefix}-instansi-list`);
+      if (prefix === 'public-ppl') saveGenericPublicDraft('ppl');
+    }
+
     function handlePplInstansiChange(prefix) {
       const instansiInput = document.getElementById(`${prefix}-instansi`);
       const lokasiInput = document.getElementById(`${prefix}-lokasi`);
       if (!instansiInput || !lokasiInput) return;
-      const instansi = instansiPpl.find(item => item.nama === instansiInput.value);
-      if (instansi) lokasiInput.value = instansi.lokasi;
+      const normalizedValue = String(instansiInput.value || '').trim().toLocaleLowerCase('id-ID');
+      const exactMatch = instansiPpl.find(item => String(item.nama || '').trim().toLocaleLowerCase('id-ID') === normalizedValue);
+      if (exactMatch) {
+        lokasiInput.value = exactMatch.lokasi || '';
+        hideAutocompleteDropdown(`${prefix}-instansi-list`);
+      } else {
+        lokasiInput.value = '';
+        filterPplInstitutionOptions(prefix, instansiInput.value);
+      }
       if (prefix === 'public-ppl') saveGenericPublicDraft('ppl');
     }
 
@@ -11389,9 +11430,8 @@
 
     function renderPplApplicationFields(prefix, draft = {}) {
       const residence = draft.tempatTinggalSaatIni || {};
-      const instansiOptions = instansiPpl.map(item => `<option value="${htmlEscape(item.nama)}"></option>`).join('');
       const statusKerja = normalizeStatusKerja(draft.statusKerja || draft.keteranganKerja || 'Belum Bekerja');
-      return `<div class="relative sm:col-span-2"><label for="${prefix}-nama" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa</label><input id="${prefix}-nama" type="text" value="${htmlEscape(draft.nama || '')}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-nama-list" onfocus="filterPplPortalMahasiswa('${prefix}', this.value)" oninput="filterPplPortalMahasiswa('${prefix}', this.value)" placeholder="Ketik nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><input id="${prefix}-nim" type="hidden" value="${htmlEscape(draft.nim || '')}"><input id="${prefix}-nama-value" type="hidden" value="${htmlEscape(draft.nama || '')}"><div id="${prefix}-nama-list" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim-display" value="${htmlEscape(draft.nim || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Instansi PPL<input id="${prefix}-instansi" list="${prefix}-instansi-options" value="${htmlEscape(draft.instansi || '')}" required onchange="handlePplInstansiChange('${prefix}')" oninput="handlePplInstansiChange('${prefix}')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><datalist id="${prefix}-instansi-options">${instansiOptions}</datalist></label><label class="block text-xs font-semibold text-slate-600">Lokasi PPL<input id="${prefix}-lokasi" value="${htmlEscape(draft.lokasi || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Tanggal Mulai<input id="${prefix}-tanggal-mulai" type="date" value="${htmlEscape(draft.tanggalMulai || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Tanggal Akhir<input id="${prefix}-tanggal-akhir" type="date" value="${htmlEscape(draft.tanggalAkhir || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Status Kerja<select id="${prefix}-status-kerja" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih status kerja</option>${['Mahasiswa','Sudah Bekerja','Belum Bekerja'].map(status => `<option value="${htmlEscape(status)}" ${statusKerja === status ? 'selected' : ''}>${htmlEscape(status)}</option>`).join('')}</select></label><div class="sm:col-span-2 grid grid-cols-1 gap-4 sm:grid-cols-2"><p class="sm:col-span-2 text-xs font-bold text-slate-700">Tempat Tinggal Saat Ini</p><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Alamat<textarea id="${prefix}-alamat" rows="2" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${htmlEscape(residence.alamat || draft.alamat || '')}</textarea></label><label class="block text-xs font-semibold text-slate-600">Desa/Kelurahan<input id="${prefix}-desa" value="${htmlEscape(residence.desaKelurahan || draft.desaKelurahan || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Kecamatan<input id="${prefix}-kecamatan" value="${htmlEscape(residence.kecamatan || draft.kecamatan || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Kota/Kabupaten<input id="${prefix}-kota" value="${htmlEscape(residence.kotaKabupaten || draft.kotaKabupaten || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label></div>${renderPplPaymentProofField(prefix, pplPaymentProofDraft || draft.buktiPembayaran || '')}<label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Catatan / Keterangan<textarea id="${prefix}-catatan" rows="3" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${htmlEscape(draft.catatan || '')}</textarea></label>`;
+      return `<div class="relative sm:col-span-2"><label for="${prefix}-nama" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa</label><input id="${prefix}-nama" type="text" value="${htmlEscape(draft.nama || '')}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-nama-list" onfocus="filterPplPortalMahasiswa('${prefix}', this.value)" oninput="filterPplPortalMahasiswa('${prefix}', this.value)" placeholder="Ketik nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><input id="${prefix}-nim" type="hidden" value="${htmlEscape(draft.nim || '')}"><input id="${prefix}-nama-value" type="hidden" value="${htmlEscape(draft.nama || '')}"><div id="${prefix}-nama-list" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim-display" value="${htmlEscape(draft.nim || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label><div class="relative"><label for="${prefix}-instansi" class="block text-xs font-semibold text-slate-600">Instansi PPL</label><input id="${prefix}-instansi" type="text" value="${htmlEscape(draft.instansi || '')}" required autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${prefix}-instansi-list" onfocus="filterPplInstitutionOptions('${prefix}', this.value)" oninput="handlePplInstansiChange('${prefix}')" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('${prefix}-instansi-list')" placeholder="Ketik minimal 3 huruf" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><div id="${prefix}-instansi-list" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label class="block text-xs font-semibold text-slate-600">Lokasi PPL<input id="${prefix}-lokasi" value="${htmlEscape(draft.lokasi || '')}" required readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600"></label><label class="block text-xs font-semibold text-slate-600">Tanggal Mulai<input id="${prefix}-tanggal-mulai" type="date" value="${htmlEscape(draft.tanggalMulai || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Tanggal Akhir<input id="${prefix}-tanggal-akhir" type="date" value="${htmlEscape(draft.tanggalAkhir || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Status Kerja<select id="${prefix}-status-kerja" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih status kerja</option>${['Mahasiswa','Sudah Bekerja','Belum Bekerja'].map(status => `<option value="${htmlEscape(status)}" ${statusKerja === status ? 'selected' : ''}>${htmlEscape(status)}</option>`).join('')}</select></label><div class="sm:col-span-2 grid grid-cols-1 gap-4 sm:grid-cols-2"><p class="sm:col-span-2 text-xs font-bold text-slate-700">Tempat Tinggal Saat Ini</p><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Alamat<textarea id="${prefix}-alamat" rows="2" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${htmlEscape(residence.alamat || draft.alamat || '')}</textarea></label><label class="block text-xs font-semibold text-slate-600">Desa/Kelurahan<input id="${prefix}-desa" value="${htmlEscape(residence.desaKelurahan || draft.desaKelurahan || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Kecamatan<input id="${prefix}-kecamatan" value="${htmlEscape(residence.kecamatan || draft.kecamatan || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Kota/Kabupaten<input id="${prefix}-kota" value="${htmlEscape(residence.kotaKabupaten || draft.kotaKabupaten || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label></div>${renderPplPaymentProofField(prefix, pplPaymentProofDraft || draft.buktiPembayaran || '')}<label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Catatan / Keterangan<textarea id="${prefix}-catatan" rows="3" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${htmlEscape(draft.catatan || '')}</textarea></label>`;
     }
 
     function getGenericPublicDraftKey(dataKey) {
