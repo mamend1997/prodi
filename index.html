@@ -5119,7 +5119,12 @@
       renderCurrentView(false);
     }
 
+    function isPublicPortalUrl(pathname = window.location.pathname) {
+      return /^\/(?:portal\/[^/]+\/[^/]+|portal-status\/[^/]+)\/?$/i.test(pathname);
+    }
+
     function navigate(view) {
+      if (isPublicPortalUrl()) return;
       const route = routeMap[view] || routeMap.dashboard;
       if (window.location.pathname !== route) {
         window.history.pushState({ view }, '', route);
@@ -5182,6 +5187,7 @@
     }
 
     function applyRoute(view, animate = true) {
+      if (isPublicPortalUrl()) return;
       if (!routeMap[view]) view = 'dashboard';
       currentView = view;
       if (view !== 'ppl') selectedPplIds.clear();
@@ -5272,7 +5278,7 @@
               closeModal();
               setTimeout(() => {
                 isAuthenticated = true;
-                navigate('dashboard');
+                if (!isPublicPortalUrl()) navigate('dashboard');
               }, 240);
             }, 180);
           }
@@ -5348,8 +5354,10 @@
     }
 
     async function syncRouteFromUrl(initial = false) {
+      if (isPublicPortalUrl()) {
+        setupAcademicWorkflowSync();
+      }
       await loadAcademicYears();
-      setupAcademicWorkflowSync();
       const statusMatch = window.location.pathname.match(/^\/portal-status\/([^/]+)\/?$/i);
       if (statusMatch) {
         startPublicPortalProgress();
@@ -19638,7 +19646,10 @@
       document.querySelectorAll('.service-export-dropdown').forEach(menu => menu.classList.add('hidden'));
     });
 
-    window.addEventListener('hashchange', () => syncRouteFromUrl(false));
+    window.addEventListener('hashchange', () => {
+      if (isPublicPortalUrl()) return;
+      syncRouteFromUrl(false);
+    });
     window.addEventListener('popstate', () => syncRouteFromUrl(false));
 
     window.addEventListener('resize', () => {
@@ -19650,7 +19661,7 @@
     });
 
     window.addEventListener('DOMContentLoaded', () => {
-      const isPublicPortalRoute = /^\/(?:portal\/[^/]+\/[^/]+|portal-status\/[^/]+)\/?$/i.test(window.location.pathname);
+      const isPublicPortalRoute = isPublicPortalUrl();
       if (isPublicPortalRoute) {
         syncRouteFromUrl(true);
         refreshIcons();
