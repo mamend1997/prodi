@@ -1728,7 +1728,7 @@
       if (!count) return;
       openConfirmModal('Hapus Respon Survei Terpilih', `Pindahkan ${count} hasil survei ke Kotak Sampah?`, 'Hapus Terpilih', async () => {
         const removed = satisfactionSurveyResponses.filter(response => satisfactionSurveySelectedIds.has(response.id));
-        try { await moveItemsToTrash('survey', 'Hasil Survei', removed); }
+        try { await moveItemsToTrash('survey', 'Survei Kepuasan Mahasiswa', removed, 'student-satisfaction-surveys'); }
         catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         satisfactionSurveyResponses = satisfactionSurveyResponses.filter(response => !satisfactionSurveySelectedIds.has(response.id));
         satisfactionSurveySelectedIds.clear();
@@ -4463,7 +4463,7 @@
       const account = accountProfiles[index];
       if (account.status === 'Sesi aktif') return;
       try {
-        await moveItemsToTrash('account', 'Akun Pengguna', [account]);
+        await moveItemsToTrash('account', 'Manajemen Akun', [account], 'accounts');
         await apiRequest(`/api/accounts/${account.id}`, { method: 'DELETE' });
       } catch (error) {
         showToast(error.message, 'error');
@@ -6247,8 +6247,8 @@
         sourceKey: dataKey,
         sourceModule: label,
         recordId: item.id ?? item.nim ?? '',
-        name: item.nama || item.name || item.examinerName || item.nim || item.nomor || item.id || label,
-        summary: item.nama || item.name || item.examinerName || item.nim || item.nomor || item.id || label,
+        name: type === 'survey' ? `Respons survei ${item.semester || ''} ${item.academicYear || ''}`.trim() : item.nama || item.name || item.examinerName || item.value || item.nim || item.nomor || item.id || label,
+        summary: type === 'survey' ? `Respons survei ${item.semester || ''} ${item.academicYear || ''}`.trim() : item.nama || item.name || item.examinerName || item.value || item.nim || item.nomor || item.id || label,
         item: structuredClone(item),
         deletedAt: new Date().toISOString(),
         deletedBy: activeProfile.name || (currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi'),
@@ -6307,6 +6307,25 @@
           if (!wasPresent) instansiPpl.push(entry.item);
           try { await saveInstansiPpl(); }
           catch (error) { if (!wasPresent) instansiPpl = instansiPpl.filter(item => item.id !== entry.item.id); throw error; }
+        } else if (entry.type === 'kkn-list-option') {
+          const optionType = entry.item.listType;
+          if (!['locations', 'groups'].includes(optionType)) throw new Error('Jenis daftar KKN tidak dikenal.');
+          const list = optionType === 'locations' ? kknLocationOptions : kknGroupOptions;
+          const wasPresent = list.includes(entry.item.value);
+          if (!wasPresent) list.splice(Math.min(Number(entry.item.index) || 0, list.length), 0, entry.item.value);
+          try {
+            await apiRequest('/api/app-state/kkn-lists', { method: 'PUT', body: JSON.stringify({ locations: kknLocationOptions, groups: kknGroupOptions }) });
+            try {
+              localStorage.setItem('pundakprodi-kkn-locations', JSON.stringify(kknLocationOptions));
+              localStorage.setItem('pundakprodi-kkn-groups', JSON.stringify(kknGroupOptions));
+            } catch {}
+          } catch (error) {
+            if (!wasPresent) {
+              const index = list.indexOf(entry.item.value);
+              if (index >= 0) list.splice(index, 1);
+            }
+            throw error;
+          }
         } else if (entry.type === 'survey') {
           await loadStudentSatisfactionSurveyData();
           const wasPresent = satisfactionSurveyResponses.some(item => item.id === entry.item.id);
@@ -6409,7 +6428,7 @@
       try {
         for (const id of ids) {
           const lecturer = lecturers.find(item => item.id === id);
-          if (lecturer) await moveItemsToTrash('lecturer', 'Data Dosen', [lecturer]);
+          if (lecturer) await moveItemsToTrash('lecturer', 'Data Dosen', [lecturer], 'lecturers');
           await apiRequest(`/api/lecturers/${id}`, { method: 'DELETE' });
           deleted++;
         }
@@ -6535,7 +6554,7 @@
     async function deleteDosen(id) {
       try {
         const lecturer = lecturers.find(item => item.id === id);
-        if (lecturer) await moveItemsToTrash('lecturer', 'Data Dosen', [lecturer]);
+        if (lecturer) await moveItemsToTrash('lecturer', 'Data Dosen', [lecturer], 'lecturers');
         await apiRequest(`/api/lecturers/${id}`, { method: 'DELETE' });
         await loadLecturersFromDatabase();
         renderCurrentView(false);
@@ -7206,7 +7225,7 @@
 
     async function deleteInstansi(id) {
       const removed = instansiPpl.find(item => item.id === id);
-      try { if (removed) await moveItemsToTrash('instansi', 'Instansi PPL', [removed]); }
+      try { if (removed) await moveItemsToTrash('instansi', 'Instansi PPL', [removed], 'ppl-instansi'); }
       catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
       instansiPpl = instansiPpl.filter(item => item.id !== id);
       selectedInstansiIds.delete(id);
@@ -7224,7 +7243,7 @@
 
     async function deleteSelectedInstansi() {
       const removed = instansiPpl.filter(item => selectedInstansiIds.has(item.id));
-      try { await moveItemsToTrash('instansi', 'Instansi PPL', removed); }
+      try { await moveItemsToTrash('instansi', 'Instansi PPL', removed, 'ppl-instansi'); }
       catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
       instansiPpl = instansiPpl.filter(item => !selectedInstansiIds.has(item.id));
       selectedInstansiIds.clear();
@@ -7748,6 +7767,12 @@
 
     async function removeKknListOption(type, index) {
       const list = type === 'locations' ? kknLocationOptions : kknGroupOptions;
+      const value = list[index];
+      if (value === undefined) return;
+      const sourceModule = type === 'locations' ? 'Daftar Lokasi KKN' : 'Daftar Kelompok KKN';
+      const removed = { id: `KKN-LIST-${type}-${Date.now()}`, listType: type, value, index };
+      try { await moveItemsToTrash('kkn-list-option', sourceModule, [removed], 'kkn-lists'); }
+      catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
       list.splice(index, 1);
       await saveKknListOptions();
       openKknListModal(type);
@@ -16460,16 +16485,16 @@
     function openDeleteMahasiswaConfirm(nim) {
       const mahasiswa = appData.mahasiswaAktif.find(m => m.nim === nim);
       if (!mahasiswa) return;
-      openConfirmModal('Hapus Mahasiswa', `Hapus mahasiswa ${mahasiswa.nama} secara permanen?`, 'Hapus', () => deleteMahasiswa(nim));
+      openConfirmModal('Pindahkan Mahasiswa ke Kotak Sampah', `Pindahkan data mahasiswa ${mahasiswa.nama} (${mahasiswa.nim}) ke Kotak Sampah pada Tahun Akademik aktif?`, 'Pindahkan ke Sampah', () => deleteMahasiswa(nim));
     }
 
     async function deleteMahasiswa(nim) {
       try {
-        await apiRequest(`/api/students/${encodeURIComponent(nim)}`, { method: 'DELETE' });
+        await apiRequest(`/api/students/${encodeURIComponent(nim)}`, { method: 'DELETE', body: JSON.stringify({ deletedBy: activeProfile.name || 'Pengguna Prodi' }) });
         await loadMahasiswaFromDatabase();
         selectedMahasiswaIds.delete(nim);
         renderCurrentView(false);
-        showToast('Data mahasiswa berhasil dihapus.', 'success');
+        showToast('Data mahasiswa dipindahkan ke Kotak Sampah.', 'success');
       } catch (error) {
         showToast(error.message, 'error');
       }
@@ -16480,8 +16505,8 @@
       if (!selectedNims.length) return;
       openConfirmModal(
         'Hapus Mahasiswa Terpilih',
-        `Hapus ${selectedNims.length} data mahasiswa yang dipilih secara permanen?`,
-        'Hapus Terpilih',
+        `Pindahkan ${selectedNims.length} data mahasiswa terpilih ke Kotak Sampah pada Tahun Akademik aktif?`,
+        'Pindahkan ke Sampah',
         () => deleteSelectedMahasiswa(selectedNims)
       );
     }
@@ -16490,13 +16515,14 @@
       let deletedCount = 0;
       try {
         for (const nim of selectedNims) {
-          await apiRequest(`/api/students/${encodeURIComponent(nim)}`, { method: 'DELETE' });
+          await apiRequest(`/api/students/${encodeURIComponent(nim)}`, { method: 'DELETE', body: JSON.stringify({ deletedBy: activeProfile.name || 'Pengguna Prodi' }) });
+          selectedMahasiswaIds.delete(nim);
           deletedCount++;
         }
         selectedMahasiswaIds.clear();
         await loadMahasiswaFromDatabase();
         renderCurrentView(false);
-        showToast(`${deletedCount} data mahasiswa berhasil dihapus.`, 'success');
+        showToast(`${deletedCount} data mahasiswa dipindahkan ke Kotak Sampah.`, 'success');
       } catch (error) {
         await loadMahasiswaFromDatabase();
         renderCurrentView(false);
@@ -20319,6 +20345,91 @@
         }
       });
     };
+
+    const workflowTrashLabels = {
+      ppl: 'Pengajuan PPL',
+      kkn: 'Pengajuan KKN',
+      ujikom: 'Pengajuan Uji Komprehensif',
+      skripsiJudul: 'Pengajuan Judul',
+      skripsiSempro: 'Pengajuan Sempro',
+      sidangAkhir: 'Pengajuan Sidang Akhir'
+    };
+
+    async function moveWorkflowRecordsToTrash(dataKey, records) {
+      const label = workflowTrashLabels[dataKey];
+      if (!label || !records.length) return;
+      const yearId = activeAcademicYear?.id || '';
+      if (records.some(record => record.academicYearId && String(record.academicYearId) !== String(yearId))) {
+        throw new Error('Sebagian data bukan milik Tahun Akademik aktif. Muat ulang modul sebelum menghapus.');
+      }
+      if (!await loadTrashItems()) throw new Error('Kotak Sampah belum dapat dimuat.');
+      const previousRecords = appData[dataKey] || [];
+      const previousTrash = [...trashItems];
+      await moveItemsToTrash('workflow', label, records, dataKey);
+      const deletedIds = new Set(records.map(record => String(record.id)));
+      appData[dataKey] = previousRecords.filter(record => !deletedIds.has(String(record.id)));
+      try {
+        await saveAcademicWorkflows();
+      } catch (error) {
+        appData[dataKey] = previousRecords;
+        trashItems = previousTrash;
+        try { await saveTrashItems(); } catch {}
+        throw error;
+      }
+      return deletedIds;
+    }
+
+    function openDeleteWorkflowRecordConfirm(dataKey, itemId) {
+      const label = workflowTrashLabels[dataKey];
+      const item = (appData[dataKey] || []).find(record => String(record.id) === String(itemId));
+      if (!label || !item || !guardWorkflowRecordMutation(dataKey, itemId, 'menghapus')) return;
+      openConfirmModal('Hapus Pengajuan', `Pindahkan ${label.toLowerCase()} ${item.nama || item.nim || item.id} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Pindahkan ke Sampah', async () => {
+        if (!guardWorkflowRecordMutation(dataKey, itemId, 'menghapus')) return;
+        try {
+          await moveWorkflowRecordsToTrash(dataKey, [item]);
+          selectedServiceIds[dataKey]?.delete(String(itemId));
+          if (dataKey === 'ppl') selectedPplIds.clear();
+          renderCurrentView(false);
+          showToast(`${label} dipindahkan ke Kotak Sampah.`, 'success');
+        } catch (error) {
+          showToast(`Data tidak jadi dihapus: ${error.message}`, 'error');
+        }
+      });
+    }
+
+    window.openDeletePplConfirm = itemId => openDeleteWorkflowRecordConfirm('ppl', itemId);
+    window.openDeleteKknConfirm = itemId => openDeleteWorkflowRecordConfirm('kkn', itemId);
+    window.openDeleteUjikomConfirm = itemId => openDeleteWorkflowRecordConfirm('ujikom', itemId);
+    window.openDeleteSkripsiJudulConfirm = itemId => openDeleteWorkflowRecordConfirm('skripsiJudul', itemId);
+    window.openDeleteSemproConfirm = itemId => openDeleteWorkflowRecordConfirm('skripsiSempro', itemId);
+    window.openDeleteSidangAkhirConfirm = itemId => openDeleteWorkflowRecordConfirm('sidangAkhir', itemId);
+
+    window.openBulkDeleteServiceConfirm = function (dataKey) {
+      const label = workflowTrashLabels[dataKey];
+      if (!label) return;
+      const selections = [selectedServiceIds[dataKey], dataKey === 'ppl' ? selectedPplIds : null]
+        .filter(selection => selection instanceof Set);
+      const selectedIds = new Set(selections.flatMap(selection => [...selection].map(String)));
+      const activeYearId = activeAcademicYear?.id || '';
+      const items = (appData[dataKey] || []).filter(record => selectedIds.has(String(record.id))
+        && (!record.academicYearId || String(record.academicYearId) === String(activeYearId)));
+      if (!items.length) return;
+      if (!guardWorkflowBulkMutation(dataKey, items.map(item => item.id), 'menghapus')) return;
+      openConfirmModal('Hapus Data Terpilih', `Pindahkan ${items.length} data ${label} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Hapus Terpilih', async () => {
+        try {
+          await moveWorkflowRecordsToTrash(dataKey, items);
+          selectedServiceIds[dataKey]?.clear();
+          if (dataKey === 'ppl') selectedPplIds.clear();
+          renderCurrentView(false);
+          showToast(`${items.length} data ${label} dipindahkan ke Kotak Sampah.`, 'success');
+        } catch (error) {
+          showToast(`Data tidak jadi dihapus: ${error.message}`, 'error');
+        }
+      });
+    };
+
+    window.openBulkDeletePplConfirm = () => window.openBulkDeleteServiceConfirm('ppl');
+    window.openBulkDeleteSuratMonitoringConfirm = () => window.openBulkDeletePersuratanConfirm();
   </script>
 </body>
 </html>

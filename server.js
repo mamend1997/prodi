@@ -659,25 +659,40 @@ app.delete('/api/students/:nim', async (req, res) => {
           : [];
       } catch {}
     }
-    if (!trashItems.some(item => item.type === 'student' && String(item.recordId || item.item?.nim) === nim)) {
-      trashItems.unshift({
-        id: `TRASH-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-        type: 'student',
-        label: 'Data Mahasiswa',
-        sourceModule: 'Data Mahasiswa',
-        sourceKey: 'students',
-        recordId: nim,
-        name: student.nama || nim,
-        summary: `${student.nama || nim} (${nim})`,
-        item: student,
-        deletedAt: new Date().toISOString(),
-        deletedBy: 'Pengguna Prodi',
-        tahunAkademik: yearId
-      });
+    const now = new Date();
+    const deletedAt = now.toISOString();
+    trashItems.unshift({
+      id: `TRASH-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      type: 'student',
+      label: 'Data Mahasiswa',
+      sourceModule: 'Data Mahasiswa',
+      sourceKey: 'students',
+      recordId: nim,
+      name: student.nama || nim,
+      summary: `${student.nama || nim} (${nim})`,
+      item: student,
+      deletedAt,
+      deletedBy: String(req.body?.deletedBy || 'Pengguna Prodi'),
+      tahunAkademik: yearId
+    });
+    const logKey = `activity-log:${yearId}`;
+    const storedLog = await get('SELECT value FROM app_state WHERE key = ?', [logKey]);
+    let activityLog = [];
+    if (storedLog) {
+      try {
+        const parsed = JSON.parse(storedLog.value);
+        activityLog = Array.isArray(parsed) ? parsed : parsed && typeof parsed === 'object'
+          ? Object.keys(parsed).filter(key => /^\d+$/.test(key)).sort((a, b) => Number(a) - Number(b)).map(key => parsed[key])
+          : [];
+      } catch {}
     }
+    const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(now);
+    activityLog.unshift({ date: deletedAt, time, actor: String(req.body?.deletedBy || 'Pengguna Prodi'), module: 'Data Mahasiswa', action: 'Hapus', text: `Memindahkan data mahasiswa ${student.nama || nim} (${nim}) ke Kotak Sampah`, academicYearId: yearId, type: 'success' });
     await run('DELETE FROM students_by_year WHERE academic_year_id=? AND nim=?', [yearId, nim]);
     await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [trashKey, JSON.stringify(trashItems)]);
+    await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [logKey, JSON.stringify(activityLog.slice(0, 500))]);
     await run('COMMIT');
     res.json({ ok: true });
   } catch (error) {
