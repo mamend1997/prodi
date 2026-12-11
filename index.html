@@ -126,21 +126,21 @@
       --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    #persuratan-template-editor.tox-tinymce-inline {
+    body:has(#persuratan-template-editor.mce-content-body) #persuratan-template-editor.tox-tinymce-inline {
       border: 1px solid #d1fae5 !important;
       border-radius: 8px;
       background: #ffffff !important;
       box-shadow: 0 1px 3px rgba(6, 95, 70, 0.08);
     }
-    .tox.tox-tinymce-inline .tox-editor-header {
+    body:has(#persuratan-template-editor.mce-content-body) .pundak-persuratan-tinymce .tox-editor-header {
       border: 1px solid #a7f3d0 !important;
       border-radius: 8px 8px 0 0 !important;
       background: #f0fdf4 !important;
       box-shadow: 0 2px 8px rgba(6, 95, 70, 0.08) !important;
     }
-    .tox .tox-tbtn:hover,
-    .tox .tox-tbtn--enabled,
-    .tox .tox-tbtn--enabled:hover {
+    body:has(#persuratan-template-editor.mce-content-body) .pundak-persuratan-tinymce .tox-tbtn:hover,
+    body:has(#persuratan-template-editor.mce-content-body) .pundak-persuratan-tinymce .tox-tbtn--enabled,
+    body:has(#persuratan-template-editor.mce-content-body) .pundak-persuratan-tinymce .tox-tbtn--enabled:hover {
       background: #d1fae5 !important;
       color: #065f46 !important;
     }
@@ -251,8 +251,8 @@
     }
 
     #main-content table:not(.doc-table) { font-size: 0.875rem; }
-    #main-content table:not(.doc-table) thead th { font-size: 0.8125rem; }
-    #main-content table:not(.doc-table) tbody td { font-size: 0.875rem; }
+    #main-content table:not(.doc-table) thead th { padding: 0.75rem 1rem !important; font-size: 0.8125rem; vertical-align: middle; }
+    #main-content table:not(.doc-table) tbody td { padding: 0.75rem 1rem !important; font-size: 0.875rem; line-height: 1.35; vertical-align: middle !important; }
     #main-content table:not(.doc-table) tbody :is([class~="text-xs"], [class~="text-[11px]"], [class~="text-[10px]"]) { font-size: 0.8125rem !important; }
     #main-content table:not(.doc-table) tbody :where(button, select) { font-size: 0.8125rem; }
 
@@ -2340,7 +2340,10 @@
           editor.on('blur', () => updatePersuratanTemplatePreview());
         },
         init_instance_callback(editor) {
-          if (editor.editorContainer) editor.editorContainer.style.visibility = 'visible';
+          if (editor.editorContainer) {
+            editor.editorContainer.classList.add('pundak-persuratan-tinymce');
+            editor.editorContainer.style.visibility = 'visible';
+          }
           editor.focus();
           updatePersuratanPageCanvas(slug);
           updatePersuratanTemplatePreview();
