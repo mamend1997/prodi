@@ -8027,7 +8027,7 @@
       const values = [...new Set([...optionList, value].map(option => String(option || '').trim()).filter(Boolean))];
       const listId = `${id}-list`;
       kknAutocompleteOptions.set(id, values);
-      return `<div class="relative"><label for="${id}" class="block text-xs font-semibold text-slate-600">${label}</label><input id="${id}" type="text" value="${htmlEscape(value || '')}" ${required ? 'required' : ''} autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${listId}" onfocus="filterKknAutocomplete('${id}')" oninput="filterKknAutocomplete('${id}')" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('${listId}')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><div id="${listId}" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>`;
+      return `<div class="relative"><label for="${id}" class="block text-xs font-semibold text-slate-600">${label}</label><input id="${id}" type="text" value="${htmlEscape(value || '')}" ${required ? 'required' : ''} autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${listId}" onfocus="hideAutocompleteDropdown('${listId}')" oninput="filterKknAutocomplete('${id}')" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('${listId}')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><div id="${listId}" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>`;
     }
 
     function filterKknAutocomplete(id) {
@@ -8036,7 +8036,12 @@
       if (!input || !list) return;
       const values = kknAutocompleteOptions.get(id) || [];
       const query = String(input.value || '').trim().toLocaleLowerCase('id-ID');
-      const matches = values.filter(value => !query || value.toLocaleLowerCase('id-ID').includes(query)).slice(0, 8);
+      if (query.length < 3) {
+        list.replaceChildren();
+        hideAutocompleteDropdown(list);
+        return;
+      }
+      const matches = values.filter(value => value.toLocaleLowerCase('id-ID').includes(query)).slice(0, 8);
       list.replaceChildren();
       matches.forEach((value, index) => {
         const option = document.createElement('button');
