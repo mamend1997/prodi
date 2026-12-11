@@ -4175,6 +4175,20 @@
       invalidateWorkflowEligibilityCache();
     }
 
+    async function saveSingleAcademicWorkflow(dataKey) {
+      const records = Array.isArray(appData[dataKey]) ? appData[dataKey] : [];
+      const snapshot = JSON.stringify(records);
+      if (academicWorkflowSnapshots[dataKey] === snapshot) return;
+      await apiRequest('/api/app-state/academic-workflows', {
+        method: 'PUT',
+        body: JSON.stringify({ __changedKeys: [dataKey], [dataKey]: records })
+      });
+      academicWorkflowSnapshots[dataKey] = snapshot;
+      publishAcademicWorkflowUpdate([dataKey]);
+      publicStatusSearchCache = new WeakMap();
+      invalidateWorkflowEligibilityCache();
+    }
+
     function applyProdiFavicon(logoUrl) {
       const defaultFavicon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23065f46'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='32' fill='white' font-family='Arial'%3EP%3C/text%3E%3C/svg%3E";
       const faviconUrl = logoUrl || defaultFavicon;
@@ -19339,6 +19353,7 @@
       setTimeout(() => { workflowActionInProgress = false; }, 800);
       const item = appData[dataKey].find(i => i.id === itemId);
       if (!item) return;
+      const previousItem = dataKey === 'ujikom' ? structuredClone(item) : null;
 
       if (normalizeWorkflowStatus(newStatus) === 'DISETUJUI') {
         const directJudulFallback = dataKey === 'skripsiJudul' && item.dpaStatus !== 'DISETUJUI';
@@ -19477,6 +19492,22 @@
         text: actionDesc,
         type: newStatus === 'REVISI' || newStatus === 'DITOLAK' ? 'warning' : 'success'
       });
+
+      closeModal();
+      updateSidebarBadges();
+      renderCurrentView(false);
+      showToast(actionDesc, newStatus === 'REVISI' || newStatus === 'DITOLAK' ? 'warning' : 'success');
+
+      if (dataKey === 'ujikom' && previousItem) {
+        saveSingleAcademicWorkflow('ujikom').catch(error => {
+          Object.assign(item, previousItem);
+          closeModal();
+          renderCurrentView(false);
+          showToast(`Perubahan Uji Komprehensif gagal disimpan: ${error.message}`, 'error');
+        });
+        workflowActionInProgress = false;
+        return;
+      }
 
       try {
         await saveAcademicWorkflows();
