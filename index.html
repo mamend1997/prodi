@@ -4887,21 +4887,14 @@
       showModalElement();
     }
 
-    async function executePendingConfirm() {
+    function executePendingConfirm() {
       const action = pendingConfirmAction;
       if (typeof action !== 'function') return;
       pendingConfirmAction = null;
-      const confirmButton = document.querySelector('#action-modal #modal-footer button:last-child');
-      if (confirmButton) {
-        confirmButton.disabled = true;
-        confirmButton.setAttribute('aria-busy', 'true');
-        confirmButton.textContent = 'Memproses...';
-      }
-      try {
-        await action();
-      } finally {
-        closeModal();
-      }
+      closeModal();
+      Promise.resolve(action()).catch(error => {
+        showToast(error?.message || 'Proses tidak dapat diselesaikan.', 'error');
+      });
     }
 
     function openLogoutConfirmModal() {
@@ -9182,24 +9175,27 @@
     function openDeleteFormulirIjazahConfirm(recordId) {
       const record = (appData.ijazah || []).find(item => String(item.id) === String(recordId));
       if (!record) return;
-      openConfirmModal('Hapus Formulir Ijazah', `Hapus permohonan ${record.namaLengkap || record.nama || record.nim} pada Tahun Akademik ${record.academicYearId || activeAcademicYear?.id || '-'}?`, 'Hapus', async () => {
+      openConfirmModal('Hapus Formulir Ijazah', `Hapus permohonan ${record.namaLengkap || record.nama || record.nim} pada Tahun Akademik ${record.academicYearId || activeAcademicYear?.id || '-'}?`, 'Hapus', () => {
         const previous = [...(appData.ijazah || [])];
-        try { await moveItemsToTrash('workflow', 'Formulir Ijazah', [record], 'ijazah'); }
-        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
+        const previousTrash = [...trashItems];
         appData.ijazah = previous.filter(item => String(item.id) !== String(recordId));
-        try {
-          await saveAcademicWorkflows();
-          selectedFormulirIjazahIds.delete(String(recordId));
-          closeModal();
-          renderFormulirIjazahToolbarTable();
-          syncFloatingSelectionBar(selectedFormulirIjazahIds.size, 'formulir ijazah', 'clearFormulirIjazahSelection()', 'openBulkDeleteFormulirIjazahConfirm()');
-          showToast('Formulir Ijazah berhasil dihapus.', 'success');
-        } catch (error) {
-          appData.ijazah = previous;
-          closeModal();
-          renderFormulirIjazahToolbarTable();
-          showToast(error.message, 'error');
-        }
+        selectedFormulirIjazahIds.delete(String(recordId));
+        renderFormulirIjazahToolbarTable();
+        syncFloatingSelectionBar(selectedFormulirIjazahIds.size, 'formulir ijazah', 'clearFormulirIjazahSelection()', 'openBulkDeleteFormulirIjazahConfirm()');
+        showToast('Formulir Ijazah berhasil dihapus.', 'success');
+        void (async () => {
+          try {
+            if (!await loadTrashItems()) throw new Error('Kotak Sampah belum dapat dimuat.');
+            await moveItemsToTrash('workflow', 'Formulir Ijazah', [record], 'ijazah');
+            await saveAcademicWorkflows();
+          } catch (error) {
+            appData.ijazah = previous;
+            trashItems = previousTrash;
+            try { await saveTrashItems(); } catch {}
+            renderFormulirIjazahToolbarTable();
+            showToast(`Data dikembalikan: ${error.message}`, 'error');
+          }
+        })();
       });
     }
 
@@ -20547,24 +20543,28 @@
         showToast('Pilih minimal satu formulir ijazah terlebih dahulu.', 'warning');
         return;
       }
-      openConfirmModal('Hapus Formulir Ijazah Terpilih', `Pindahkan ${selectedRecords.length} formulir ijazah ke Kotak Sampah pada Tahun Akademik aktif?`, 'Hapus Terpilih', async () => {
+      openConfirmModal('Hapus Formulir Ijazah Terpilih', `Pindahkan ${selectedRecords.length} formulir ijazah ke Kotak Sampah pada Tahun Akademik aktif?`, 'Hapus Terpilih', () => {
         const previous = [...(appData.ijazah || [])];
+        const previousTrash = [...trashItems];
         const deletedIds = new Set(selectedRecords.map(record => String(record.id)));
-        try {
-          await moveItemsToTrash('workflow', 'Formulir Ijazah', selectedRecords, 'ijazah');
-          appData.ijazah = previous.filter(record => !deletedIds.has(String(record.id)));
-          await saveAcademicWorkflows();
-          selectedFormulirIjazahIds.clear();
-          closeModal();
-          renderFormulirIjazahToolbarTable();
-          syncFloatingSelectionBar(0, 'formulir ijazah', 'clearFormulirIjazahSelection()', 'openBulkDeleteFormulirIjazahConfirm()');
-          showToast('Formulir Ijazah terpilih dipindahkan ke Kotak Sampah.', 'success');
-        } catch (error) {
-          appData.ijazah = previous;
-          closeModal();
-          renderFormulirIjazahToolbarTable();
-          showToast(`Data belum dapat dihapus: ${error.message}`, 'error');
-        }
+        appData.ijazah = previous.filter(record => !deletedIds.has(String(record.id)));
+        selectedFormulirIjazahIds.clear();
+        renderFormulirIjazahToolbarTable();
+        syncFloatingSelectionBar(0, 'formulir ijazah', 'clearFormulirIjazahSelection()', 'openBulkDeleteFormulirIjazahConfirm()');
+        showToast('Formulir Ijazah terpilih dipindahkan ke Kotak Sampah.', 'success');
+        void (async () => {
+          try {
+            if (!await loadTrashItems()) throw new Error('Kotak Sampah belum dapat dimuat.');
+            await moveItemsToTrash('workflow', 'Formulir Ijazah', selectedRecords, 'ijazah');
+            await saveAcademicWorkflows();
+          } catch (error) {
+            appData.ijazah = previous;
+            trashItems = previousTrash;
+            try { await saveTrashItems(); } catch {}
+            renderFormulirIjazahToolbarTable();
+            showToast(`Data dikembalikan: ${error.message}`, 'error');
+          }
+        })();
       });
     };
 
@@ -20577,30 +20577,19 @@
       sidangAkhir: 'Pengajuan Sidang Akhir'
     };
 
-    async function moveWorkflowRecordsToTrash(dataKey, records) {
+    async function persistWorkflowRecordsToTrash(dataKey, records, previousRecords, previousTrash) {
       const label = workflowTrashLabels[dataKey];
-      if (!label || !records.length) return;
-      const yearId = activeAcademicYear?.id || '';
-      if (records.some(record => record.academicYearId && String(record.academicYearId) !== String(yearId))) {
-        throw new Error('Sebagian data bukan milik Tahun Akademik aktif. Muat ulang modul sebelum menghapus.');
-      }
-      if (!await loadTrashItems()) throw new Error('Kotak Sampah belum dapat dimuat.');
-      const previousRecords = appData[dataKey] || [];
-      const previousTrash = [...trashItems];
-      await moveItemsToTrash('workflow', label, records, dataKey);
-      const deletedIds = new Set(records.map(record => String(record.id)));
-      appData[dataKey] = previousRecords.filter(record => !deletedIds.has(String(record.id)));
-      renderCurrentView(false);
       try {
+        if (!await loadTrashItems()) throw new Error('Kotak Sampah belum dapat dimuat.');
+        await moveItemsToTrash('workflow', label, records, dataKey);
         await saveAcademicWorkflows();
       } catch (error) {
         appData[dataKey] = previousRecords;
         trashItems = previousTrash;
         try { await saveTrashItems(); } catch {}
         renderCurrentView(false);
-        throw error;
+        showToast(`Data dikembalikan: ${error.message}`, 'error');
       }
-      return deletedIds;
     }
 
     function finalizeWorkflowDeletion(dataKey, deletedIds, successMessage) {
@@ -20616,14 +20605,19 @@
       const label = workflowTrashLabels[dataKey];
       const item = (appData[dataKey] || []).find(record => String(record.id) === String(itemId));
       if (!label || !item || !guardWorkflowRecordMutation(dataKey, itemId, 'menghapus')) return;
-      openConfirmModal('Hapus Pengajuan', `Pindahkan ${label.toLowerCase()} ${item.nama || item.nim || item.id} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Pindahkan ke Sampah', async () => {
+      openConfirmModal('Hapus Pengajuan', `Pindahkan ${label.toLowerCase()} ${item.nama || item.nim || item.id} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Pindahkan ke Sampah', () => {
         if (!guardWorkflowRecordMutation(dataKey, itemId, 'menghapus')) return;
-        try {
-          const deletedIds = await moveWorkflowRecordsToTrash(dataKey, [item]);
-          finalizeWorkflowDeletion(dataKey, deletedIds, `${label} dipindahkan ke Kotak Sampah.`);
-        } catch (error) {
-          showToast(`Data tidak jadi dihapus: ${error.message}`, 'error');
+        const yearId = activeAcademicYear?.id || '';
+        if (item.academicYearId && String(item.academicYearId) !== String(yearId)) {
+          showToast('Data bukan milik Tahun Akademik aktif.', 'error');
+          return;
         }
+        const previousRecords = [...(appData[dataKey] || [])];
+        const previousTrash = [...trashItems];
+        const deletedIds = new Set([String(item.id)]);
+        appData[dataKey] = previousRecords.filter(record => !deletedIds.has(String(record.id)));
+        finalizeWorkflowDeletion(dataKey, deletedIds, `${label} dipindahkan ke Kotak Sampah.`);
+        void persistWorkflowRecordsToTrash(dataKey, [item], previousRecords, previousTrash);
       });
     }
 
@@ -20645,13 +20639,13 @@
         && (!record.academicYearId || String(record.academicYearId) === String(activeYearId)));
       if (!items.length) return;
       if (!guardWorkflowBulkMutation(dataKey, items.map(item => item.id), 'menghapus')) return;
-      openConfirmModal('Hapus Data Terpilih', `Pindahkan ${items.length} data ${label} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Hapus Terpilih', async () => {
-        try {
-          const deletedIds = await moveWorkflowRecordsToTrash(dataKey, items);
-          finalizeWorkflowDeletion(dataKey, deletedIds, `${items.length} data ${label} dipindahkan ke Kotak Sampah.`);
-        } catch (error) {
-          showToast(`Data tidak jadi dihapus: ${error.message}`, 'error');
-        }
+      openConfirmModal('Hapus Data Terpilih', `Pindahkan ${items.length} data ${label} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Hapus Terpilih', () => {
+        const previousRecords = [...(appData[dataKey] || [])];
+        const previousTrash = [...trashItems];
+        const deletedIds = new Set(items.map(item => String(item.id)));
+        appData[dataKey] = previousRecords.filter(record => !deletedIds.has(String(record.id)));
+        finalizeWorkflowDeletion(dataKey, deletedIds, `${items.length} data ${label} dipindahkan ke Kotak Sampah.`);
+        void persistWorkflowRecordsToTrash(dataKey, items, previousRecords, previousTrash);
       });
     };
 
