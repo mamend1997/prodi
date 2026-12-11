@@ -10641,7 +10641,7 @@
     function renderUjikomIdentityFields(prefix, draft = {}) {
       const nim = String(draft.nim || '');
       const nama = String(draft.nama || '');
-      return `<div class="sm:col-span-2 grid grid-cols-1 gap-4"><div class="relative"><label for="${prefix}-nama" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa</label><input id="${prefix}-nama" type="text" value="${htmlEscape(nama)}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-nama-list" oninput="handleUjikomStudentInput('${prefix}')" onkeydown="handleUjikomStudentKeydown(event, '${prefix}')" onblur="window.setTimeout(() => hideAutocompleteDropdown('${prefix}-nama-list'), 140)" placeholder="Ketik nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><div id="${prefix}-nama-list" class="hidden absolute left-0 right-0 z-[50] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label for="${prefix}-nim" class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim" type="text" value="${htmlEscape(nim)}" readonly autocomplete="off" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label></div>`;
+      return `<div class="sm:col-span-2 grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative"><label for="${prefix}-nama" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa</label><input id="${prefix}-nama" type="text" value="${htmlEscape(nama)}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-nama-list" oninput="handleUjikomStudentInput('${prefix}')" onkeydown="handleUjikomStudentKeydown(event, '${prefix}')" onblur="window.setTimeout(() => hideAutocompleteDropdown('${prefix}-nama-list'), 140)" placeholder="Ketik nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><div id="${prefix}-nama-list" class="hidden absolute left-0 right-0 z-[50] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label for="${prefix}-nim" class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim" type="text" value="${htmlEscape(nim)}" readonly autocomplete="off" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"></label></div>`;
     }
 
     let ujikomIdentityMatches = {};
@@ -17909,16 +17909,16 @@
     const ujikomStatusOptions = workflowStatusOptions;
 
     function renderUjikomStudentFields(item = null) {
-      return `<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="ujikom-form-nim" value="${htmlEscape(item?.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama</label><input id="ujikom-form-nama" value="${htmlEscape(item?.nama || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div></div>`;
+      return `<div><label class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="ujikom-form-nim" value="${htmlEscape(item?.nim || '')}" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>`;
     }
 
-    function renderUjikomFields(item = null, target = 'layanan') {
+    function renderUjikomFields(item = null, target = 'layanan', includeIdentity = true) {
       const requestedWave = String(item?.gelombang || '').trim();
       const selectedWave = requestedWave && !isUjikomGelombangPast(requestedWave)
         ? requestedWave
         : getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings)[0] || '';
       const prefix = target === 'public' ? 'public' : 'layanan';
-      return `${renderUjikomStudentFields(item)}
+      return `${includeIdentity ? renderUjikomStudentFields(item) : ''}
         <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Gelombang</label><select id="${prefix}-ujikom-gelombang" onchange="updateUjikomGelombangDisplay('${prefix}')" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm">${renderUjikomGelombangOptions(selectedWave, target !== 'public')}</select><p class="mt-1 text-[11px] text-slate-500" id="${prefix}-ujikom-gelombang-jadwal">${htmlEscape(selectedWave ? getUjikomGelombangSchedule(selectedWave) : 'Pilih gelombang untuk melihat jadwal')}</p>${getNearestOpenPublicGelombang(getUjikomGelombangNumbers(), ujikomGelombangSettings).length ? '' : '<p class="mt-2 text-xs text-amber-900">Tidak ada Gelombang Uji Komprehensif aktif. Tambahkan gelombang baru untuk melanjutkan.</p>'}</div>
         ${renderSemproLecturerField(`${prefix}-ujikom-penguji1`, 'Penguji 1', item?.penguji1 || item?.asesor || '')}
         ${renderSemproLecturerField(`${prefix}-ujikom-penguji2`, 'Penguji 2', item?.penguji2 || '')}`;
@@ -17952,7 +17952,7 @@
       layananBuktiPembayaran = item.berkas?.buktiPembayaran?.data ? { ...item.berkas.buktiPembayaran } : null;
       document.getElementById('modal-title').textContent = 'Edit Pengajuan Uji Komprehensif';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="pencil" class="w-5 h-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">${renderUjikomFields(item, 'layanan')}${renderLayananBuktiPembayaranField()}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">${renderUjikomIdentityFields('ujikom-edit', item)}${renderUjikomFields(item, 'layanan', false)}${renderLayananBuktiPembayaranField()}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="closeModal()" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="saveUjikomEdit('${itemId}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-700 to-emerald-600 text-white"><i data-lucide="save" class="mr-1 inline h-4 w-4"></i>Simpan Perubahan</button>`;
       showModalElement();
       refreshIcons();
@@ -17962,8 +17962,8 @@
       const item = appData.ujikom.find(record => record.id === itemId);
       if (!item) return;
       if (!guardWorkflowRecordMutation('ujikom', itemId, 'mengedit')) return;
-      const nim = document.getElementById('ujikom-form-nim')?.value || '';
-      const nama = document.getElementById('ujikom-form-nama')?.value || '';
+      const nim = document.getElementById('ujikom-edit-nim')?.value || document.getElementById('ujikom-form-nim')?.value || '';
+      const nama = document.getElementById('ujikom-edit-nama')?.value || document.getElementById('ujikom-form-nama')?.value || '';
       if (!nim || !nama) { showToast('NIM dan Nama mahasiswa wajib terisi.', 'error'); return; }
       const identityChanged = normalizeWorkflowIdentity(nim) !== normalizeWorkflowIdentity(item.nim) || normalizeWorkflowIdentity(nama) !== normalizeWorkflowIdentity(item.nama);
       if (identityChanged && rejectDuplicateWorkflowIdentity('ujikom', nim, nama, itemId)) return;
@@ -18058,7 +18058,7 @@
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-plus" class="w-5 h-5"></i>';
       document.getElementById('modal-body').innerHTML = `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div class="sm:col-span-2 relative" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">${dataKey === 'sidangAkhir' ? 'Nama' : 'Nama Mahasiswa'}</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="${dataKey === 'sidangAkhir' ? "filterSidangAkhirMahasiswa('layanan', this.value)" : 'filterPplMahasiswa(this.value)'}" onkeydown="${dataKey === 'sidangAkhir' ? "handleSidangAkhirMahasiswaKeydown('layanan', event)" : 'handlePplMahasiswaKeydown(event)'}" placeholder="${dataKey === 'sidangAkhir' ? 'Cari mahasiswa yang telah menyelesaikan Sempro' : 'Ketik nama atau NIM mahasiswa'}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>${['skripsiJudul', 'skripsiSempro'].includes(dataKey) ? '<div><label for="layanan-mahasiswa-nim-display" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>' : ''}${dataKey === 'skripsiJudul' ? renderDpaField('layanan') : ''}
+          <div class="${dataKey === 'ujikom' ? 'relative' : 'sm:col-span-2 relative'}" id="layanan-mahasiswa-combobox"><label for="layanan-mahasiswa-input" class="block text-xs font-semibold text-slate-600 mb-1.5">${dataKey === 'sidangAkhir' ? 'Nama' : 'Nama Mahasiswa'}</label><input id="layanan-mahasiswa-input" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="layanan-mahasiswa-list" oninput="${dataKey === 'sidangAkhir' ? "filterSidangAkhirMahasiswa('layanan', this.value)" : 'filterPplMahasiswa(this.value)'}" onkeydown="${dataKey === 'sidangAkhir' ? "handleSidangAkhirMahasiswaKeydown('layanan', event)" : 'handlePplMahasiswaKeydown(event)'}" placeholder="${dataKey === 'sidangAkhir' ? 'Cari mahasiswa yang telah menyelesaikan Sempro' : 'Ketik nama atau NIM mahasiswa'}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"><div id="layanan-mahasiswa-list" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated py-1"></div></div>${['skripsiJudul', 'skripsiSempro'].includes(dataKey) ? '<div><label for="layanan-mahasiswa-nim-display" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="layanan-mahasiswa-nim-display" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>' : ''}${dataKey === 'skripsiJudul' ? renderDpaField('layanan') : ''}
           ${specificFields}
           ${layananPaymentField}
           ${dataKey !== 'ujikom' && dataKey !== 'skripsiJudul' && dataKey !== 'skripsiSempro' && dataKey !== 'sidangAkhir' ? '<div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1.5">Catatan / Keterangan</label><textarea id="layanan-catatan" rows="3" placeholder="Catatan pengajuan atau kelengkapan berkas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"></textarea></div>' : ''}
