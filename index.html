@@ -4081,6 +4081,7 @@
       if (!('BroadcastChannel' in window) || academicWorkflowSyncChannel) return;
       academicWorkflowSyncChannel = new BroadcastChannel('pundakprodi-academic-workflows');
       academicWorkflowSyncChannel.addEventListener('message', async event => {
+        if (isPublicPortalUrl()) return;
         const message = event.data || {};
         if (message.type !== 'academic-workflows-updated' || message.yearId !== activeAcademicYear?.id) return;
         const keys = Array.isArray(message.keys) ? message.keys : [];
@@ -5530,7 +5531,7 @@
     let workflowFocusRefreshPending = false;
 
     async function refreshActiveWorkflowViewFromServer() {
-      if (workflowFocusRefreshPending || !isAuthenticated || document.hidden) return;
+      if (isPublicPortalUrl() || workflowFocusRefreshPending || !isAuthenticated || document.hidden) return;
       const keys = getWorkflowViewKeys(currentView);
       if (!keys.length) return;
       workflowFocusRefreshPending = true;
@@ -5542,9 +5543,11 @@
       }
     }
 
-    window.addEventListener('focus', () => { refreshActiveWorkflowViewFromServer(); });
+    window.addEventListener('focus', () => {
+      if (!isPublicPortalUrl()) refreshActiveWorkflowViewFromServer();
+    });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) refreshActiveWorkflowViewFromServer();
+      if (!document.hidden && !isPublicPortalUrl()) refreshActiveWorkflowViewFromServer();
     });
 
     function toggleSidebarMinimize() {
@@ -5691,6 +5694,7 @@
     }
 
     function renderCurrentView(animate = true) {
+      if (isPublicPortalUrl()) return;
       const container = document.getElementById('main-content');
       const headerTitle = document.getElementById('header-page-title');
       container.dataset.view = currentView;
@@ -19650,7 +19654,13 @@
       if (isPublicPortalUrl()) return;
       syncRouteFromUrl(false);
     });
-    window.addEventListener('popstate', () => syncRouteFromUrl(false));
+    window.addEventListener('popstate', () => {
+      if (isPublicPortalUrl()) {
+        syncRouteFromUrl(false);
+      } else {
+        syncRouteFromUrl(false);
+      }
+    });
 
     window.addEventListener('resize', () => {
       if (window.innerWidth < 1024) {
