@@ -4175,6 +4175,42 @@
       invalidateWorkflowEligibilityCache();
     }
 
+    function setPublicSubmitLoading(formId, loading = true) {
+      const form = document.getElementById(formId);
+      const button = form?.querySelector('button[type="submit"]');
+      if (!button) return null;
+      if (loading) {
+        button.dataset.originalHtml = button.innerHTML;
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        button.textContent = 'Mengirim Pengajuan...';
+      } else {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        if (button.dataset.originalHtml) button.innerHTML = button.dataset.originalHtml;
+      }
+      return button;
+    }
+
+    async function savePublicAcademicWorkflowChanges(dataKeys) {
+      const changedKeys = [...new Set((dataKeys || []).filter(key => Array.isArray(appData[key])) )];
+      if (!changedKeys.length) return;
+      const payload = { __changedKeys: changedKeys };
+      changedKeys.forEach(key => {
+        payload[key] = appData[key] || [];
+      });
+      await apiRequest('/api/app-state/academic-workflows', {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      changedKeys.forEach(key => {
+        academicWorkflowSnapshots[key] = JSON.stringify(appData[key] || []);
+      });
+      publishAcademicWorkflowUpdate(changedKeys);
+      publicStatusSearchCache = new WeakMap();
+      invalidateWorkflowEligibilityCache();
+    }
+
     async function saveSingleAcademicWorkflow(dataKey) {
       const records = Array.isArray(appData[dataKey]) ? appData[dataKey] : [];
       const snapshot = JSON.stringify(records);
@@ -11396,19 +11432,18 @@
         appData.ijazah = [record, ...(appData.ijazah || [])];
       }
       mergePublicIjazahKelengkapan(record, eligibleStudent, kelengkapan);
-      try {
-        await saveAcademicWorkflows();
-        showPublicSubmissionSuccess('ijazah', record);
-        document.getElementById('public-ijazah-kelengkapan-form')?.reset();
-        publicIjazahKelengkapanFiles = {};
-        publicIjazahStudentSignature = '';
-        const signaturePreview = document.getElementById('public-kelengkapan-signature-preview');
-        if (signaturePreview) signaturePreview.innerHTML = '<p class="py-3 text-center text-xs text-slate-500">Tanda tangan belum diisi.</p>';
-      } catch (error) {
+      setPublicSubmitLoading('public-ijazah-kelengkapan-form', true);
+      showPublicSubmissionSuccess('ijazah', record);
+      document.getElementById('public-ijazah-kelengkapan-form')?.reset();
+      publicIjazahKelengkapanFiles = {};
+      publicIjazahStudentSignature = '';
+      const signaturePreview = document.getElementById('public-kelengkapan-signature-preview');
+      if (signaturePreview) signaturePreview.innerHTML = '<p class="py-3 text-center text-xs text-slate-500">Tanda tangan belum diisi.</p>';
+      savePublicAcademicWorkflowChanges(['ijazah']).catch(error => {
         if (createdRecord) appData.ijazah = (appData.ijazah || []).filter(item => item !== record);
         else if (previousRecord && record) Object.assign(record, previousRecord);
-        showToast(error.message, 'error');
-      }
+        showToast(`Kelengkapan disimpan sementara, tetapi sinkronisasi gagal: ${error.message}`, 'error');
+      });
     }
 
     let pplIdentityMatches = {};
@@ -11994,25 +12029,26 @@
       if (dataKey === 'ujikom' && data.ijazah) {
         mergeUjikomIjazahRecord(nim, nama, data.ijazah, item.id);
       }
-      try {
-        await saveAcademicWorkflows();
-        if (dataKey === 'skripsiSempro') semproPaymentProofDraft = null;
-        if (dataKey === 'ujikom') {
-          publicUjikomIjazahFormOpen = false;
-          publicUjikomIjazahFiles = {};
-          publicUjikomIjazahFileReads = {};
-        }
-        if (dataKey === 'sidangAkhir') {
-          sidangAkhirFilesByTarget.public = {};
-          sidangAkhirFileReadsByTarget.public = {};
-        }
-        localStorage.removeItem(getGenericPublicDraftKey(dataKey));
-        if (revisionRecordId) sessionStorage.removeItem('pundakprodi-judul-revision-handoff');
-        showPublicSubmissionSuccess(dataKey, item);
-      } catch (error) {
-        if (existing.state !== 'retry') appData[dataKey] = appData[dataKey].filter(record => record !== item);
-        showToast(error.message, 'error');
+      setPublicSubmitLoading('public-workflow-form', true);
+      if (dataKey === 'skripsiSempro') semproPaymentProofDraft = null;
+      if (dataKey === 'ujikom') {
+        publicUjikomIjazahFormOpen = false;
+        publicUjikomIjazahFiles = {};
+        publicUjikomIjazahFileReads = {};
       }
+      if (dataKey === 'sidangAkhir') {
+        sidangAkhirFilesByTarget.public = {};
+        sidangAkhirFileReadsByTarget.public = {};
+      }
+      localStorage.removeItem(getGenericPublicDraftKey(dataKey));
+      if (revisionRecordId) sessionStorage.removeItem('pundakprodi-judul-revision-handoff');
+      showPublicSubmissionSuccess(dataKey, item);
+
+      const changedKeys = dataKey === 'ujikom' ? ['ujikom', 'ijazah'] : [dataKey];
+      savePublicAcademicWorkflowChanges(changedKeys).catch(error => {
+        if (existing.state !== 'retry') appData[dataKey] = appData[dataKey].filter(record => record !== item);
+        showToast(`Pengajuan disimpan sementara, tetapi sinkronisasi gagal: ${error.message}`, 'error');
+      });
     }
 
     function saveKknPublicDraft() {
@@ -12072,16 +12108,14 @@
         Object.assign(item, { nim, nama, lokasiDesa, kelompok, dpl, buktiPembayaran: kknPaymentProofDraft, status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString() });
         appendPortalStatusHistory(item, item.status, nama, '', submission.state === 'retry' ? 'Pengajuan ulang setelah revisi' : 'Pengajuan awal');
         if (submission.state !== 'retry') appData.kkn.unshift(item);
-        try {
-          await saveAcademicWorkflows();
-          kknPaymentProofDraft = null;
-          localStorage.removeItem(getKknDraftKey());
-          showPublicSubmissionSuccess('kkn', item);
-        }
-        catch (error) {
+        setPublicSubmitLoading('kkn-public-form', true);
+        kknPaymentProofDraft = null;
+        localStorage.removeItem(getKknDraftKey());
+        showPublicSubmissionSuccess('kkn', item);
+        savePublicAcademicWorkflowChanges(['kkn']).catch(error => {
           if (submission.state !== 'retry') appData.kkn = appData.kkn.filter(record => record !== item);
-          showToast(error.message, 'error');
-        }
+          showToast(`Pengajuan disimpan sementara, tetapi sinkronisasi gagal: ${error.message}`, 'error');
+        });
       };
       await save();
     }
