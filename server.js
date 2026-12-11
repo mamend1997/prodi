@@ -1103,24 +1103,29 @@ app.put('/api/app-state/:key', async (req, res) => {
       res.json({ ok: true });
       return;
     }
-    const existingRow = await get('SELECT value FROM app_state WHERE key = ?', [key]);
-    let existingValue = {};
-    if (existingRow) {
-      try { existingValue = JSON.parse(existingRow.value) || {}; } catch { existingValue = {}; }
-    }
     const incomingValue = req.body && typeof req.body === 'object' ? req.body : {};
     const workflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
-    const safeValue = { ...existingValue };
-    workflowKeys.forEach(workflowKey => {
-      if (Array.isArray(incomingValue[workflowKey])) safeValue[workflowKey] = incomingValue[workflowKey];
-      else if (!Array.isArray(safeValue[workflowKey])) safeValue[workflowKey] = [];
+    const requestedChanges = Array.isArray(incomingValue.__changedKeys)
+      ? incomingValue.__changedKeys.filter(changedKey => workflowKeys.includes(changedKey))
+      : workflowKeys;
+    const updates = [];
+    requestedChanges.forEach(changedKey => {
+      if (Array.isArray(incomingValue[changedKey])) updates.push([changedKey, incomingValue[changedKey]]);
     });
     Object.entries(incomingValue).forEach(([extraKey, extraValue]) => {
-      if (!workflowKeys.includes(extraKey)) safeValue[extraKey] = extraValue;
+      if (extraKey !== '__changedKeys' && !workflowKeys.includes(extraKey)) updates.push([extraKey, extraValue]);
     });
-    await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
-      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [key, JSON.stringify(safeValue)]);
-    res.json({ ok: true });
+    if (!updates.length) {
+      res.json({ ok: true, unchanged: true });
+      return;
+    }
+    const jsonAssignments = updates.flatMap(([updateKey]) => [`'$."${updateKey}"'`, 'json(?)']);
+    const updateValues = updates.map(([, updateValue]) => JSON.stringify(updateValue));
+    const params = [key, ...updateValues, ...updateValues];
+    const jsonExpression = `json_set(CASE WHEN json_valid(app_state.value) THEN app_state.value ELSE '{}' END, ${jsonAssignments.join(', ')})`;
+    await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, json_set('{}', ${jsonAssignments.join(', ')}), CURRENT_TIMESTAMP)
+      ON CONFLICT(key) DO UPDATE SET value = ${jsonExpression}, updated_at = CURRENT_TIMESTAMP`, params);
+    res.json({ ok: true, changedKeys: updates.map(([updateKey]) => updateKey) });
   } catch (error) {
     console.error('[PundakProdi app-state PUT]', key, error);
     res.status(500).json({ message: 'Gagal menyimpan state.', error: error.message });

@@ -4050,6 +4050,7 @@
     }
 
     let academicWorkflowLoadedKeys = new Set();
+    let academicWorkflowSnapshots = {};
     let academicWorkflowSyncChannel = null;
 
     function getWorkflowViewKeys(view) {
@@ -4110,6 +4111,7 @@
                   kotaKabupaten: String(residence?.kotaKabupaten || item?.kotaKabupaten || '').trim()
                 } };
               }) : key === 'ujikom' ? stored[key].map(normalizeUjikomRecord) : key === 'kkn' ? stored[key].map(normalizeKknRecord) : key === 'skripsiSempro' ? stored[key].map(normalizeSemproRecord) : key === 'sidangAkhir' ? stored[key].map(normalizeSidangAkhirRecord) : stored[key].map(item => ({ ...item, status: normalizeWorkflowStatus(item.status) }));
+              academicWorkflowSnapshots[key] = JSON.stringify(appData[key]);
             }
           });
         }
@@ -4140,23 +4142,23 @@
           }
         }
       }
-      let baseline = null;
-      try { baseline = await apiRequest('/api/app-state/academic-workflows'); } catch { baseline = null; }
       const workflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
-      const payload = {};
-      workflowKeys.forEach(key => {
-        if (academicWorkflowLoadedKeys.has(key) || !baseline || !Array.isArray(baseline[key])) payload[key] = appData[key] || [];
-        else payload[key] = baseline[key];
-      });
+      const changedKeys = workflowKeys.filter(key => academicWorkflowLoadedKeys.has(key)
+        && academicWorkflowSnapshots[key] !== JSON.stringify(appData[key] || []));
+      if (!changedKeys.length) return;
+      const previousSnapshots = Object.fromEntries(changedKeys.map(key => [key, academicWorkflowSnapshots[key] || '[]']));
+      const payload = { __changedKeys: changedKeys };
+      changedKeys.forEach(key => { payload[key] = appData[key] || []; });
       await apiRequest('/api/app-state/academic-workflows', {
         method: 'PUT',
         body: JSON.stringify(payload)
       });
-      publishAcademicWorkflowUpdate(workflowKeys);
+      changedKeys.forEach(key => { academicWorkflowSnapshots[key] = JSON.stringify(appData[key] || []); });
+      publishAcademicWorkflowUpdate(changedKeys);
       if (!skipAudit) {
         const moduleLabels = { ppl: 'PPL', kkn: 'KKN', ujikom: 'Uji Komprehensif', skripsiJudul: 'Pengajuan Judul', skripsiSempro: 'Sempro', sidangAkhir: 'Sidang Akhir', ijazah: 'Formulir Ijazah' };
-        for (const key of workflowKeys) {
-          const previousRecords = Array.isArray(baseline?.[key]) ? baseline[key] : [];
+        for (const key of changedKeys) {
+          const previousRecords = JSON.parse(previousSnapshots[key]);
           const previousById = new Map(previousRecords.map(item => [String(item.id), item]));
           for (const item of payload[key] || []) {
             const previous = previousById.get(String(item.id));
