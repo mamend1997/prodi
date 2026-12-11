@@ -9373,6 +9373,10 @@
     }
 
     function renderFormulirIjazahTable() {
+      if (currentView === 'formulir-ijazah') {
+        renderFormulirIjazahToolbarTable();
+        return;
+      }
       const records = getFormulirIjazahRecords();
       const table = document.getElementById('formulir-ijazah-table');
       if (!table) return;
@@ -20262,6 +20266,58 @@
       const result = await openLayananSubmissionModalBeforeTitleSync.call(this, dataKey, source);
       if (dataKey === 'skripsiJudul') updateJudulStudentNotice(document.getElementById('modal-body'));
       return result;
+    };
+
+    const renderFormulirIjazahTableBeforeSelectionFix = window.renderFormulirIjazahTable;
+    window.renderFormulirIjazahTable = function () {
+      if (currentView === 'formulir-ijazah') return renderFormulirIjazahToolbarTable();
+      return renderFormulirIjazahTableBeforeSelectionFix?.call(this);
+    };
+
+    window.toggleFormulirIjazahSelection = function (recordId, checked) {
+      const id = String(recordId);
+      checked ? selectedFormulirIjazahIds.add(id) : selectedFormulirIjazahIds.delete(id);
+      const rowInputs = [...document.querySelectorAll('#formulir-ijazah-table tbody input[type="checkbox"]')];
+      const header = document.querySelector('#formulir-ijazah-table thead input[type="checkbox"]');
+      if (header) header.checked = rowInputs.length > 0 && rowInputs.every(input => input.checked);
+      syncFloatingSelectionBar(selectedFormulirIjazahIds.size, 'formulir ijazah', 'clearFormulirIjazahSelection()', 'openBulkDeleteFormulirIjazahConfirm()');
+    };
+
+    window.toggleAllFormulirIjazah = function (checked) {
+      getFormulirIjazahRecords().forEach(record => checked ? selectedFormulirIjazahIds.add(String(record.id)) : selectedFormulirIjazahIds.delete(String(record.id)));
+      document.querySelectorAll('#formulir-ijazah-table tbody input[type="checkbox"]').forEach(input => { input.checked = checked; });
+      const header = document.querySelector('#formulir-ijazah-table thead input[type="checkbox"]');
+      if (header) header.checked = checked;
+      syncFloatingSelectionBar(selectedFormulirIjazahIds.size, 'formulir ijazah', 'clearFormulirIjazahSelection()', 'openBulkDeleteFormulirIjazahConfirm()');
+    };
+    window.toggleAllFormulirIjazahSelection = window.toggleAllFormulirIjazah;
+
+    window.openBulkDeleteFormulirIjazahConfirm = function () {
+      const selectedIds = new Set([...selectedFormulirIjazahIds].map(String));
+      const selectedRecords = getFormulirIjazahRecords().filter(record => selectedIds.has(String(record.id)));
+      if (!selectedRecords.length) {
+        showToast('Pilih minimal satu formulir ijazah terlebih dahulu.', 'warning');
+        return;
+      }
+      openConfirmModal('Hapus Formulir Ijazah Terpilih', `Pindahkan ${selectedRecords.length} formulir ijazah ke Kotak Sampah pada Tahun Akademik aktif?`, 'Hapus Terpilih', async () => {
+        const previous = [...(appData.ijazah || [])];
+        const deletedIds = new Set(selectedRecords.map(record => String(record.id)));
+        try {
+          await moveItemsToTrash('workflow', 'Formulir Ijazah', selectedRecords, 'ijazah');
+          appData.ijazah = previous.filter(record => !deletedIds.has(String(record.id)));
+          await saveAcademicWorkflows();
+          selectedFormulirIjazahIds.clear();
+          closeModal();
+          renderFormulirIjazahToolbarTable();
+          syncFloatingSelectionBar(0, 'formulir ijazah', 'clearFormulirIjazahSelection()', 'openBulkDeleteFormulirIjazahConfirm()');
+          showToast('Formulir Ijazah terpilih dipindahkan ke Kotak Sampah.', 'success');
+        } catch (error) {
+          appData.ijazah = previous;
+          closeModal();
+          renderFormulirIjazahToolbarTable();
+          showToast(`Data belum dapat dihapus: ${error.message}`, 'error');
+        }
+      });
     };
   </script>
 </body>
