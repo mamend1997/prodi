@@ -9794,6 +9794,7 @@
         detailUjikomLecturerMatches[inputId] = [];
         list.replaceChildren();
         hideAutocompleteDropdown(list);
+        refreshUjikomDetailVerificationState();
         return;
       }
       const matches = getSemproLecturerNames('detail-ujikom')
@@ -9805,6 +9806,7 @@
         : '<div class="px-3.5 py-3 text-xs text-slate-500">Tidak ada dosen yang cocok.</div>';
       openAutocompleteDropdown(input, list);
       input.setAttribute('aria-expanded', 'true');
+      refreshUjikomDetailVerificationState();
     }
 
     function selectDetailUjikomLecturer(inputId, index) {
@@ -9817,7 +9819,7 @@
       }
       const list = document.getElementById(`${inputId}-list`);
       if (list) hideAutocompleteDropdown(list);
-      setTimeout(refreshVerificationActionState, 0);
+      refreshUjikomDetailVerificationState();
     }
 
     function handleDetailUjikomLecturerKeydown(event, inputId) {
@@ -9843,10 +9845,46 @@
       }
     }
 
+    function refreshUjikomDetailVerificationState() {
+      const itemId = window.__activeUjikomDetailItemId;
+      if (!itemId) return;
+      const item = (appData.ujikom || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      const penguji1 = String(document.getElementById('detail-ujikom-penguji1')?.value || '').trim();
+      const penguji2 = String(document.getElementById('detail-ujikom-penguji2')?.value || '').trim();
+      const draft = normalizeUjikomRecord({ ...item, penguji1: penguji1 || 'Belum Ditentukan', penguji2: penguji2 || 'Belum Ditentukan' });
+      const missing = getMissingVerificationFields('ujikom', draft, 'MENUNGGU_KAPRODI');
+      validateDistinctLecturerPair(penguji1, penguji2, 'Penguji 1', 'Penguji 2', {
+        warningId: `ujikom-detail-${itemId}-penguji-duplicate-warning`,
+        anchorId: 'modal-body',
+        firstInputId: 'detail-ujikom-penguji1',
+        secondInputId: 'detail-ujikom-penguji2',
+        silent: true
+      });
+      if (!missing.includes('Penguji 1 dan Penguji 2 tidak boleh sama') && areSameLecturers(penguji1, penguji2)) {
+        missing.push('Penguji 1 dan Penguji 2 tidak boleh sama');
+      }
+      const uniqueMissing = [...new Set(missing)];
+      const button = document.getElementById('ujikom-detail-verification-button');
+      if (button) {
+        button.disabled = uniqueMissing.length > 0;
+        button.classList.toggle('disabled:cursor-not-allowed', uniqueMissing.length > 0);
+        button.classList.toggle('disabled:opacity-50', uniqueMissing.length > 0);
+      }
+      const helper = document.getElementById('ujikom-detail-verification-hint');
+      if (helper) {
+        helper.textContent = uniqueMissing.length
+          ? `Lengkapi sebelum verifikasi: ${uniqueMissing.join(', ')}.`
+          : 'Data lengkap. Pengajuan siap diverifikasi.';
+        helper.className = `mr-auto basis-full text-left text-[11px] ${uniqueMissing.length ? 'text-amber-800' : 'text-emerald-800'}`;
+      }
+    }
+
     async function openUjikomDetailModal(itemId) {
       await Promise.all([loadMahasiswaFromDatabase(), loadLecturersFromDatabase(), loadAcademicWorkflows(['ujikom']), loadUjikomGelombangSettings()]);
       const item = (appData.ujikom || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
+      window.__activeUjikomDetailItemId = String(itemId);
       const normalized = normalizeUjikomRecord(item);
       const proof = getUjikomPaymentProof(normalized.buktiPembayaran || normalized.berkas?.buktiPembayaran || '');
       const proofId = `ujikom-${htmlEscape(itemId)}`;
@@ -9874,18 +9912,18 @@
       const canVerify = currentRole === 'kaprodi' || currentRole === 'staf';
       const missing = getMissingVerificationFields('ujikom', normalized, 'MENUNGGU_KAPRODI');
       const verifyButton = canVerify && !finalized && !verified
-        ? `<span ${missing.length ? `onclick="showVerificationMissingWarning('ujikom','${htmlEscape(itemId)}','MENUNGGU_KAPRODI')"` : ''} class="inline-flex"><button type="button" onclick="processItemAction('ujikom','${htmlEscape(itemId)}','MENUNGGU_KAPRODI')" ${missing.length ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Verifikasi Valid</button></span>`
+        ? `<span class="inline-flex"><button id="ujikom-detail-verification-button" type="button" onclick="processItemAction('ujikom','${htmlEscape(itemId)}','MENUNGGU_KAPRODI')" ${missing.length ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'} class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Verifikasi Valid</button></span>`
         : '';
       const approvalButton = canVerify && !finalized
         ? verified
           ? `<button type="button" onclick="processItemAction('ujikom','${htmlEscape(itemId)}','DISETUJUI')" class="btn-press rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white">Setujui</button>`
           : `<span onclick="showToast('Lakukan Verifikasi Valid terlebih dahulu sebelum menyetujui.','warning')" class="inline-flex"><button type="button" disabled class="btn-press rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-xs font-semibold text-slate-500">Setujui</button></span>`
         : '';
-      const helper = `<p class="mr-auto basis-full text-left text-[11px] ${missing.length ? 'text-amber-800' : verified ? 'text-emerald-800' : 'text-emerald-800'}">${missing.length ? `Lengkapi sebelum verifikasi: ${missing.join(', ')}.` : verified ? 'Data lengkap dan telah diverifikasi valid.' : 'Data lengkap. Pengajuan siap diverifikasi.'}</p>`;
+      const helper = `<p id="ujikom-detail-verification-hint" class="mr-auto basis-full text-left text-[11px] ${missing.length ? 'text-amber-800' : verified ? 'text-emerald-800' : 'text-emerald-800'}">${missing.length ? `Lengkapi sebelum verifikasi: ${missing.join(', ')}.` : verified ? 'Data lengkap dan telah diverifikasi valid.' : 'Data lengkap. Pengajuan siap diverifikasi.'}</p>`;
       document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${verifyButton}${approvalButton}${helper}`;
       showModalElement();
       refreshIcons();
-      setTimeout(refreshVerificationActionState, 0);
+      setTimeout(refreshUjikomDetailVerificationState, 0);
     }
 
     async function openUjikomEditModal(itemId) {
