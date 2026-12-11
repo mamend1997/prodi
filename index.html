@@ -12963,9 +12963,50 @@
       ].map(value => String(value || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
     }
 
+    const sidangAkhirExaminerOptions = new Map();
+
+    function filterSidangAkhirExaminerOptions(id, itemId) {
+      const input = document.getElementById(id);
+      const list = document.getElementById(`${id}-list`);
+      if (!input || !list) return;
+      const query = String(input.value || '').trim().toLocaleLowerCase('id-ID');
+      const names = sidangAkhirExaminerOptions.get(id) || [];
+      if (query.length < 3) {
+        list.replaceChildren();
+        hideAutocompleteDropdown(list);
+        return;
+      }
+      const matches = names.filter(name => name.toLocaleLowerCase('id-ID').includes(query)).slice(0, 8);
+      list.replaceChildren();
+      matches.forEach(name => {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.setAttribute('role', 'option');
+        option.className = 'block w-full px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-emerald-50';
+        option.textContent = name;
+        option.onmousedown = event => {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          input.value = name;
+          hideAutocompleteDropdown(list);
+          refreshSidangAkhirVerificationControls(itemId);
+        };
+        list.append(option);
+      });
+      if (!matches.length) {
+        const empty = document.createElement('div');
+        empty.className = 'px-3.5 py-3 text-xs font-medium text-amber-800';
+        empty.textContent = 'Penguji tidak ditemukan.';
+        list.append(empty);
+      }
+      list.classList.toggle('hidden', !matches.length);
+      input.setAttribute('aria-expanded', matches.length ? 'true' : 'false');
+    }
+
     function renderSidangAkhirExaminerField(id, label, value, itemId, names) {
-      const listId = `${id}-options`;
-      return `<label class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}<input id="${id}" list="${listId}" value="${htmlEscape(value || '')}" autocomplete="off" oninput="refreshSidangAkhirVerificationControls('${htmlEscape(itemId)}')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Ketik atau pilih nama penguji"><datalist id="${listId}">${names.map(name => `<option value="${htmlEscape(name)}"></option>`).join('')}</datalist></label>`;
+      const listId = `${id}-list`;
+      sidangAkhirExaminerOptions.set(id, names);
+      return `<div class="relative"><label for="${id}" class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}</label><input id="${id}" type="text" value="${htmlEscape(value || '')}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${listId}" onfocus="hideAutocompleteDropdown('${listId}')" oninput="filterSidangAkhirExaminerOptions('${id}', '${htmlEscape(itemId)}')" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('${listId}')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Ketik minimal 3 huruf"><div id="${listId}" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>`;
     }
 
     function renderSidangAkhirAdminExaminerFields(target, item = {}) {
