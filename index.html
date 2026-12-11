@@ -10098,6 +10098,12 @@
     }
 
     window.addEventListener('pagehide', clearPublicSubmissionRedirectTimer);
+    window.addEventListener('pageshow', () => {
+      if (/^\/portal-status\//i.test(window.location.pathname)) {
+        clearPublicSubmissionRedirectTimer();
+        document.getElementById('public-submission-success')?.remove();
+      }
+    });
 
     function getPublicStatusHandoff(dataKey) {
       try {
@@ -12231,7 +12237,12 @@
         if (!handoff) {
           query = localStorage.getItem(queryKey) || '';
         }
-        localStorage.removeItem(resultKey);
+        if (!publicStatusVerifiedResults[dataKey]?.verified) {
+          const savedResult = JSON.parse(localStorage.getItem(resultKey) || 'null');
+          if (savedResult?.verified && savedResult.query === query) {
+            publicStatusVerifiedResults[dataKey] = savedResult;
+          }
+        }
       } catch {}
       let result = publicStatusVerifiedResults[dataKey]?.query === query ? publicStatusVerifiedResults[dataKey] : null;
       if (!result) delete publicStatusVerifiedResults[dataKey];
@@ -12302,7 +12313,10 @@
       clearPublicStatusHandoff(dataKey);
       const verifiedQuery = `${student.nama} — ${student.nim}`;
       publicStatusVerifiedResults[dataKey] = { verified: true, query: verifiedQuery, birthDate: normalizedBirthDate, ids: matches.map(item => item.id) };
-      try { localStorage.setItem(queryKey, verifiedQuery); localStorage.removeItem(resultKey); } catch {}
+      try {
+        localStorage.setItem(queryKey, verifiedQuery);
+        localStorage.setItem(resultKey, JSON.stringify(publicStatusVerifiedResults[dataKey]));
+      } catch {}
       renderPublicStatusPage(dataKey, true);
     }
 
