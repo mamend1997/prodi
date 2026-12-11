@@ -1559,7 +1559,9 @@
     const satisfactionScaleLabels = { 1: 'Sangat Tidak Puas', 2: 'Tidak Puas', 3: 'Cukup Puas', 4: 'Puas', 5: 'Sangat Puas' };
     let satisfactionSurveyResponses = [];
     let satisfactionSurveyLoaded = false;
+    let satisfactionSurveyLoadedYearId = '';
     let satisfactionSurveyLoading = null;
+    let satisfactionSurveyLoadingYearId = '';
     let satisfactionSurveyFilters = { semester: 'ALL', academicYear: 'ALL', search: '' };
     let satisfactionSurveySelectedIds = new Set();
     let dpaPortalLecturer = null;
@@ -1569,21 +1571,34 @@
     let dpaLoginLecturers = [];
     let dpaLoginMatches = [];
 
-    async function loadStudentSatisfactionSurveyData() {
-      if (satisfactionSurveyLoaded) return satisfactionSurveyResponses;
-      if (satisfactionSurveyLoading) return satisfactionSurveyLoading;
-      satisfactionSurveyLoading = (async () => {
+    async function loadStudentSatisfactionSurveyData(force = false) {
+      const yearId = activeAcademicYear?.id || '';
+      if (!force && satisfactionSurveyLoaded && satisfactionSurveyLoadedYearId === yearId) return satisfactionSurveyResponses;
+      if (!force && satisfactionSurveyLoading && satisfactionSurveyLoadingYearId === yearId) return satisfactionSurveyLoading;
+      const request = (async () => {
+        let loaded = false;
         try {
-          const stored = await apiRequest('/api/app-state/student-satisfaction-surveys');
+          const stored = await apiRequest(`/api/app-state/student-satisfaction-surveys${yearId ? `?yearId=${encodeURIComponent(yearId)}` : ''}`);
+          if (yearId && activeAcademicYear?.id !== yearId) return [];
           satisfactionSurveyResponses = normalizeStoredList(stored);
+          loaded = true;
         } catch {
-          satisfactionSurveyResponses = [];
+          if (yearId && activeAcademicYear?.id !== yearId) return [];
+          if (satisfactionSurveyLoadedYearId !== yearId) satisfactionSurveyResponses = [];
         }
-        satisfactionSurveyLoaded = true;
-        satisfactionSurveyLoading = null;
+        satisfactionSurveyLoaded = loaded;
+        if (loaded) satisfactionSurveyLoadedYearId = yearId;
         return satisfactionSurveyResponses;
       })();
-      return satisfactionSurveyLoading;
+      satisfactionSurveyLoading = request;
+      satisfactionSurveyLoadingYearId = yearId;
+      try { return await request; }
+      finally {
+        if (satisfactionSurveyLoading === request) {
+          satisfactionSurveyLoading = null;
+          satisfactionSurveyLoadingYearId = '';
+        }
+      }
     }
 
     async function saveStudentSatisfactionSurveyData(skipAudit = false) {
@@ -2027,12 +2042,14 @@
     }
 
     async function loadSuratMonitoring() {
+      const yearId = activeAcademicYear?.id || '';
       try {
-        const stored = await apiRequest('/api/app-state/persuratan-monitoring');
+        const stored = await apiRequest(`/api/app-state/persuratan-monitoring${yearId ? `?yearId=${encodeURIComponent(yearId)}` : ''}`);
+        if (yearId && activeAcademicYear?.id !== yearId) return;
         suratMonitoring = normalizeStoredList(stored);
-        if (currentView === 'persuratan') renderCurrentView(false);
       } catch (error) {
-        suratMonitoring = [];
+        if (yearId && activeAcademicYear?.id !== yearId) return;
+        console.error('[PundakProdi Persuratan refresh]', error);
       }
     }
 
@@ -2054,14 +2071,16 @@
     }
 
     async function loadPersuratanTemplates() {
+      const yearId = activeAcademicYear?.id || '';
+      const yearKey = String(yearId || 'TA');
       let localTemplates = {};
       let localFormatSettings = {};
-      try { localTemplates = JSON.parse(localStorage.getItem(`pundakprodi-persuratan-templates-${String(activeAcademicYear?.id || 'TA')}`) || localStorage.getItem('pundakprodi-persuratan-templates') || '{}'); } catch {}
-      try { localFormatSettings = JSON.parse(localStorage.getItem(`pundakprodi-persuratan-format-settings-${String(activeAcademicYear?.id || 'TA')}`) || '{}'); } catch {}
+      try { localTemplates = JSON.parse(localStorage.getItem(`pundakprodi-persuratan-templates-${yearKey}`) || localStorage.getItem('pundakprodi-persuratan-templates') || '{}'); } catch {}
+      try { localFormatSettings = JSON.parse(localStorage.getItem(`pundakprodi-persuratan-format-settings-${yearKey}`) || '{}'); } catch {}
       try {
         const stored = await apiRequest('/api/app-state/persuratan-templates');
+        if (yearId && activeAcademicYear?.id !== yearId) return;
         if (stored && typeof stored === 'object' && !Array.isArray(stored) && Object.keys(stored).length) {
-          const yearKey = String(activeAcademicYear?.id || 'TA');
           const yearTemplates = stored.__years?.[yearKey] || stored;
           persuratanTemplates = { ...localTemplates, ...yearTemplates };
         } else persuratanTemplates = localTemplates;
@@ -2071,9 +2090,11 @@
           }
         });
         const storedSettings = await apiRequest('/api/app-state/persuratan-format-settings');
-        persuratanFormatSettings = storedSettings?.__years?.[String(activeAcademicYear?.id || 'TA')] || storedSettings || localFormatSettings;
+        if (yearId && activeAcademicYear?.id !== yearId) return;
+        persuratanFormatSettings = storedSettings?.__years?.[yearKey] || storedSettings || localFormatSettings;
         persuratanFormatSettings = { ...localFormatSettings, ...persuratanFormatSettings };
       } catch {
+        if (yearId && activeAcademicYear?.id !== yearId) return;
         persuratanTemplates = localTemplates;
         persuratanFormatSettings = localFormatSettings;
       }
@@ -3920,10 +3941,15 @@
     let academicWorkflowLoadedKeys = new Set();
 
     async function loadAcademicWorkflows(workflowKeys = null) {
+      const yearId = activeAcademicYear?.id || '';
       let loadSucceeded = false;
       try {
-        const keyQuery = Array.isArray(workflowKeys) && workflowKeys.length ? `?keys=${encodeURIComponent(workflowKeys.join(','))}` : '';
-        const stored = await apiRequest(`/api/app-state/academic-workflows${keyQuery}`);
+        const params = new URLSearchParams();
+        if (Array.isArray(workflowKeys) && workflowKeys.length) params.set('keys', workflowKeys.join(','));
+        if (yearId) params.set('yearId', yearId);
+        const query = params.toString();
+        const stored = await apiRequest(`/api/app-state/academic-workflows${query ? `?${query}` : ''}`);
+        if (yearId && activeAcademicYear?.id !== yearId) return;
         if (stored && typeof stored === 'object') {
           ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'].forEach(key => {
             if (Array.isArray(stored[key])) {
@@ -3944,8 +3970,9 @@
       } catch (error) {
         console.error('[PundakProdi workflow load]', workflowKeys, error);
       }
+      if (yearId && activeAcademicYear?.id !== yearId) return;
       if (loadSucceeded && Array.isArray(workflowKeys) && workflowKeys.length) workflowKeys.forEach(key => academicWorkflowLoadedKeys.add(key));
-      else academicWorkflowLoadedKeys = new Set(['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah']);
+      else if (loadSucceeded) academicWorkflowLoadedKeys = new Set(['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah']);
       publicStatusSearchCache = new WeakMap();
       invalidateWorkflowEligibilityCache();
     }
@@ -4896,6 +4923,57 @@
       applyRoute(view, true);
     }
 
+    let viewDataSyncToken = 0;
+
+    async function syncCurrentViewData(view, yearId = activeAcademicYear?.id || '') {
+      const tasks = [];
+      const workflow = keys => tasks.push(loadAcademicWorkflows(keys));
+      const students = () => tasks.push(loadMahasiswaFromDatabase());
+      const lecturers = () => tasks.push(loadLecturersFromDatabase());
+      if (view === 'dashboard' || view === 'laporan') {
+        workflow(['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah']);
+        students();
+        if (view === 'dashboard') {
+          lecturers();
+          tasks.push(loadStudentSatisfactionSurveyData(true));
+        }
+      } else if (view === 'ppl') {
+        workflow(['ppl']); students(); lecturers(); tasks.push(loadInstansiPpl());
+      } else if (view === 'ppl-instansi') {
+        tasks.push(loadInstansiPpl());
+      } else if (view === 'kkn') {
+        workflow(['kkn']); students(); lecturers(); tasks.push(loadKknListOptions());
+      } else if (view === 'ujikom') {
+        workflow(['ujikom', 'ijazah']); students(); lecturers(); tasks.push(loadUjikomGelombangSettings());
+      } else if (view === 'skripsi-judul') {
+        workflow(['skripsiJudul']); students(); lecturers();
+      } else if (view === 'skripsi-sempro') {
+        workflow(['skripsiJudul', 'skripsiSempro']); students(); lecturers(); tasks.push(loadSemproGelombangSettings());
+      } else if (view === 'sidang-akhir') {
+        workflow(['skripsiJudul', 'skripsiSempro', 'sidangAkhir']); students(); lecturers(); tasks.push(loadSidangAkhirGelombangSettings());
+      } else if (view === 'survei-kepuasan') {
+        tasks.push(loadStudentSatisfactionSurveyData(true));
+      } else if (view === 'persuratan') {
+        tasks.push(loadSuratMonitoring(), loadPersuratanTemplates());
+      } else if (view === 'formulir-ijazah') {
+        workflow(['ijazah']); students();
+      } else if (view === 'mahasiswa') {
+        students();
+      } else if (view === 'dosen') {
+        lecturers();
+      } else if (view === 'tahun-akademik') {
+        tasks.push(loadAcademicYears());
+      } else if (view === 'pengaturan') {
+        tasks.push(loadIdentitiesFromDatabase(), loadIpkRules());
+        if (settingsTab === 'print') tasks.push(ensureDocumentSettingsLoaded());
+        if (settingsTab === 'account') tasks.push(loadAccountsFromDatabase());
+        if (settingsTab === 'activity') tasks.push(loadActivityLog(yearId));
+        if (settingsTab === 'trash') tasks.push(loadTrashItems());
+      }
+      await Promise.allSettled(tasks);
+      return activeAcademicYear?.id === yearId;
+    }
+
     function applyRoute(view, animate = true) {
       if (!routeMap[view]) view = 'dashboard';
       currentView = view;
@@ -4942,6 +5020,11 @@
       }
 
       renderCurrentView(animate);
+      const syncToken = ++viewDataSyncToken;
+      const yearId = activeAcademicYear?.id || '';
+      syncCurrentViewData(view, yearId).then(isCurrentYear => {
+        if (isCurrentYear && syncToken === viewDataSyncToken && currentView === view) renderCurrentView(false);
+      });
       document.documentElement.classList.remove('app-initializing');
     }
 
@@ -5411,14 +5494,6 @@
         container.innerHTML = renderStudentSatisfactionSurveyView();
         standardizeStudentSurveyExportDropdown(container);
         renderStudentSatisfactionSurveyTable();
-        loadStudentSatisfactionSurveyData().then(() => {
-          if (currentView === 'survei-kepuasan') {
-            container.innerHTML = renderStudentSatisfactionSurveyView();
-            standardizeStudentSurveyExportDropdown(container);
-            renderStudentSatisfactionSurveyTable();
-          }
-          refreshIcons();
-        });
       } else if (currentView === 'persuratan') {
         if (currentPersuratanSlug && persuratanSlugs[currentPersuratanSlug]) {
           headerTitle.textContent = persuratanSlugs[currentPersuratanSlug].title;
@@ -5440,32 +5515,15 @@
       } else if (currentView === 'mahasiswa') {
         headerTitle.textContent = 'Data Mahasiswa';
         container.innerHTML = renderMahasiswaAktifView();
-        loadMahasiswaFromDatabase().then(() => {
-          if (currentView === 'mahasiswa') container.innerHTML = renderMahasiswaAktifView();
-          refreshIcons();
-        });
       } else if (currentView === 'dosen') {
         headerTitle.textContent = 'Data Dosen';
         container.innerHTML = renderDataDosenView();
-        loadLecturersFromDatabase().then(() => {
-          if (currentView === 'dosen') container.innerHTML = renderDataDosenView();
-          refreshIcons();
-        });
       } else if (currentView === 'tahun-akademik') {
         headerTitle.textContent = 'Tahun Akademik';
         container.innerHTML = renderAcademicYearsView();
       } else if (currentView === 'pengaturan') {
         headerTitle.textContent = 'Pengaturan';
         container.innerHTML = renderPengaturanView();
-        loadIpkRules();
-        loadIdentitiesFromDatabase().then(() => {
-          if (currentView === 'pengaturan') container.innerHTML = renderPengaturanView();
-          refreshIcons();
-        });
-        ensureDocumentSettingsLoaded().then(() => {
-          if (currentView === 'pengaturan' && settingsTab === 'print') container.innerHTML = renderPengaturanView();
-          refreshIcons();
-        });
       }
 
       applyApprovedWorkflowActionLocks(container);
@@ -6155,6 +6213,7 @@
       if (trashLoaded && trashLoadedYearId === yearId) return true;
       try {
         const stored = await apiRequest('/api/app-state/trash-bin');
+        if (activeAcademicYear?.id !== yearId) return false;
         trashItems = normalizeStoredList(stored).filter(item => item && typeof item === 'object'
           && (!item.tahunAkademik || String(item.tahunAkademik) === String(yearId)));
       } catch {
@@ -7863,8 +7922,10 @@
     let kknIdentityActiveIndex = {};
 
     async function loadMahasiswaFromDatabase() {
+      const yearId = activeAcademicYear?.id || '';
       try {
-        const students = await apiRequest('/api/students');
+        const students = await apiRequest(`/api/students${yearId ? `?yearId=${encodeURIComponent(yearId)}` : ''}`);
+        if (yearId && activeAcademicYear?.id !== yearId) return;
         kknStudentsCache = Array.isArray(students) ? students : [];
       appData.mahasiswaAktif = kknStudentsCache.map(student => {
         const data = student && typeof student === 'object' ? student : {};
@@ -7877,8 +7938,8 @@
         };
       }).filter(student => student.nim && student.nama);
       } catch {
-        kknStudentsCache = [];
-        appData.mahasiswaAktif = [];
+        if (yearId && activeAcademicYear?.id !== yearId) return;
+        console.error('[PundakProdi student refresh] Data mahasiswa dipertahankan dari cache terakhir.');
       }
     }
 
