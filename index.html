@@ -4850,11 +4850,21 @@
       showModalElement();
     }
 
-    function executePendingConfirm() {
+    async function executePendingConfirm() {
       const action = pendingConfirmAction;
+      if (typeof action !== 'function') return;
       pendingConfirmAction = null;
-      closeModal();
-      if (typeof action === 'function') action();
+      const confirmButton = document.querySelector('#action-modal #modal-footer button:last-child');
+      if (confirmButton) {
+        confirmButton.disabled = true;
+        confirmButton.setAttribute('aria-busy', 'true');
+        confirmButton.textContent = 'Memproses...';
+      }
+      try {
+        await action();
+      } finally {
+        closeModal();
+      }
     }
 
     function openLogoutConfirmModal() {
@@ -20522,6 +20532,15 @@
       return deletedIds;
     }
 
+    function finalizeWorkflowDeletion(dataKey, deletedIds, successMessage) {
+      const selection = selectedServiceIds[dataKey];
+      deletedIds.forEach(id => selection?.delete(String(id)));
+      if (dataKey === 'ppl') selectedPplIds.clear();
+      syncFloatingSelectionBar(selection?.size || 0, 'pengajuan', 'clearServiceSelection(\'' + dataKey + '\')', 'openBulkDeleteServiceConfirm(\'' + dataKey + '\')');
+      renderCurrentView(false);
+      showToast(successMessage, 'success');
+    }
+
     function openDeleteWorkflowRecordConfirm(dataKey, itemId) {
       const label = workflowTrashLabels[dataKey];
       const item = (appData[dataKey] || []).find(record => String(record.id) === String(itemId));
@@ -20529,11 +20548,8 @@
       openConfirmModal('Hapus Pengajuan', `Pindahkan ${label.toLowerCase()} ${item.nama || item.nim || item.id} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Pindahkan ke Sampah', async () => {
         if (!guardWorkflowRecordMutation(dataKey, itemId, 'menghapus')) return;
         try {
-          await moveWorkflowRecordsToTrash(dataKey, [item]);
-          selectedServiceIds[dataKey]?.delete(String(itemId));
-          if (dataKey === 'ppl') selectedPplIds.clear();
-          renderCurrentView(false);
-          showToast(`${label} dipindahkan ke Kotak Sampah.`, 'success');
+          const deletedIds = await moveWorkflowRecordsToTrash(dataKey, [item]);
+          finalizeWorkflowDeletion(dataKey, deletedIds, `${label} dipindahkan ke Kotak Sampah.`);
         } catch (error) {
           showToast(`Data tidak jadi dihapus: ${error.message}`, 'error');
         }
@@ -20560,11 +20576,8 @@
       if (!guardWorkflowBulkMutation(dataKey, items.map(item => item.id), 'menghapus')) return;
       openConfirmModal('Hapus Data Terpilih', `Pindahkan ${items.length} data ${label} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Hapus Terpilih', async () => {
         try {
-          await moveWorkflowRecordsToTrash(dataKey, items);
-          selectedServiceIds[dataKey]?.clear();
-          if (dataKey === 'ppl') selectedPplIds.clear();
-          renderCurrentView(false);
-          showToast(`${items.length} data ${label} dipindahkan ke Kotak Sampah.`, 'success');
+          const deletedIds = await moveWorkflowRecordsToTrash(dataKey, items);
+          finalizeWorkflowDeletion(dataKey, deletedIds, `${items.length} data ${label} dipindahkan ke Kotak Sampah.`);
         } catch (error) {
           showToast(`Data tidak jadi dihapus: ${error.message}`, 'error');
         }
