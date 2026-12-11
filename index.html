@@ -4050,6 +4050,42 @@
     }
 
     let academicWorkflowLoadedKeys = new Set();
+    let academicWorkflowSyncChannel = null;
+
+    function getWorkflowViewKeys(view) {
+      const keys = {
+        dashboard: ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'],
+        ppl: ['ppl'], kkn: ['kkn'], ujikom: ['ujikom', 'ijazah'],
+        'skripsi-judul': ['skripsiJudul'], 'skripsi-sempro': ['skripsiJudul', 'skripsiSempro'],
+        'sidang-akhir': ['skripsiJudul', 'skripsiSempro', 'sidangAkhir'],
+        'formulir-ijazah': ['ijazah']
+      };
+      return keys[view] || [];
+    }
+
+    function publishAcademicWorkflowUpdate(keys = []) {
+      const yearId = activeAcademicYear?.id || '';
+      if (!yearId || !academicWorkflowSyncChannel) return;
+      const changedKeys = Array.isArray(keys) && keys.length
+        ? keys
+        : ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
+      academicWorkflowSyncChannel.postMessage({ type: 'academic-workflows-updated', yearId, keys: [...new Set(changedKeys)] });
+    }
+
+    function setupAcademicWorkflowSync() {
+      if (!('BroadcastChannel' in window) || academicWorkflowSyncChannel) return;
+      academicWorkflowSyncChannel = new BroadcastChannel('pundakprodi-academic-workflows');
+      academicWorkflowSyncChannel.addEventListener('message', async event => {
+        const message = event.data || {};
+        if (message.type !== 'academic-workflows-updated' || message.yearId !== activeAcademicYear?.id) return;
+        const keys = Array.isArray(message.keys) ? message.keys : [];
+        const activeKeys = getWorkflowViewKeys(currentView);
+        const relevantKeys = keys.filter(key => activeKeys.includes(key));
+        if (!relevantKeys.length) return;
+        await loadAcademicWorkflows(relevantKeys);
+        if (activeAcademicYear?.id === message.yearId) renderCurrentView(false);
+      });
+    }
 
     async function loadAcademicWorkflows(workflowKeys = null) {
       const yearId = activeAcademicYear?.id || '';
@@ -4116,6 +4152,7 @@
         method: 'PUT',
         body: JSON.stringify(payload)
       });
+      publishAcademicWorkflowUpdate(workflowKeys);
       if (!skipAudit) {
         const moduleLabels = { ppl: 'PPL', kkn: 'KKN', ujikom: 'Uji Komprehensif', skripsiJudul: 'Pengajuan Judul', skripsiSempro: 'Sempro', sidangAkhir: 'Sidang Akhir', ijazah: 'Formulir Ijazah' };
         for (const key of workflowKeys) {
@@ -5263,6 +5300,7 @@
 
     async function syncRouteFromUrl(initial = false) {
       await loadAcademicYears();
+      setupAcademicWorkflowSync();
       const statusMatch = window.location.pathname.match(/^\/portal-status\/([^/]+)\/?$/i);
       if (statusMatch) {
         startPublicPortalProgress();
@@ -5431,6 +5469,26 @@
 
       applyRoute(view, !initial);
     }
+
+    let workflowFocusRefreshPending = false;
+
+    async function refreshActiveWorkflowViewFromServer() {
+      if (workflowFocusRefreshPending || !isAuthenticated || document.hidden) return;
+      const keys = getWorkflowViewKeys(currentView);
+      if (!keys.length) return;
+      workflowFocusRefreshPending = true;
+      try {
+        await loadAcademicWorkflows(keys);
+        if (currentView && getWorkflowViewKeys(currentView).length) renderCurrentView(false);
+      } finally {
+        workflowFocusRefreshPending = false;
+      }
+    }
+
+    window.addEventListener('focus', () => { refreshActiveWorkflowViewFromServer(); });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshActiveWorkflowViewFromServer();
+    });
 
     function toggleSidebarMinimize() {
       if (window.innerWidth < 1024) return;
@@ -9004,8 +9062,10 @@
       };
       appendPortalStatusHistory(item, item.status, source === 'mandiri' ? nama : getApprovalActorName(), '', 'Pengajuan awal');
       appData.ppl.unshift(item);
-      try { await saveAcademicWorkflows(); pplPaymentProofDraft = null; closeModal(); renderCurrentView(false); showToast('Pengajuan PPL berhasil ditambahkan.', 'success'); }
-      catch (error) { appData.ppl = appData.ppl.filter(record => record !== item); showToast(error.message, 'error'); }
+      closeModal();
+      renderCurrentView(false);
+      try { await saveAcademicWorkflows(); pplPaymentProofDraft = null; showToast('Pengajuan PPL berhasil ditambahkan.', 'success'); }
+      catch (error) { appData.ppl = appData.ppl.filter(record => record !== item); renderCurrentView(false); showToast(error.message, 'error'); }
     }
 
     async function openPplEditModalUnified(itemId) {
@@ -9557,8 +9617,10 @@
       const item = { id: `UJIKOM-${Date.now()}`, academicYearId: activeAcademicYear?.id || '', nim: normalizeStudentNim(nim), nama: String(nama).trim(), gelombang, buktiPembayaran: publicBuktiPembayaran, penguji1: '', penguji2: '', status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString(), statusHistory: [] };
       appendPortalStatusHistory(item, item.status, source === 'mandiri' ? nama : getApprovalActorName(), '', 'Pengajuan awal');
       appData.ujikom.unshift(item);
-      try { await saveAcademicWorkflows(); publicBuktiPembayaran = null; closeModal(); renderCurrentView(false); showToast('Pengajuan Uji Komprehensif berhasil ditambahkan.', 'success'); }
-      catch (error) { appData.ujikom = appData.ujikom.filter(record => record !== item); showToast(error.message, 'error'); }
+      closeModal();
+      renderCurrentView(false);
+      try { await saveAcademicWorkflows(); publicBuktiPembayaran = null; showToast('Pengajuan Uji Komprehensif berhasil ditambahkan.', 'success'); }
+      catch (error) { appData.ujikom = appData.ujikom.filter(record => record !== item); renderCurrentView(false); showToast(error.message, 'error'); }
     }
 
     async function openUjikomEditModal(itemId) {
@@ -9623,8 +9685,10 @@
       const item = { id: `KKN-${Date.now()}`, nim, nama, lokasiDesa, kelompok, dpl, buktiPembayaran: kknPaymentProofDraft, status: 'MENUNGGU_STAF', tanggalAjuan: new Date().toISOString(), statusHistory: [] };
       appendPortalStatusHistory(item, item.status, source === 'mandiri' ? nama : getApprovalActorName(), '', 'Pengajuan awal');
       appData.kkn.unshift(item);
-      try { await saveAcademicWorkflows(); kknPaymentProofDraft = null; closeModal(); renderCurrentView(false); showToast('Pengajuan KKN berhasil ditambahkan.', 'success'); }
-      catch (error) { appData.kkn = appData.kkn.filter(record => record !== item); showToast(error.message, 'error'); }
+      closeModal();
+      renderCurrentView(false);
+      try { await saveAcademicWorkflows(); kknPaymentProofDraft = null; showToast('Pengajuan KKN berhasil ditambahkan.', 'success'); }
+      catch (error) { appData.kkn = appData.kkn.filter(record => record !== item); renderCurrentView(false); showToast(error.message, 'error'); }
     }
 
     function renderPrerequisiteStudentField(prefix, dataKey, selected = {}, showNim = false) {
@@ -9775,8 +9839,10 @@
       delete record.approvedProposalIndex;
       appendPortalStatusHistory(record, record.status, source === 'mandiri' ? nama : getApprovalActorName(), '', item ? 'Perubahan data pengajuan' : 'Pengajuan awal');
       if (!item) appData.skripsiJudul.unshift(record);
-      try { await saveAcademicWorkflows(); closeModal(); renderCurrentView(false); showToast('Pengajuan Judul berhasil disimpan.', 'success'); }
-      catch (error) { if (!item) appData.skripsiJudul = appData.skripsiJudul.filter(entry => entry !== record); showToast(error.message, 'error'); }
+      closeModal();
+      renderCurrentView(false);
+      try { await saveAcademicWorkflows(); showToast('Pengajuan Judul berhasil disimpan.', 'success'); }
+      catch (error) { if (!item) appData.skripsiJudul = appData.skripsiJudul.filter(entry => entry !== record); renderCurrentView(false); showToast(error.message, 'error'); }
     }
 
     async function openSkripsiJudulEditModal(itemId) {
@@ -9826,8 +9892,10 @@
       if (!item.judul) { showToast('Judul yang disetujui belum tersedia. Lengkapi Pengajuan Judul terlebih dahulu.', 'warning'); return; }
       appendPortalStatusHistory(item, item.status, getApprovalActorName(), '', 'Pengajuan awal');
       appData.skripsiSempro.unshift(item);
-      try { await saveAcademicWorkflows(); semproPaymentProofDraft = null; closeModal(); renderCurrentView(false); showToast('Pengajuan Sempro berhasil disimpan.', 'success'); }
-      catch (error) { appData.skripsiSempro = appData.skripsiSempro.filter(record => record !== item); showToast(error.message, 'error'); }
+      closeModal();
+      renderCurrentView(false);
+      try { await saveAcademicWorkflows(); semproPaymentProofDraft = null; showToast('Pengajuan Sempro berhasil disimpan.', 'success'); }
+      catch (error) { appData.skripsiSempro = appData.skripsiSempro.filter(record => record !== item); renderCurrentView(false); showToast(error.message, 'error'); }
     }
 
     function getPublicPortalSlugs(dataKey) {
@@ -12942,15 +13010,16 @@
       const item = { id: `SIDANG-${Date.now()}`, academicYearId: activeAcademicYear?.id || '', nim, nama, approvedTitle: eligibility.title, judulRevisi, judul: judulRevisi || eligibility.title, gelombang, pembimbing1: eligibility.pembimbing1, pembimbing2: eligibility.pembimbing2, berkas, penguji1, penguji2, status: 'MENUNGGU_STAF', verificationValid: false, tanggalAjuan: new Date().toISOString(), statusHistory: [] };
       appendPortalStatusHistory(item, item.status, source === 'mandiri' ? nama : getApprovalActorName(), '', 'Pengajuan awal');
       appData.sidangAkhir.unshift(item);
+      closeModal();
+      renderCurrentView(false);
       try {
         await saveAcademicWorkflows();
         sidangAkhirFilesByTarget.layanan = {};
         sidangAkhirFileReadsByTarget.layanan = {};
-        closeModal();
-        renderCurrentView(false);
         showToast('Pengajuan Sidang Akhir berhasil ditambahkan.', 'success');
       } catch (error) {
         appData.sidangAkhir = appData.sidangAkhir.filter(record => record !== item);
+        renderCurrentView(false);
         showToast(error.message, 'error');
       }
     }
@@ -20521,12 +20590,14 @@
       await moveItemsToTrash('workflow', label, records, dataKey);
       const deletedIds = new Set(records.map(record => String(record.id)));
       appData[dataKey] = previousRecords.filter(record => !deletedIds.has(String(record.id)));
+      renderCurrentView(false);
       try {
         await saveAcademicWorkflows();
       } catch (error) {
         appData[dataKey] = previousRecords;
         trashItems = previousTrash;
         try { await saveTrashItems(); } catch {}
+        renderCurrentView(false);
         throw error;
       }
       return deletedIds;
@@ -20586,6 +20657,8 @@
 
     window.openBulkDeletePplConfirm = () => window.openBulkDeleteServiceConfirm('ppl');
     window.openBulkDeleteSuratMonitoringConfirm = () => window.openBulkDeletePersuratanConfirm();
+
+    setupAcademicWorkflowSync();
   </script>
 </body>
 </html>
