@@ -7722,7 +7722,8 @@
         const removedIds = new Set(items.map(item => String(item.id)));
         appData[dataKey] = previous.filter(item => !removedIds.has(String(item.id)));
         try {
-          await saveAcademicWorkflows();
+          if (dataKey === 'ujikom') await saveSingleAcademicWorkflow('ujikom');
+          else await saveAcademicWorkflows();
           selection.clear();
           renderCurrentView(false);
           showToast(`${items.length} data ${label} dipindahkan ke Kotak Sampah.`, 'success');
@@ -21025,7 +21026,8 @@
       try {
         if (!await loadTrashItems()) throw new Error('Kotak Sampah belum dapat dimuat.');
         await moveItemsToTrash('workflow', label, records, dataKey);
-        await saveAcademicWorkflows();
+        if (dataKey === 'ujikom') await saveSingleAcademicWorkflow('ujikom');
+        else await saveAcademicWorkflows();
       } catch (error) {
         appData[dataKey] = previousRecords;
         trashItems = previousTrash;
@@ -21048,7 +21050,7 @@
       const label = workflowTrashLabels[dataKey];
       const item = (appData[dataKey] || []).find(record => String(record.id) === String(itemId));
       if (!label || !item || !guardWorkflowRecordMutation(dataKey, itemId, 'menghapus')) return;
-      openConfirmModal('Hapus Pengajuan', `Pindahkan ${label.toLowerCase()} ${item.nama || item.nim || item.id} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Pindahkan ke Sampah', () => {
+      openConfirmModal('Hapus Pengajuan', `Pindahkan ${label.toLowerCase()} ${item.nama || item.nim || item.id} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Pindahkan ke Sampah', async () => {
         if (!guardWorkflowRecordMutation(dataKey, itemId, 'menghapus')) return;
         const yearId = activeAcademicYear?.id || '';
         if (item.academicYearId && String(item.academicYearId) !== String(yearId)) {
@@ -21059,8 +21061,19 @@
         const previousTrash = [...trashItems];
         const deletedIds = new Set([String(item.id)]);
         appData[dataKey] = previousRecords.filter(record => !deletedIds.has(String(record.id)));
-        finalizeWorkflowDeletion(dataKey, deletedIds, `${label} dipindahkan ke Kotak Sampah.`);
-        void persistWorkflowRecordsToTrash(dataKey, [item], previousRecords, previousTrash);
+        try {
+          if (!await loadTrashItems()) throw new Error('Kotak Sampah belum dapat dimuat.');
+          await moveItemsToTrash('workflow', label, [item], dataKey);
+          if (dataKey === 'ujikom') await saveSingleAcademicWorkflow('ujikom');
+          else await saveAcademicWorkflows();
+          finalizeWorkflowDeletion(dataKey, deletedIds, `${label} dipindahkan ke Kotak Sampah.`);
+        } catch (error) {
+          appData[dataKey] = previousRecords;
+          trashItems = previousTrash;
+          try { await saveTrashItems(); } catch {}
+          renderCurrentView(false);
+          showToast(`Data dikembalikan: ${error.message}`, 'error');
+        }
       });
     }
 
