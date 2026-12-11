@@ -1200,6 +1200,12 @@
     let pendingBackupRestore = null;
     let trashItems = [];
     let trashLoaded = false;
+    let trashLoadedYearId = '';
+    let trashLoadFailed = false;
+    let activityLogYearId = '';
+    let activityLogLoadFailed = false;
+    const activityLogByYear = new Map();
+    let activityLogSaveQueue = Promise.resolve();
     let printTemplateTab = 'kop';
     let selectedLecturerIds = new Set();
     let selectedMahasiswaIds = new Set();
@@ -1569,7 +1575,7 @@
       satisfactionSurveyLoading = (async () => {
         try {
           const stored = await apiRequest('/api/app-state/student-satisfaction-surveys');
-          satisfactionSurveyResponses = Array.isArray(stored) ? stored : [];
+          satisfactionSurveyResponses = normalizeStoredList(stored);
         } catch {
           satisfactionSurveyResponses = [];
         }
@@ -1580,11 +1586,21 @@
       return satisfactionSurveyLoading;
     }
 
-    async function saveStudentSatisfactionSurveyData() {
+    async function saveStudentSatisfactionSurveyData(skipAudit = false) {
+      let baseline = [];
+      try { baseline = normalizeStoredList(await apiRequest('/api/app-state/student-satisfaction-surveys')); } catch {}
       await apiRequest('/api/app-state/student-satisfaction-surveys', {
         method: 'PUT',
         body: JSON.stringify(satisfactionSurveyResponses)
       });
+      if (!skipAudit) {
+        const previousById = new Map(baseline.map(item => [String(item.id), item]));
+        for (const response of satisfactionSurveyResponses) {
+          const previous = previousById.get(String(response.id));
+          if (!previous) recordActivity({ module: 'Survei Kepuasan Mahasiswa', action: 'Tambah', text: `Menyimpan respons survei periode ${response.semester || ''} ${response.academicYear || ''}` });
+          else if (JSON.stringify(previous) !== JSON.stringify(response)) recordActivity({ module: 'Survei Kepuasan Mahasiswa', action: 'Edit', text: `Memperbarui respons survei ${response.id}` });
+        }
+      }
     }
 
     function getStudentSurveyYearOptions() {
@@ -1760,6 +1776,7 @@
     }
 
     function printInPlace(title, content, landscape = false) {
+      recordActivity({ module: 'Cetak / Ekspor', action: 'Cetak', text: `Mencetak atau mengekspor ${title}` });
       let container = document.getElementById('pundak-print-container');
       if (!container) {
         container = document.createElement('div');
@@ -1930,7 +1947,8 @@
 
     function addAcademicYearQuery(url) {
       if (!activeAcademicYear?.id) return url;
-      const scopedStateKeys = ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin', 'prodi-identity'];
+      if (/[?&]yearId=/.test(url)) return url;
+      const scopedStateKeys = ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin', 'activity-log', 'prodi-identity'];
       const isScopedState = scopedStateKeys.some(key => url.startsWith(`/api/app-state/${key}`));
       const isStudentRequest = /^\/api\/students(?:\/|$)/.test(url);
       if (!isScopedState && !isStudentRequest) return url;
@@ -1941,7 +1959,7 @@
     async function apiRequest(url, options = {}) {
       const needsAcademicYear = /^\/api\/students(?:\/|$)/.test(url)
         || url.startsWith('/api/prodi-identity')
-        || ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin'].some(key => url.startsWith(`/api/app-state/${key}`));
+        || ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin', 'activity-log'].some(key => url.startsWith(`/api/app-state/${key}`));
       if (needsAcademicYear && !activeAcademicYear?.id) await loadAcademicYears();
       url = addAcademicYearQuery(url);
       const response = await fetch(url, {
@@ -2011,18 +2029,28 @@
     async function loadSuratMonitoring() {
       try {
         const stored = await apiRequest('/api/app-state/persuratan-monitoring');
-        suratMonitoring = Array.isArray(stored) ? stored : [];
+        suratMonitoring = normalizeStoredList(stored);
         if (currentView === 'persuratan') renderCurrentView(false);
       } catch (error) {
         suratMonitoring = [];
       }
     }
 
-    async function saveSuratMonitoring() {
+    async function saveSuratMonitoring(skipAudit = false) {
+      let baseline = [];
+      try { baseline = normalizeStoredList(await apiRequest('/api/app-state/persuratan-monitoring')); } catch {}
       await apiRequest('/api/app-state/persuratan-monitoring', {
         method: 'PUT',
         body: JSON.stringify(suratMonitoring)
       });
+      if (!skipAudit) {
+        const previousById = new Map(baseline.map(item => [String(item.id), item]));
+        for (const record of suratMonitoring) {
+          const previous = previousById.get(String(record.id));
+          if (!previous) recordActivity({ module: 'Persuratan', action: 'Tambah', text: `Menambahkan riwayat ${record.nomor || record.nama || record.nim || 'surat'}` });
+          else if (JSON.stringify(previous) !== JSON.stringify(record)) recordActivity({ module: 'Persuratan', action: 'Edit', text: `Memperbarui riwayat ${record.nomor || record.nama || record.nim || 'surat'}` });
+        }
+      }
     }
 
     async function loadPersuratanTemplates() {
@@ -2659,6 +2687,7 @@
         const mergedSettings = { __years: { ...(existingSettings?.__years || {}), [yearKey]: yearSettings } };
         await apiRequest('/api/app-state/persuratan-templates', { method: 'PUT', body: JSON.stringify(mergedTemplates) });
         await apiRequest('/api/app-state/persuratan-format-settings', { method: 'PUT', body: JSON.stringify(mergedSettings) });
+        recordActivity({ module: 'Template Persuratan', action: 'Ubah format', text: `Memperbarui format ${persuratanSlugs[slug]?.title || slug}` });
         showToast(`Format surat tersimpan untuk Tahun Akademik ${yearKey}.`, 'success');
       } catch (error) {
         showToast(`Format tersimpan di perangkat ini; sinkronisasi server gagal: ${error.message}`, 'warning');
@@ -2814,10 +2843,15 @@
       if (!record) return;
       openConfirmModal('Hapus Riwayat Persuratan', `Hapus riwayat ${record.nomor || 'surat'} milik ${record.nama || record.nim || 'mahasiswa'} secara permanen?`, 'Hapus', async () => {
         const activeYear = activeAcademicYear?.id || '';
+        const removed = suratMonitoring.filter(item => String(item.id) === id
+          && (!activeYear || !item.academicYearId || String(item.academicYearId) === String(activeYear)));
+        try { await moveItemsToTrash('persuratan', 'Persuratan', removed, 'suratMonitoring'); }
+        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
+        const previous = suratMonitoring;
         suratMonitoring = suratMonitoring.filter(item => !(String(item.id) === id
           && (!activeYear || !item.academicYearId || String(item.academicYearId) === String(activeYear))));
         selectedSuratMonitoringIds.delete(id);
-        try { await saveSuratMonitoring(); } catch (error) { showToast(error.message, 'error'); }
+        try { await saveSuratMonitoring(); } catch (error) { suratMonitoring = previous; showToast(error.message, 'error'); return; }
         syncFloatingSelectionBar(selectedSuratMonitoringIds.size, 'data persuratan', 'clearPersuratanSelection()', 'openBulkDeletePersuratanConfirm()');
         renderCurrentView(false);
         showToast('Riwayat persuratan berhasil dihapus.', 'success');
@@ -2831,12 +2865,17 @@
 
     async function deleteSelectedPersuratanRecords() {
       const activeYear = activeAcademicYear?.id || '';
+      const removed = suratMonitoring.filter(item => (!activeYear || !item.academicYearId || String(item.academicYearId) === String(activeYear))
+        && selectedSuratMonitoringIds.has(String(item.id)));
+      try { await moveItemsToTrash('persuratan', 'Persuratan', removed, 'suratMonitoring'); }
+      catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
+      const previous = suratMonitoring;
       suratMonitoring = suratMonitoring.filter(item => {
         const belongsToActiveYear = !activeYear || !item.academicYearId || String(item.academicYearId) === String(activeYear);
         return !(belongsToActiveYear && selectedSuratMonitoringIds.has(String(item.id)));
       });
       selectedSuratMonitoringIds.clear();
-      try { await saveSuratMonitoring(); } catch (error) { showToast(error.message, 'error'); }
+      try { await saveSuratMonitoring(); } catch (error) { suratMonitoring = previous; showToast(error.message, 'error'); return; }
       syncFloatingSelectionBar(0, 'data persuratan', 'clearPersuratanSelection()', 'openBulkDeletePersuratanConfirm()');
       renderCurrentView(false);
       showToast('Riwayat persuratan terpilih berhasil dihapus.', 'success');
@@ -3076,6 +3115,8 @@
       openConfirmModal('Hapus Formulir Ijazah Terpilih', `Hapus ${count} formulir ijazah pada Tahun Akademik aktif?`, 'Hapus Terpilih', async () => {
         const previous = [...(appData.ijazah || [])];
         const deleted = new Set(selectedPersuratanIjazahIds);
+        try { await moveItemsToTrash('workflow', 'Formulir Ijazah', previous.filter(record => deleted.has(String(record.id))), 'ijazah'); }
+        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         appData.ijazah = previous.filter(record => !deleted.has(String(record.id)));
         try {
           await saveAcademicWorkflows();
@@ -3098,6 +3139,8 @@
       if (!record) return;
       openConfirmModal('Hapus Formulir Ijazah', `Hapus permohonan ${record.namaLengkap || record.nama || record.nim}?`, 'Hapus', async () => {
         const previous = [...(appData.ijazah || [])];
+        try { await moveItemsToTrash('workflow', 'Formulir Ijazah', [record], 'ijazah'); }
+        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         appData.ijazah = previous.filter(item => String(item.id) !== String(recordId));
         try {
           await saveAcademicWorkflows();
@@ -3179,6 +3222,7 @@
       persuratanIjazahStatementDate = date;
       const keys = getPersuratanIjazahStatementKeys();
       try { localStorage.setItem(keys.location, location); localStorage.setItem(keys.date, date); } catch {}
+      recordActivity({ module: 'Formulir Ijazah', action: 'Ubah format', text: 'Memperbarui lokasi dan tanggal pernyataan cetak' });
       closeModal();
       showToast('Lokasi dan tanggal pernyataan berhasil disimpan.', 'success');
     }
@@ -3358,6 +3402,8 @@
 
     async function dismissUjikomSuratTugasGroups(groups) {
       const activeYear = activeAcademicYear?.id || '';
+      try { await moveItemsToTrash('ujikom-surat-tugas', 'Surat Tugas Uji Komprehensif', groups, 'suratMonitoring'); }
+      catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
       groups.forEach(group => {
         const existing = suratMonitoring.find(item => String(item.id) === String(group.id) && item.kind === 'surat-tugas-dismissed');
         const record = { id: group.id, slug: group.slug, academicYearId: activeYear, kind: 'surat-tugas-dismissed', signature: group.signature, createdAt: new Date().toISOString() };
@@ -3365,7 +3411,7 @@
         else suratMonitoring.push(record);
       });
       selectedUjikomSuratTugasIds.clear();
-      try { await saveSuratMonitoring(); } catch (error) { showToast(error.message, 'error'); }
+      try { await saveSuratMonitoring(true); } catch (error) { showToast(error.message, 'error'); }
       syncFloatingSelectionBar(0, 'surat tugas Uji Komprehensif', 'clearUjikomSuratTugasSelection()', 'openBulkDeleteUjikomSuratTugasConfirm()');
       renderCurrentView(false);
     }
@@ -3464,7 +3510,7 @@
     async function loadInstansiPpl() {
       try {
         const stored = await apiRequest('/api/app-state/ppl-instansi');
-        instansiPpl = Array.isArray(stored) ? stored.map(normalizeInstansiPpl) : [];
+        instansiPpl = normalizeStoredList(stored).map(normalizeInstansiPpl);
       } catch { instansiPpl = []; }
     }
 
@@ -3904,7 +3950,7 @@
       invalidateWorkflowEligibilityCache();
     }
 
-    async function saveAcademicWorkflows() {
+    async function saveAcademicWorkflows(skipAudit = false) {
       const workflows = [
         ['ujikom', appData.ujikom], ['skripsiJudul', appData.skripsiJudul],
         ['skripsiSempro', appData.skripsiSempro], ['sidangAkhir', appData.sidangAkhir]
@@ -3932,6 +3978,18 @@
         method: 'PUT',
         body: JSON.stringify(payload)
       });
+      if (!skipAudit) {
+        const moduleLabels = { ppl: 'PPL', kkn: 'KKN', ujikom: 'Uji Komprehensif', skripsiJudul: 'Pengajuan Judul', skripsiSempro: 'Sempro', sidangAkhir: 'Sidang Akhir', ijazah: 'Formulir Ijazah' };
+        for (const key of workflowKeys) {
+          const previousRecords = Array.isArray(baseline?.[key]) ? baseline[key] : [];
+          const previousById = new Map(previousRecords.map(item => [String(item.id), item]));
+          for (const item of payload[key] || []) {
+            const previous = previousById.get(String(item.id));
+            if (!previous) recordActivity({ module: moduleLabels[key], action: 'Tambah', text: `Menambahkan data ${moduleLabels[key]} ${item.nama || item.nim || item.id || ''}` });
+            else if (JSON.stringify(previous) !== JSON.stringify(item)) recordActivity({ module: moduleLabels[key], action: 'Edit', text: `Memperbarui data ${moduleLabels[key]} ${item.nama || item.nim || item.id || ''}` });
+          }
+        }
+      }
       publicStatusSearchCache = new WeakMap();
       invalidateWorkflowEligibilityCache();
     }
@@ -4001,6 +4059,83 @@
     let appData = { ppl: [], kkn: [], ujikom: [], skripsiJudul: [], skripsiSempro: [], sidangAkhir: [], ijazah: [], mahasiswaAktif: [] };
     let activityLog = [];
 
+    function normalizeStoredList(value) {
+      if (Array.isArray(value)) return value;
+      if (!value || typeof value !== 'object') return [];
+      return Object.keys(value).filter(key => /^\d+$/.test(key)).sort((a, b) => Number(a) - Number(b)).map(key => value[key]);
+    }
+
+    function formatActivityTimestamp(value) {
+      const date = new Date(value || Date.now());
+      return Number.isNaN(date.getTime()) ? 'Waktu tidak tersedia' : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(date);
+    }
+
+    async function loadActivityLog(yearId = activeAcademicYear?.id || '') {
+      if (!yearId) return;
+      try {
+        const stored = await apiRequest(`/api/app-state/activity-log?yearId=${encodeURIComponent(yearId)}`);
+        const logs = normalizeStoredList(stored).filter(item => item && typeof item === 'object');
+        activityLogByYear.set(yearId, logs);
+        if (activeAcademicYear?.id === yearId) {
+          activityLog = logs;
+          activityLogYearId = yearId;
+          activityLogLoadFailed = false;
+        }
+        return true;
+      } catch (error) {
+        if (activeAcademicYear?.id === yearId) {
+          if (activityLogYearId !== yearId) activityLog = [];
+          activityLogLoadFailed = true;
+        }
+        console.error('[PundakProdi activity log load]', error);
+        return false;
+      }
+    }
+
+    function recordActivity(entry, module = 'Aplikasi', action = 'Perubahan') {
+      if (!activeAcademicYear?.id) {
+        return loadAcademicYears().then(() => activeAcademicYear?.id ? recordActivity(entry, module, action) : undefined);
+      }
+      const yearId = activeAcademicYear.id;
+      const save = async () => {
+        if (!activityLogByYear.has(yearId) && !await loadActivityLog(yearId)) return;
+        const source = typeof entry === 'string' ? { text: entry } : (entry || {});
+        const now = new Date().toISOString();
+        const log = {
+          ...source,
+          date: now,
+          time: formatActivityTimestamp(now),
+          actor: source.actor || activeProfile.name || (currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi'),
+          module: source.module || module,
+          action: source.action || action,
+          academicYearId: yearId,
+          type: source.type || 'success'
+        };
+        const logs = [log, ...(activityLogByYear.get(yearId) || [])].slice(0, 500);
+        activityLogByYear.set(yearId, logs);
+        if (activeAcademicYear?.id === yearId) {
+          activityLog = logs;
+          activityLogYearId = yearId;
+        }
+        try {
+          await apiRequest(`/api/app-state/activity-log?yearId=${encodeURIComponent(yearId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(logs)
+          });
+        } catch (error) {
+          console.error('[PundakProdi activity log save]', error);
+        }
+        if (currentView === 'pengaturan' && settingsTab === 'activity' && activeAcademicYear?.id === yearId) renderCurrentView(false);
+      };
+      activityLogSaveQueue = activityLogSaveQueue.then(save, save);
+      return activityLogSaveQueue;
+    }
+
+    document.addEventListener('click', event => {
+      const link = event.target.closest?.('a[download]');
+      if (link) recordActivity({ module: 'Ekspor', action: 'Unduh', text: `Mengunduh ${link.download || link.textContent.trim() || 'berkas'}` });
+    }, true);
+
     ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah', 'mahasiswaAktif'].forEach(key => {
       appData[key] = [];
     });
@@ -4023,7 +4158,7 @@
       if (selected) activeProfile = { ...selected };
       updateActiveProfileUI();
 
-      activityLog.unshift({
+      recordActivity({
         time: 'Baru saja',
         actor: role === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi',
         text: `Mengaktifkan sesi ${role === 'kaprodi' ? 'Ketua Program Studi' : 'Staf Administrasi Prodi'} melalui Manajemen Akun`,
@@ -4252,7 +4387,7 @@
         currentRole = account.role;
       }
       updateActiveProfileUI();
-      activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: `Memperbarui data akun ${name}`, type: 'success' });
+      recordActivity({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', module: 'Manajemen Akun', action: 'Edit', text: `Memperbarui data akun ${name}`, type: 'success' });
       closeModal();
       renderCurrentView(false);
       showToast(`Data akun ${name} berhasil diperbarui.`, 'success');
@@ -4280,7 +4415,7 @@
         showToast(error.message, 'error');
         return;
       }
-      activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: `${account.status === 'Aktif' ? 'Mengaktifkan' : 'Menonaktifkan'} akun ${account.name}`, type: 'success' });
+      recordActivity({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', module: 'Manajemen Akun', action: 'Perubahan status', text: `${account.status === 'Aktif' ? 'Mengaktifkan' : 'Menonaktifkan'} akun ${account.name}`, type: 'success' });
       renderCurrentView(false);
       showToast(`Akun ${account.name} berhasil ${account.status === 'Aktif' ? 'diaktifkan' : 'dinonaktifkan'}.`, 'success');
     }
@@ -4308,7 +4443,6 @@
         return;
       }
       accountProfiles.splice(index, 1);
-      activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: `Menghapus akun ${account.name}`, type: 'success' });
       renderCurrentView(false);
       showToast(`Akun ${account.name} berhasil dihapus.`, 'success');
     }
@@ -4384,7 +4518,7 @@
         showToast(error.message, 'error');
         return;
       }
-      activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: `Menambahkan akun ${name} dengan role ${roleLabel}`, type: 'success' });
+      recordActivity({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', module: 'Manajemen Akun', action: 'Tambah', text: `Menambahkan akun ${name} dengan role ${roleLabel}`, type: 'success' });
       closeModal();
       renderCurrentView(false);
       showToast(`Akun ${name} berhasil ditambahkan.`, 'success');
@@ -4447,7 +4581,7 @@
 
     function saveRoleAccessSettings() {
       closeModal();
-      activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: `Memperbarui hak akses role ${currentAccessRole}`, type: 'success' });
+      recordActivity({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', module: 'Manajemen Akun', action: 'Ubah hak akses', text: `Memperbarui hak akses role ${currentAccessRole}`, type: 'success' });
       showToast(`Pengaturan role ${currentAccessRole} berhasil disimpan.`, 'success');
     }
 
@@ -4515,7 +4649,7 @@
         showToast(error.message, 'error');
         return;
       }
-      activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: 'Memperbarui kata sandi akun', type: 'success' });
+      recordActivity({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', module: 'Manajemen Akun', action: 'Ubah kata sandi', text: 'Memperbarui kata sandi akun', type: 'success' });
       openEditProfileModal();
       showToast('Kata sandi berhasil diperbarui.', 'success');
     }
@@ -4546,7 +4680,7 @@
         return;
       }
       updateActiveProfileUI();
-      activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: 'Memperbarui nama, identitas, dan avatar akun', type: 'success' });
+      recordActivity({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', module: 'Manajemen Akun', action: 'Edit profil', text: 'Memperbarui nama, identitas, dan avatar akun', type: 'success' });
       closeModal();
       showToast('Profil akun berhasil diperbarui.', 'success');
     }
@@ -4655,19 +4789,32 @@
     function openDeleteActivityAllConfirm() {
       if (!activityLog.length) { showToast('Tidak ada riwayat aktivitas untuk dihapus.', 'info'); return; }
       openConfirmModal('Hapus Semua Riwayat', `Hapus seluruh ${activityLog.length} aktivitas? Tindakan ini tidak dapat dibatalkan.`, 'Hapus Riwayat', () => {
+        const yearId = activeAcademicYear?.id || '';
+        const previous = activityLog;
         activityLog = [];
-        closeModal();
-        renderCurrentView(false);
-        showToast('Seluruh riwayat aktivitas berhasil dihapus.', 'success');
+        activityLogByYear.set(yearId, activityLog);
+        apiRequest(`/api/app-state/activity-log?yearId=${encodeURIComponent(yearId)}`, { method: 'PUT', body: JSON.stringify(activityLog) })
+          .then(() => { closeModal(); renderCurrentView(false); showToast('Seluruh riwayat aktivitas Tahun Akademik aktif berhasil dihapus.', 'success'); })
+          .catch(error => { activityLog = previous; activityLogByYear.set(yearId, previous); showToast(`Riwayat belum dapat dihapus: ${error.message}`, 'error'); });
       });
     }
 
-    function deleteActivityLog(index) {
+    async function deleteActivityLog(index) {
       if (!activityLog[index]) return;
+      const yearId = activeAcademicYear?.id || '';
+      const previous = [...activityLog];
       activityLog.splice(index, 1);
-      closeModal();
-      renderCurrentView(false);
-      showToast('Riwayat aktivitas berhasil dihapus.', 'success');
+      activityLogByYear.set(yearId, activityLog);
+      try {
+        await apiRequest(`/api/app-state/activity-log?yearId=${encodeURIComponent(yearId)}`, { method: 'PUT', body: JSON.stringify(activityLog) });
+        closeModal();
+        renderCurrentView(false);
+        showToast('Riwayat aktivitas berhasil dihapus.', 'success');
+      } catch (error) {
+        activityLog = previous;
+        activityLogByYear.set(yearId, previous);
+        showToast(`Riwayat belum dapat dihapus: ${error.message}`, 'error');
+      }
     }
 
     async function loginWithCredentials() {
@@ -4700,7 +4847,7 @@
       setStoredSession(account);
       document.getElementById('login-screen').classList.add('hidden');
       updateActiveProfileUI();
-      activityLog.unshift({ time: 'Baru saja', actor: account.roleLabel || 'Pengguna Prodi', text: 'Berhasil masuk ke aplikasi PundakProdi', type: 'success' });
+      recordActivity({ time: 'Baru saja', actor: account.roleLabel || 'Pengguna Prodi', module: 'Autentikasi', action: 'Masuk', text: 'Berhasil masuk ke aplikasi PundakProdi', type: 'success' });
       showLoginSuccessProgress(account);
     }
 
@@ -4733,7 +4880,7 @@
       }
 
       updateActiveProfileUI();
-      activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: 'Memperbarui profil akun aktif', type: 'success' });
+      recordActivity({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', module: 'Manajemen Akun', action: 'Edit profil', text: 'Memperbarui profil akun aktif', type: 'success' });
       showToast('Profil akun aktif berhasil diperbarui.', 'success');
       renderCurrentView(false);
     }
@@ -5365,9 +5512,9 @@
         <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
           <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3"><h3 class="font-display text-sm font-bold text-slate-900">Log Aktivitas</h3><button onclick="openDeleteActivityAllConfirm()" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-100 bg-white text-rose-600 text-[11px] font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus Riwayat</button></div>
           <div class="p-4 space-y-3 max-h-72 overflow-y-auto">
-            ${activityLog.slice(0, 6).map((log, index) => `
-              <div class="flex items-start gap-3"><div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="activity" class="w-4 h-4"></i></div><div class="min-w-0 flex-1"><p class="text-xs text-slate-700 leading-snug">${log.text}</p><p class="text-[11px] text-slate-400 mt-1">${log.actor} • ${log.time}</p></div><button onclick="openDeleteActivityConfirm(${index})" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-rose-100 bg-white text-rose-600 text-[11px] font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Hapus Riwayat</span></button></div>
-            `).join('')}
+            ${activityLogLoadFailed ? '<p class="py-8 text-center text-sm text-rose-600">Log aktivitas belum dapat dimuat. Periksa koneksi lalu buka tab ini kembali.</p>' : activityLog.length ? activityLog.slice(0, 30).map((log, index) => `
+              <div class="flex items-start gap-3"><div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="activity" class="w-4 h-4"></i></div><div class="min-w-0 flex-1"><p class="text-xs text-slate-700 leading-snug">${htmlEscape(log.text || 'Aktivitas tercatat')}</p><p class="mt-1 text-[11px] text-emerald-800">${htmlEscape(log.module || 'Aplikasi')} · ${htmlEscape(log.action || 'Perubahan')}</p><p class="text-[11px] text-slate-400 mt-0.5">${htmlEscape(log.actor || 'Pengguna')} · ${htmlEscape(log.time || formatActivityTimestamp(log.date))}</p></div><button onclick="openDeleteActivityConfirm(${index})" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-rose-100 bg-white text-rose-600 text-[11px] font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Hapus Riwayat</span></button></div>
+            `).join('') : '<p class="py-8 text-center text-sm text-slate-500">Belum ada aktivitas pada Tahun Akademik ini.</p>'}
           </div>
         </section>`;
 
@@ -5413,11 +5560,11 @@
       const trashTab = `
         <section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft">
           <div class="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div><h2 class="text-sm font-bold text-slate-900">Kotak Sampah</h2><p class="mt-1 text-xs text-slate-500">${trashItems.length} data tersimpan</p></div>
+            <div><h2 class="text-sm font-bold text-slate-900">Kotak Sampah</h2><p class="mt-1 text-xs text-slate-500">${trashLoadFailed ? 'Data sampah belum dapat dimuat' : `${trashItems.length} data tersimpan · Tahun Akademik ${htmlEscape(activeAcademicYear?.id || '-')}`}</p></div>
             <button type="button" onclick="confirmEmptyTrash()" ${trashItems.length ? '' : 'disabled'} class="btn-press inline-flex items-center gap-2 self-start rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"><i data-lucide="trash-2" class="h-4 w-4"></i>Kosongkan Sampah</button>
           </div>
           <div class="divide-y divide-slate-100">
-            ${trashItems.length ? trashItems.map(entry => `<div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div class="min-w-0"><p class="truncate text-sm font-semibold text-slate-900">${htmlEscape(entry.name || entry.label)}</p><p class="mt-1 text-xs text-slate-500">${htmlEscape(entry.label)} · Dihapus ${new Date(entry.deletedAt).toLocaleString('id-ID')}</p></div><div class="flex shrink-0 gap-2"><button type="button" onclick="restoreTrashItem('${htmlEscape(entry.id)}')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>Pulihkan</button><button type="button" onclick="permanentlyDeleteTrashItem('${htmlEscape(entry.id)}')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Hapus Permanen</button></div></div>`).join('') : '<p class="px-5 py-10 text-center text-sm text-slate-500">Kotak Sampah kosong.</p>'}
+            ${trashLoadFailed ? '<p class="px-5 py-10 text-center text-sm text-rose-600">Kotak Sampah belum dapat dimuat. Periksa koneksi lalu buka tab ini kembali.</p>' : trashItems.length ? trashItems.map(entry => `<div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div class="min-w-0"><p class="truncate text-sm font-semibold text-slate-900">${htmlEscape(entry.name || entry.label || entry.item?.id || 'Data tanpa nama')}</p><p class="mt-1 text-xs text-slate-600">Asal: ${htmlEscape(entry.sourceModule || entry.label || 'Modul tidak diketahui')} · Dihapus ${htmlEscape(formatActivityTimestamp(entry.deletedAt))}</p><p class="mt-0.5 text-[11px] text-slate-400">${htmlEscape(entry.deletedBy || 'Pengguna')} · TA ${htmlEscape(entry.tahunAkademik || activeAcademicYear?.id || '-')} · ID ${htmlEscape(entry.item?.id || entry.item?.nim || '-')}</p></div><div class="flex shrink-0 gap-2"><button type="button" onclick="restoreTrashItem('${htmlEscape(entry.id)}')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>Pulihkan</button><button type="button" onclick="permanentlyDeleteTrashItem('${htmlEscape(entry.id)}')" class="btn-press inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Hapus Permanen</button></div></div>`).join('') : '<p class="px-5 py-10 text-center text-sm text-slate-500">Kotak Sampah kosong.</p>'}
           </div>
         </section>`;
 
@@ -5615,6 +5762,7 @@
       try {
         await apiRequest('/api/app-state/ipk-rules', { method: 'PUT', body: JSON.stringify(next) });
         ipkRules = next;
+        recordActivity({ module: 'Pengaturan', action: 'Ubah aturan', text: 'Memperbarui aturan predikat IPK' });
         showToast('Aturan IPK berhasil disimpan.', 'success');
         renderCurrentView(false);
       } catch (error) { showToast(error.message, 'error'); }
@@ -5665,6 +5813,7 @@
       try {
         await apiRequest('/api/app-state/document-templates', { method: 'PUT', body: serialized });
         documentSettingsLoaded = true;
+        recordActivity({ module: 'Pengaturan Cetak', action: 'Ubah format', text: `Memperbarui ${section === 'kop' ? 'kop surat' : section === 'attendance' ? 'template daftar hadir' : 'template SK PPL'}` });
         showToast(section === 'kop' ? 'Pengaturan kop berhasil disimpan.' : section === 'attendance' ? 'Template daftar hadir berhasil disimpan.' : 'Template SK PPL berhasil disimpan.', 'success');
       } catch (error) {
         showToast(`Tersimpan di perangkat ini; sinkronisasi server gagal: ${error.message}`, 'warning');
@@ -5698,6 +5847,7 @@
       };
       try {
         campusIdentity = await apiRequest('/api/campus-identity', { method: 'PUT', body: JSON.stringify(payload) });
+        recordActivity({ module: 'Pengaturan', action: 'Ubah identitas', text: `Memperbarui identitas kampus ${payload.name || ''}` });
         showToast('Identitas kampus berhasil disimpan.', 'success');
         renderCurrentView(false);
       } catch (error) {
@@ -5895,6 +6045,7 @@
       };
       try {
         prodiIdentity = await apiRequest('/api/prodi-identity', { method: 'PUT', body: JSON.stringify(payload) });
+        recordActivity({ module: 'Pengaturan', action: 'Ubah identitas', text: `Memperbarui identitas Program Studi ${payload.name || payload.faculty || ''}` });
         prodiIdentity.namaKaprodi = prodiIdentity.namaKaprodi || payload.namaKaprodi;
         prodiIdentity.nidnKaprodi = prodiIdentity.nidnKaprodi || payload.nidnKaprodi;
         prodiIdentity.nuptkKaprodi = prodiIdentity.nuptkKaprodi || payload.nuptkKaprodi;
@@ -5999,15 +6150,21 @@
     }
 
     async function loadTrashItems() {
-      if (trashLoaded) return true;
+      const yearId = activeAcademicYear?.id || '';
+      if (!yearId) return false;
+      if (trashLoaded && trashLoadedYearId === yearId) return true;
       try {
         const stored = await apiRequest('/api/app-state/trash-bin');
-        trashItems = Array.isArray(stored) ? stored : [];
+        trashItems = normalizeStoredList(stored).filter(item => item && typeof item === 'object'
+          && (!item.tahunAkademik || String(item.tahunAkademik) === String(yearId)));
       } catch {
         trashItems = [];
+        trashLoadFailed = true;
         return false;
       }
       trashLoaded = true;
+      trashLoadedYearId = yearId;
+      trashLoadFailed = false;
       return true;
     }
 
@@ -6022,18 +6179,26 @@
       if (!items.length) return;
       if (!await loadTrashItems()) throw new Error('Kotak Sampah belum dapat dimuat.');
       const previous = trashItems;
+      const yearId = activeAcademicYear?.id || '';
       const entries = items.map(item => ({
         id: `TRASH-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         type,
         label,
         dataKey,
-        name: item.nama || item.name || item.nim || item.id || label,
+        sourceKey: dataKey,
+        sourceModule: label,
+        recordId: item.id ?? item.nim ?? '',
+        name: item.nama || item.name || item.examinerName || item.nim || item.nomor || item.id || label,
+        summary: item.nama || item.name || item.examinerName || item.nim || item.nomor || item.id || label,
         item: structuredClone(item),
-        deletedAt: new Date().toISOString()
+        deletedAt: new Date().toISOString(),
+        deletedBy: activeProfile.name || (currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi'),
+        tahunAkademik: yearId
       }));
       trashItems = [...entries, ...trashItems];
       try {
         await saveTrashItems();
+        for (const entry of entries) recordActivity({ module: label, action: 'Hapus', text: `Memindahkan ${entry.name} dari ${label} ke Kotak Sampah` });
       } catch (error) {
         trashItems = previous;
         throw error;
@@ -6043,12 +6208,21 @@
     async function restoreTrashItem(id) {
       const entry = trashItems.find(item => item.id === id);
       if (!entry) return;
+      if (entry.tahunAkademik && String(entry.tahunAkademik) !== String(activeAcademicYear?.id || '')) {
+        showToast('Item sampah berasal dari Tahun Akademik lain.', 'error');
+        return;
+      }
       try {
         if (entry.type === 'workflow') {
+          const workflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
+          if (!workflowKeys.includes(entry.dataKey)) throw new Error('Modul asal pengajuan tidak dikenal.');
+          await loadAcademicWorkflows([entry.dataKey]);
           const records = appData[entry.dataKey] || [];
-          if (!records.some(item => item.id === entry.item.id)) records.push(entry.item);
+          const wasPresent = records.some(item => String(item.id) === String(entry.item.id));
+          if (!wasPresent) records.push(entry.item);
           appData[entry.dataKey] = records;
-          await saveAcademicWorkflows();
+          try { await saveAcademicWorkflows(true); }
+          catch (error) { if (!wasPresent) appData[entry.dataKey] = records.filter(item => String(item.id) !== String(entry.item.id)); throw error; }
         } else if (entry.type === 'account') {
           const password = window.prompt(`Buat kata sandi baru untuk ${entry.item.username} (minimal 6 karakter):`);
           if (!password) return;
@@ -6067,19 +6241,37 @@
           await apiRequest('/api/students', { method: 'POST', body: JSON.stringify(entry.item) });
           await loadMahasiswaFromDatabase();
         } else if (entry.type === 'lecturer') {
-          const { id: ignoredId, ...lecturer } = entry.item;
-          await apiRequest('/api/lecturers', { method: 'POST', body: JSON.stringify(lecturer) });
+          await apiRequest('/api/lecturers', { method: 'POST', body: JSON.stringify(entry.item) });
           await loadLecturersFromDatabase();
         } else if (entry.type === 'instansi') {
-          if (!instansiPpl.some(item => item.id === entry.item.id)) instansiPpl.push(entry.item);
-          await saveInstansiPpl();
+          const wasPresent = instansiPpl.some(item => item.id === entry.item.id);
+          if (!wasPresent) instansiPpl.push(entry.item);
+          try { await saveInstansiPpl(); }
+          catch (error) { if (!wasPresent) instansiPpl = instansiPpl.filter(item => item.id !== entry.item.id); throw error; }
         } else if (entry.type === 'survey') {
           await loadStudentSatisfactionSurveyData();
-          if (!satisfactionSurveyResponses.some(item => item.id === entry.item.id)) satisfactionSurveyResponses.push(entry.item);
-          await saveStudentSatisfactionSurveyData();
-        }
+          const wasPresent = satisfactionSurveyResponses.some(item => item.id === entry.item.id);
+          if (!wasPresent) satisfactionSurveyResponses.push(entry.item);
+          try { await saveStudentSatisfactionSurveyData(true); }
+          catch (error) { if (!wasPresent) satisfactionSurveyResponses = satisfactionSurveyResponses.filter(item => item.id !== entry.item.id); throw error; }
+        } else if (entry.type === 'ujikom-surat-tugas') {
+          await loadSuratMonitoring();
+          const previousMonitoring = suratMonitoring;
+          suratMonitoring = suratMonitoring.filter(item => !(item.kind === 'surat-tugas-dismissed' && String(item.id) === String(entry.item.id)));
+          try { await saveSuratMonitoring(true); }
+          catch (error) { suratMonitoring = previousMonitoring; throw error; }
+        } else if (entry.type === 'persuratan') {
+          await loadSuratMonitoring();
+          const wasPresent = suratMonitoring.some(item => String(item.id) === String(entry.item.id));
+          if (!wasPresent) suratMonitoring.push(entry.item);
+          try { await saveSuratMonitoring(true); }
+          catch (error) { if (!wasPresent) suratMonitoring = suratMonitoring.filter(item => String(item.id) !== String(entry.item.id)); throw error; }
+        } else throw new Error('Jenis data sampah tidak dikenal dan tidak dapat dipulihkan.');
+        const previousTrash = trashItems;
         trashItems = trashItems.filter(item => item.id !== id);
-        await saveTrashItems();
+        try { await saveTrashItems(); }
+        catch (error) { trashItems = previousTrash; throw error; }
+        await recordActivity({ module: entry.sourceModule || entry.label, action: 'Pulihkan', text: `Memulihkan ${entry.name || entry.label} ke ${entry.sourceModule || entry.label}` });
         renderCurrentView(false);
         showToast('Data berhasil dipulihkan.', 'success');
       } catch (error) {
@@ -6095,6 +6287,7 @@
       trashItems = trashItems.filter(item => item.id !== id);
       try {
         await saveTrashItems();
+        await recordActivity({ module: 'Kotak Sampah', action: 'Hapus permanen', text: `Menghapus permanen ${entry.name || entry.label}` });
         renderCurrentView(false);
         showToast('Data dihapus permanen.', 'success');
       } catch (error) {
@@ -6111,6 +6304,7 @@
         trashItems = [];
         try {
           await saveTrashItems();
+          await recordActivity({ module: 'Kotak Sampah', action: 'Kosongkan sampah', text: `Menghapus permanen ${previous.length} item sampah` });
           renderCurrentView(false);
           showToast('Kotak Sampah berhasil dikosongkan.', 'success');
         } catch (error) {
@@ -6126,6 +6320,9 @@
         loadIpkRules().then(() => { if (currentView === 'pengaturan') renderCurrentView(false); });
       }
       renderCurrentView(false);
+      if (tab === 'activity') loadActivityLog().then(() => {
+        if (currentView === 'pengaturan' && settingsTab === 'activity') renderCurrentView(false);
+      });
       if (tab === 'trash') loadTrashItems().then(() => {
         if (currentView === 'pengaturan' && settingsTab === 'trash') renderCurrentView(false);
       });
@@ -6211,6 +6408,8 @@
     async function updateLecturerStatus(id, statusCode) {
       try {
         await apiRequest(`/api/lecturers/${id}/status`, { method: 'PATCH', body: JSON.stringify({ statusCode }) });
+        const lecturer = lecturers.find(item => item.id === id);
+        recordActivity({ module: 'Data Dosen', action: 'Perubahan status', text: `Mengubah status dosen ${lecturer?.name || id} menjadi ${lecturerStatusMap[statusCode]}` });
         await loadLecturersFromDatabase();
         renderCurrentView(false);
         showToast(`Status dosen diperbarui menjadi ${lecturerStatusMap[statusCode]}.`, 'success');
@@ -6258,6 +6457,7 @@
 
       try {
         await apiRequest(id ? `/api/lecturers/${id}` : '/api/lecturers', { method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+        recordActivity({ module: 'Data Dosen', action: id ? 'Edit' : 'Tambah', text: `${id ? 'Memperbarui' : 'Menambahkan'} data dosen ${payload.name}` });
         await loadLecturersFromDatabase();
         closeModal();
         renderCurrentView(false);
@@ -6470,8 +6670,11 @@
       renderAcademicYearSwitcher();
       await Promise.all([
         loadAcademicWorkflows(), loadMahasiswaFromDatabase(), loadStudentSatisfactionSurveyData(),
-        loadSuratMonitoring(), loadUjikomGelombangSettings(), loadSemproGelombangSettings(), loadSidangAkhirGelombangSettings(), loadIpkRules()
+        loadSuratMonitoring(), loadUjikomGelombangSettings(), loadSemproGelombangSettings(), loadSidangAkhirGelombangSettings(), loadIpkRules(), loadActivityLog(selected.id)
       ]);
+      trashLoaded = false;
+      trashLoadedYearId = '';
+      if (currentView === 'pengaturan' && settingsTab === 'trash') await loadTrashItems();
       renderCurrentView(false);
       showToast(`Konteks data ${selected.id} (${selected.status}) aktif.`, 'success');
     }
@@ -6927,7 +7130,7 @@
       }
       try {
         await saveInstansiPpl();
-        activityLog.unshift({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', text: `${editId ? 'Memperbarui' : 'Menambahkan'} instansi PPL ${nama}`, type: 'success' });
+        recordActivity({ time: 'Baru saja', actor: currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi', module: 'Instansi PPL', action: editId ? 'Edit' : 'Tambah', text: `${editId ? 'Memperbarui' : 'Menambahkan'} instansi PPL ${nama}`, type: 'success' });
         closeModal();
         renderCurrentView(false);
         showToast(editId ? 'Instansi berhasil diperbarui.' : 'Instansi berhasil ditambahkan.', 'success');
@@ -7146,6 +7349,76 @@
       const tableWrap = template.content.querySelector('.overflow-x-auto');
       if (tableWrap) tableWrap.before(document.createRange().createContextualFragment(renderModuleFilterPanel(dataKey, records)));
       return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
+    }
+
+    function getServiceSelection(dataKey) {
+      if (!(selectedServiceIds[dataKey] instanceof Set)) selectedServiceIds[dataKey] = new Set();
+      return selectedServiceIds[dataKey];
+    }
+
+    function toggleServiceSelection(dataKey, itemId, checked) {
+      const selection = getServiceSelection(dataKey);
+      checked ? selection.add(String(itemId)) : selection.delete(String(itemId));
+      renderCurrentView(false);
+    }
+
+    function toggleAllServiceSelection(dataKey, checked) {
+      const selection = getServiceSelection(dataKey);
+      getFilteredWorkflowRecords(dataKey).forEach(item => checked ? selection.add(String(item.id)) : selection.delete(String(item.id)));
+      renderCurrentView(false);
+    }
+
+    function clearServiceSelection(dataKey) {
+      getServiceSelection(dataKey).clear();
+      renderCurrentView(false);
+    }
+
+    function openBulkDeleteServiceConfirm(dataKey) {
+      const labels = { ppl: 'Pengajuan PPL', kkn: 'Pengajuan KKN', ujikom: 'Pengajuan Uji Komprehensif', skripsiJudul: 'Pengajuan Judul', skripsiSempro: 'Pengajuan Sempro', sidangAkhir: 'Pengajuan Sidang Akhir' };
+      const label = labels[dataKey];
+      const selection = getServiceSelection(dataKey);
+      const items = (appData[dataKey] || []).filter(item => selection.has(String(item.id)));
+      if (!label || !items.length) return;
+      if (items.some(item => !guardWorkflowRecordMutation(dataKey, item.id, 'menghapus'))) return;
+      openConfirmModal('Hapus Data Terpilih', `Pindahkan ${items.length} data ${label} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Hapus Terpilih', async () => {
+        const previous = appData[dataKey];
+        try { await moveItemsToTrash('workflow', label, items, dataKey); }
+        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
+        const removedIds = new Set(items.map(item => String(item.id)));
+        appData[dataKey] = previous.filter(item => !removedIds.has(String(item.id)));
+        try {
+          await saveAcademicWorkflows();
+          selection.clear();
+          renderCurrentView(false);
+          showToast(`${items.length} data ${label} dipindahkan ke Kotak Sampah.`, 'success');
+        } catch (error) {
+          appData[dataKey] = previous;
+          renderCurrentView(false);
+          showToast(error.message, 'error');
+        }
+      });
+    }
+
+    function openDeleteSkripsiJudulConfirm(itemId) {
+      const item = (appData.skripsiJudul || []).find(record => String(record.id) === String(itemId));
+      if (!item || !guardWorkflowRecordMutation('skripsiJudul', itemId, 'menghapus')) return;
+      openConfirmModal('Hapus Pengajuan Judul', `Pindahkan pengajuan judul ${item.nama || item.nim} ke Kotak Sampah?`, 'Hapus', async () => {
+        if (!guardWorkflowRecordMutation('skripsiJudul', itemId, 'menghapus')) return;
+        try { await moveItemsToTrash('workflow', 'Pengajuan Judul', [item], 'skripsiJudul'); }
+        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
+        const previous = appData.skripsiJudul;
+        appData.skripsiJudul = previous.filter(record => String(record.id) !== String(itemId));
+        try {
+          await saveAcademicWorkflows();
+          getServiceSelection('skripsiJudul').delete(String(itemId));
+          renderCurrentView(false);
+          showToast('Pengajuan Judul dipindahkan ke Kotak Sampah.', 'success');
+        } catch (error) {
+          appData.skripsiJudul = previous;
+          renderCurrentView(false);
+          showToast(error.message, 'error');
+        }
+      });
     }
 
     // -------------------------------------------------------------------------
@@ -8641,6 +8914,8 @@
       if (!record) return;
       openConfirmModal('Hapus Formulir Ijazah', `Hapus permohonan ${record.namaLengkap || record.nama || record.nim} pada Tahun Akademik ${record.academicYearId || activeAcademicYear?.id || '-'}?`, 'Hapus', async () => {
         const previous = [...(appData.ijazah || [])];
+        try { await moveItemsToTrash('workflow', 'Formulir Ijazah', [record], 'ijazah'); }
+        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         appData.ijazah = previous.filter(item => String(item.id) !== String(recordId));
         try {
           await saveAcademicWorkflows();
@@ -8668,6 +8943,8 @@
       openConfirmModal('Hapus Formulir Ijazah Terpilih', `Hapus ${count} permohonan pada Tahun Akademik aktif?`, 'Hapus Terpilih', async () => {
         const previous = [...(appData.ijazah || [])];
         const deletedIds = new Set(selectedFormulirIjazahIds);
+        try { await moveItemsToTrash('workflow', 'Formulir Ijazah', previous.filter(record => deletedIds.has(String(record.id))), 'ijazah'); }
+        catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         appData.ijazah = previous.filter(record => !deletedIds.has(String(record.id)));
         try {
           await saveAcademicWorkflows();

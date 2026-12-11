@@ -231,7 +231,7 @@ async function initializeDatabase() {
     await run(`INSERT OR IGNORE INTO students_by_year (academic_year_id, nim, name, data_json)
       VALUES (?, ?, ?, ?)`, [activeYear.id, student.nim, student.name, student.data_json]);
   }
-  const scopedStateKeys = ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'trash-bin'];
+  const scopedStateKeys = ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'trash-bin', 'activity-log'];
   for (const key of scopedStateKeys) {
     const legacy = await get('SELECT value FROM app_state WHERE key = ?', [key]);
     const scoped = await get('SELECT value FROM app_state WHERE key = ?', [`${key}:${activeYear.id}`]);
@@ -638,10 +638,52 @@ app.delete('/api/students/:nim', async (req, res) => {
   const yearId = requestedAcademicYearId(req);
   const nim = String(req.params.nim || '').trim();
   if (!yearId) return res.status(400).json({ message: 'Tahun akademik wajib dipilih.' });
-  const current = await get('SELECT nim FROM students_by_year WHERE academic_year_id = ? AND nim = ?', [yearId, nim]);
-  if (!current) return res.status(404).json({ message: 'Mahasiswa tidak ditemukan.' });
-  await run('DELETE FROM students_by_year WHERE academic_year_id=? AND nim=?', [yearId, nim]);
-  res.json({ ok: true });
+  try {
+    await run('BEGIN IMMEDIATE');
+    const current = await get('SELECT nim, name, data_json FROM students_by_year WHERE academic_year_id = ? AND nim = ?', [yearId, nim]);
+    if (!current) {
+      await run('ROLLBACK');
+      return res.status(404).json({ message: 'Mahasiswa tidak ditemukan.' });
+    }
+    let student = {};
+    try { student = JSON.parse(current.data_json || '{}'); } catch {}
+    student = { ...student, nim: current.nim, nama: current.name || student.nama || '' };
+    const trashKey = `trash-bin:${yearId}`;
+    const storedTrash = await get('SELECT value FROM app_state WHERE key = ?', [trashKey]);
+    let trashItems = [];
+    if (storedTrash) {
+      try {
+        const parsed = JSON.parse(storedTrash.value);
+        trashItems = Array.isArray(parsed) ? parsed : parsed && typeof parsed === 'object'
+          ? Object.keys(parsed).filter(key => /^\d+$/.test(key)).sort((a, b) => Number(a) - Number(b)).map(key => parsed[key])
+          : [];
+      } catch {}
+    }
+    if (!trashItems.some(item => item.type === 'student' && String(item.recordId || item.item?.nim) === nim)) {
+      trashItems.unshift({
+        id: `TRASH-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        type: 'student',
+        label: 'Data Mahasiswa',
+        sourceModule: 'Data Mahasiswa',
+        sourceKey: 'students',
+        recordId: nim,
+        name: student.nama || nim,
+        summary: `${student.nama || nim} (${nim})`,
+        item: student,
+        deletedAt: new Date().toISOString(),
+        deletedBy: 'Pengguna Prodi',
+        tahunAkademik: yearId
+      });
+    }
+    await run('DELETE FROM students_by_year WHERE academic_year_id=? AND nim=?', [yearId, nim]);
+    await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [trashKey, JSON.stringify(trashItems)]);
+    await run('COMMIT');
+    res.json({ ok: true });
+  } catch (error) {
+    try { await run('ROLLBACK'); } catch {}
+    res.status(500).json({ message: 'Gagal menghapus mahasiswa ke Kotak Sampah.', error: error.message });
+  }
 });
 
 const lecturerStatusMap = {
@@ -950,9 +992,13 @@ function normalizeLecturer(body) {
 app.post('/api/lecturers', async (req, res) => {
   try {
     const lecturer = normalizeLecturer(req.body);
-    const result = await run(`INSERT INTO lecturers (nip, name, gender, nidn, nuptk, phone, email, status_code, status_description)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [lecturer.nip, lecturer.name, lecturer.gender, lecturer.nidn, lecturer.nuptk, lecturer.phone, lecturer.email, lecturer.statusCode, lecturer.statusDescription]);
-    const row = await get('SELECT * FROM lecturers WHERE id = ?', [result.id]);
+    const restoredId = Number.isSafeInteger(Number(req.body.id)) && Number(req.body.id) > 0 ? Number(req.body.id) : null;
+    const result = restoredId
+      ? await run(`INSERT INTO lecturers (id, nip, name, gender, nidn, nuptk, phone, email, status_code, status_description)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [restoredId, lecturer.nip, lecturer.name, lecturer.gender, lecturer.nidn, lecturer.nuptk, lecturer.phone, lecturer.email, lecturer.statusCode, lecturer.statusDescription])
+      : await run(`INSERT INTO lecturers (nip, name, gender, nidn, nuptk, phone, email, status_code, status_description)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [lecturer.nip, lecturer.name, lecturer.gender, lecturer.nidn, lecturer.nuptk, lecturer.phone, lecturer.email, lecturer.statusCode, lecturer.statusDescription]);
+    const row = await get('SELECT * FROM lecturers WHERE id = ?', [restoredId || result.id]);
     res.status(201).json({ id: row.id, ...lecturer });
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -1019,7 +1065,8 @@ app.get('/api/app-state/:key', async (req, res) => {
     const allowedWorkflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
     const requestedKeys = String(req.query.keys || '').split(',').filter(key => allowedWorkflowKeys.includes(key));
     if (!requestedKeys.length) {
-      res.json(value && typeof value === 'object' ? value : {});
+      const listStateKeys = new Set(['student-satisfaction-surveys', 'persuratan-monitoring', 'trash-bin', 'activity-log']);
+      res.json(value && typeof value === 'object' ? value : listStateKeys.has(req.params.key) ? [] : {});
       return;
     }
     res.json(value && typeof value === 'object'
@@ -1035,6 +1082,12 @@ app.put('/api/app-state/:key', async (req, res) => {
   try {
     const key = resolveAppStateKey(req);
     if (!key) return res.status(400).json({ message: 'Tahun akademik untuk state ini tidak valid.' });
+    if (req.params.key !== 'academic-workflows') {
+      await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [key, JSON.stringify(req.body ?? null)]);
+      res.json({ ok: true });
+      return;
+    }
     const existingRow = await get('SELECT value FROM app_state WHERE key = ?', [key]);
     let existingValue = {};
     if (existingRow) {
@@ -1061,7 +1114,7 @@ app.put('/api/app-state/:key', async (req, res) => {
 
 const yearScopedAppStateKeys = new Set([
   'academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring',
-  'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin'
+  'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin', 'activity-log'
 ]);
 
 function resolveAppStateKey(req) {
