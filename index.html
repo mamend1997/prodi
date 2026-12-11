@@ -4081,10 +4081,16 @@
       if (!('BroadcastChannel' in window) || academicWorkflowSyncChannel) return;
       academicWorkflowSyncChannel = new BroadcastChannel('pundakprodi-academic-workflows');
       academicWorkflowSyncChannel.addEventListener('message', async event => {
-        if (isPublicPortalUrl()) return;
         const message = event.data || {};
         if (message.type !== 'academic-workflows-updated' || message.yearId !== activeAcademicYear?.id) return;
         const keys = Array.isArray(message.keys) ? message.keys : [];
+        if (isPublicPortalUrl()) {
+          const publicDataKey = document.body.dataset.publicStatusDataKey;
+          if (!publicDataKey || !keys.includes(publicDataKey)) return;
+          await loadAcademicWorkflows([publicDataKey]);
+          if (/^\/portal-status\//i.test(location.pathname)) renderPublicStatusPage(publicDataKey, true);
+          return;
+        }
         const activeKeys = getWorkflowViewKeys(currentView);
         const relevantKeys = keys.filter(key => activeKeys.includes(key));
         if (!relevantKeys.length) return;
@@ -4196,7 +4202,7 @@
     async function savePublicAcademicWorkflowChanges(dataKeys) {
       const changedKeys = [...new Set((dataKeys || []).filter(key => Array.isArray(appData[key])) )];
       if (!changedKeys.length) return;
-      const payload = { __changedKeys: changedKeys };
+      const payload = { __mergeKeys: changedKeys };
       changedKeys.forEach(key => {
         payload[key] = appData[key] || [];
       });
@@ -6525,10 +6531,11 @@
         return;
       }
       const previousTrash = [...trashItems];
-      trashItems = trashItems.filter(item => item.id !== id);
+      let previousWorkflowRecords = null;
       renderCurrentView(false);
       try {
         if (entry.type === 'workflow') {
+          previousWorkflowRecords = [...(appData[entry.dataKey] || [])];
           const workflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
           if (!workflowKeys.includes(entry.dataKey)) throw new Error('Modul asal pengajuan tidak dikenal.');
           await loadAcademicWorkflows([entry.dataKey]);
@@ -6601,8 +6608,14 @@
           try { await saveSuratMonitoring(true); }
           catch (error) { if (!wasPresent) suratMonitoring = suratMonitoring.filter(item => String(item.id) !== String(entry.item.id)); throw error; }
         } else throw new Error('Jenis data sampah tidak dikenal dan tidak dapat dipulihkan.');
+        trashItems = trashItems.filter(item => item.id !== id);
         try { await saveTrashItems(); }
-        catch (error) { trashItems = previousTrash; renderCurrentView(false); throw error; }
+        catch (error) {
+          if (entry.type === 'workflow') appData[entry.dataKey] = previousWorkflowRecords;
+          trashItems = previousTrash;
+          renderCurrentView(false);
+          throw error;
+        }
         await recordActivity({ module: entry.sourceModule || entry.label, action: 'Pulihkan', text: `Memulihkan ${entry.name || entry.label} ke ${entry.sourceModule || entry.label}` });
         publishAcademicWorkflowUpdate(entry.type === 'workflow' ? [entry.dataKey] : []);
         renderCurrentView(false);
@@ -7717,6 +7730,7 @@
       if (items.some(item => !guardWorkflowRecordMutation(dataKey, item.id, 'menghapus'))) return;
       openConfirmModal('Hapus Data Terpilih', `Pindahkan ${items.length} data ${label} ke Kotak Sampah pada Tahun Akademik aktif?`, 'Hapus Terpilih', async () => {
         const previous = appData[dataKey];
+        const previousTrash = [...trashItems];
         try { await moveItemsToTrash('workflow', label, items, dataKey); }
         catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         const removedIds = new Set(items.map(item => String(item.id)));
@@ -7729,6 +7743,8 @@
           showToast(`${items.length} data ${label} dipindahkan ke Kotak Sampah.`, 'success');
         } catch (error) {
           appData[dataKey] = previous;
+          trashItems = previousTrash;
+          try { await saveTrashItems(); } catch {}
           renderCurrentView(false);
           showToast(error.message, 'error');
         }
@@ -11446,17 +11462,20 @@
       }
       mergePublicIjazahKelengkapan(record, eligibleStudent, kelengkapan);
       setPublicSubmitLoading('public-ijazah-kelengkapan-form', true);
-      showPublicSubmissionSuccess('ijazah', record);
-      document.getElementById('public-ijazah-kelengkapan-form')?.reset();
-      publicIjazahKelengkapanFiles = {};
-      publicIjazahStudentSignature = '';
-      const signaturePreview = document.getElementById('public-kelengkapan-signature-preview');
-      if (signaturePreview) signaturePreview.innerHTML = '<p class="py-3 text-center text-xs text-slate-500">Tanda tangan belum diisi.</p>';
-      savePublicAcademicWorkflowChanges(['ijazah']).catch(error => {
+      try {
+        await savePublicAcademicWorkflowChanges(['ijazah']);
+        showPublicSubmissionSuccess('ijazah', record);
+        document.getElementById('public-ijazah-kelengkapan-form')?.reset();
+        publicIjazahKelengkapanFiles = {};
+        publicIjazahStudentSignature = '';
+        const signaturePreview = document.getElementById('public-kelengkapan-signature-preview');
+        if (signaturePreview) signaturePreview.innerHTML = '<p class="py-3 text-center text-xs text-slate-500">Tanda tangan belum diisi.</p>';
+      } catch (error) {
         if (createdRecord) appData.ijazah = (appData.ijazah || []).filter(item => item !== record);
         else if (previousRecord && record) Object.assign(record, previousRecord);
-        showToast(`Kelengkapan disimpan sementara, tetapi sinkronisasi gagal: ${error.message}`, 'error');
-      });
+        setPublicSubmitLoading('public-ijazah-kelengkapan-form', false);
+        showToast(`Kelengkapan belum dapat dikirim: ${error.message}`, 'error');
+      }
     }
 
     let pplIdentityMatches = {};
@@ -12043,25 +12062,27 @@
         mergeUjikomIjazahRecord(nim, nama, data.ijazah, item.id);
       }
       setPublicSubmitLoading('public-workflow-form', true);
-      if (dataKey === 'skripsiSempro') semproPaymentProofDraft = null;
-      if (dataKey === 'ujikom') {
-        publicUjikomIjazahFormOpen = false;
-        publicUjikomIjazahFiles = {};
-        publicUjikomIjazahFileReads = {};
-      }
-      if (dataKey === 'sidangAkhir') {
-        sidangAkhirFilesByTarget.public = {};
-        sidangAkhirFileReadsByTarget.public = {};
-      }
-      localStorage.removeItem(getGenericPublicDraftKey(dataKey));
-      if (revisionRecordId) sessionStorage.removeItem('pundakprodi-judul-revision-handoff');
-      showPublicSubmissionSuccess(dataKey, item);
-
       const changedKeys = dataKey === 'ujikom' ? ['ujikom', 'ijazah'] : [dataKey];
-      savePublicAcademicWorkflowChanges(changedKeys).catch(error => {
+      try {
+        await savePublicAcademicWorkflowChanges(changedKeys);
+        if (dataKey === 'skripsiSempro') semproPaymentProofDraft = null;
+        if (dataKey === 'ujikom') {
+          publicUjikomIjazahFormOpen = false;
+          publicUjikomIjazahFiles = {};
+          publicUjikomIjazahFileReads = {};
+        }
+        if (dataKey === 'sidangAkhir') {
+          sidangAkhirFilesByTarget.public = {};
+          sidangAkhirFileReadsByTarget.public = {};
+        }
+        localStorage.removeItem(getGenericPublicDraftKey(dataKey));
+        if (revisionRecordId) sessionStorage.removeItem('pundakprodi-judul-revision-handoff');
+        showPublicSubmissionSuccess(dataKey, item);
+      } catch (error) {
         if (existing.state !== 'retry') appData[dataKey] = appData[dataKey].filter(record => record !== item);
-        showToast(`Pengajuan disimpan sementara, tetapi sinkronisasi gagal: ${error.message}`, 'error');
-      });
+        setPublicSubmitLoading('public-workflow-form', false);
+        showToast(`Pengajuan belum dapat dikirim: ${error.message}`, 'error');
+      }
     }
 
     function saveKknPublicDraft() {
@@ -12122,13 +12143,16 @@
         appendPortalStatusHistory(item, item.status, nama, '', submission.state === 'retry' ? 'Pengajuan ulang setelah revisi' : 'Pengajuan awal');
         if (submission.state !== 'retry') appData.kkn.unshift(item);
         setPublicSubmitLoading('kkn-public-form', true);
-        kknPaymentProofDraft = null;
-        localStorage.removeItem(getKknDraftKey());
-        showPublicSubmissionSuccess('kkn', item);
-        savePublicAcademicWorkflowChanges(['kkn']).catch(error => {
+        try {
+          await savePublicAcademicWorkflowChanges(['kkn']);
+          kknPaymentProofDraft = null;
+          localStorage.removeItem(getKknDraftKey());
+          showPublicSubmissionSuccess('kkn', item);
+        } catch (error) {
           if (submission.state !== 'retry') appData.kkn = appData.kkn.filter(record => record !== item);
-          showToast(`Pengajuan disimpan sementara, tetapi sinkronisasi gagal: ${error.message}`, 'error');
-        });
+          setPublicSubmitLoading('kkn-public-form', false);
+          showToast(`Pengajuan belum dapat dikirim: ${error.message}`, 'error');
+        }
       };
       await save();
     }
@@ -12431,6 +12455,8 @@
       if (!guardWorkflowRecordMutation('kkn', itemId, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan KKN', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
         if (!guardWorkflowRecordMutation('kkn', itemId, 'menghapus')) return;
+        const previousRecords = [...appData.kkn];
+        const previousTrash = [...trashItems];
         try { await moveItemsToTrash('workflow', 'Pengajuan KKN', [item], 'kkn'); }
         catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         appData.kkn = appData.kkn.filter(record => record.id !== itemId);
@@ -12438,7 +12464,13 @@
           await saveAcademicWorkflows();
           renderCurrentView(false);
           showToast('Pengajuan KKN berhasil dihapus.', 'success');
-        } catch (error) { showToast(error.message, 'error'); }
+        } catch (error) {
+          appData.kkn = previousRecords;
+          trashItems = previousTrash;
+          try { await saveTrashItems(); } catch {}
+          renderCurrentView(false);
+          showToast(error.message, 'error');
+        }
       });
     }
 
@@ -12680,6 +12712,8 @@
       if (!guardWorkflowRecordMutation('skripsiSempro', itemId, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan Sempro', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
         if (!guardWorkflowRecordMutation('skripsiSempro', itemId, 'menghapus')) return;
+        const previousRecords = [...appData.skripsiSempro];
+        const previousTrash = [...trashItems];
         try { await moveItemsToTrash('workflow', 'Pengajuan Sempro', [item], 'skripsiSempro'); }
         catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         appData.skripsiSempro = appData.skripsiSempro.filter(record => record.id !== itemId);
@@ -12687,7 +12721,13 @@
           await saveAcademicWorkflows();
           renderCurrentView(false);
           showToast('Pengajuan Sempro berhasil dihapus.', 'success');
-        } catch (error) { showToast(error.message, 'error'); }
+        } catch (error) {
+          appData.skripsiSempro = previousRecords;
+          trashItems = previousTrash;
+          try { await saveTrashItems(); } catch {}
+          renderCurrentView(false);
+          showToast(error.message, 'error');
+        }
       });
     }
 
@@ -13579,6 +13619,8 @@
       if (!guardWorkflowRecordMutation('sidangAkhir', itemId, 'menghapus')) return;
       openConfirmModal('Hapus Pengajuan Sidang Akhir', `Hapus pengajuan ${item.nama} (${item.nim})?`, 'Hapus', async () => {
         if (!guardWorkflowRecordMutation('sidangAkhir', itemId, 'menghapus')) return;
+        const previousRecords = [...appData.sidangAkhir];
+        const previousTrash = [...trashItems];
         try { await moveItemsToTrash('workflow', 'Pengajuan Sidang Akhir', [item], 'sidangAkhir'); }
         catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
         appData.sidangAkhir = appData.sidangAkhir.filter(record => record.id !== itemId);
@@ -13586,7 +13628,13 @@
           await saveAcademicWorkflows();
           renderCurrentView(false);
           showToast('Pengajuan Sidang Akhir berhasil dihapus.', 'success');
-        } catch (error) { showToast(error.message, 'error'); }
+        } catch (error) {
+          appData.sidangAkhir = previousRecords;
+          trashItems = previousTrash;
+          try { await saveTrashItems(); } catch {}
+          renderCurrentView(false);
+          showToast(error.message, 'error');
+        }
       });
     }
 
@@ -20866,8 +20914,6 @@
       else if (serviceKey === 'skripsiSempro') Object.assign(item, { judul: semproEligibility.title, gelombang: publicSemproGelombang, pembimbing1: publicSemproPembimbing1, pembimbing2: publicSemproPembimbing2, buktiPembayaran: publicBuktiPembayaranPayload.data, verificationValid: false, penguji1: item.penguji1 || '', penguji2: item.penguji2 || '', berkas: { ...(item.berkas || {}), buktiPembayaran: publicBuktiPembayaranPayload } });
       else if (serviceKey === 'sidangAkhir') Object.assign(item, { judul: sidangAkhirEligibility.title, gelombang: String(document.getElementById('public-sidang-sidang-gelombang')?.value || '').trim(), pembimbing1: sidangAkhirEligibility.pembimbing1, pembimbing2: sidangAkhirEligibility.pembimbing2, sksLulus: 0, ipk: 0, jadwalSidang: '', ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { ...(sidangAkhirBerkas || {}), buktiPembayaran: publicBuktiPembayaranPayload } });
       else Object.assign(item, { judul: valueOrDefault('public-judul', 'Belum Diisi'), pembimbing1: 'Belum Ditentukan', pembimbing2: '', sksLulus: 0, ipk: 0, jadwalSidang: valueOrDefault('public-periode', ''), ruangan: '', ketuaPenguji: '', anggotaPenguji: '', berkas: { accSidang: false, bebasPustaka: false, bebasKeuangan: false, bebasPlagiasi: false } });
-      revokePublicBuktiPembayaranPreview();
-      publicBuktiPembayaran = null;
 
       if (retryRecord) {
         const history = [...getPortalStatusHistory(retryRecord, serviceKey)];
@@ -20881,11 +20927,15 @@
         appData[serviceKey].unshift(item);
       }
       try {
-        await saveAcademicWorkflows();
+        await savePublicAcademicWorkflowChanges([serviceKey]);
+        revokePublicBuktiPembayaranPreview();
+        publicBuktiPembayaran = null;
         clearPublicDraft(serviceKey, window.location.pathname);
         activityLog.unshift({ time: 'Baru saja', actor: 'Mahasiswa', text: `${retryRecord ? 'Mengirim ulang' : 'Mengirim'} pengajuan mandiri ${publicServiceNames[serviceKey]} atas nama ${nama}`, type: 'success' });
         showPublicSubmissionSuccess(serviceKey, retryRecord || item);
-      } catch (error) { showToast(error.message, 'error'); }
+      } catch (error) {
+        showToast(`Pengajuan belum dapat dikirim: ${error.message}`, 'error');
+      }
     }
 
   </script>

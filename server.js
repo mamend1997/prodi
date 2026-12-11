@@ -827,6 +827,8 @@ app.get('/api/public/dpa/requests', async (req, res) => {
   }
 });
 
+const dpaDecisionLocks = new Map();
+
 app.post('/api/public/dpa/requests/:id/decision', async (req, res) => {
   const session = await getDpaSession(req);
   if (!session) return res.status(401).json({ message: 'Sesi DPA tidak berlaku. Silakan masuk kembali.' });
@@ -836,6 +838,12 @@ app.post('/api/public/dpa/requests/:id/decision', async (req, res) => {
   if (!['approve', 'revision'].includes(action)) return res.status(400).json({ message: 'Aksi DPA tidak valid.' });
   if (!Number.isInteger(proposalIndex) || proposalIndex < 0) return res.status(400).json({ message: 'Pilih usulan judul yang akan diproses.' });
   if (action === 'revision' && !note) return res.status(400).json({ message: 'Catatan revisi wajib diisi.' });
+  const lockKey = `${session.academicYearId}:${req.params.id}`;
+  const previousLock = dpaDecisionLocks.get(lockKey) || Promise.resolve();
+  let releaseLock;
+  const currentLock = new Promise(resolve => { releaseLock = resolve; });
+  dpaDecisionLocks.set(lockKey, currentLock);
+  await previousLock;
   try {
     const stateKey = `academic-workflows:${session.academicYearId}`;
     const state = await get('SELECT value FROM app_state WHERE key = ?', [stateKey]);
@@ -893,6 +901,9 @@ app.post('/api/public/dpa/requests/:id/decision', async (req, res) => {
     res.json({ request: publicDpaRequest(item) });
   } catch (error) {
     res.status(500).json({ message: 'Gagal menyimpan keputusan DPA.', error: error.message });
+  } finally {
+    releaseLock?.();
+    if (dpaDecisionLocks.get(lockKey) === currentLock) dpaDecisionLocks.delete(lockKey);
   }
 });
 app.get('/api/campus-identity', async (req, res) => {
@@ -1093,6 +1104,58 @@ app.get('/api/app-state/:key', async (req, res) => {
   }
 });
 
+function extractMaxJpegProof(value) {
+  if (typeof value === 'string') {
+    if (/^data:image\/jpe?g;base64,/i.test(value)) return value;
+    if (/^\/9j\//i.test(value)) return `data:image/jpeg;base64,${value}`;
+  } else if (value && typeof value === 'object') {
+    return extractMaxJpegProof(value.data || value.dataUrl || value.dataURL || value.base64 || value.url || '');
+  }
+  return '';
+}
+
+function validateWorkflowProofs(records) {
+  if (!Array.isArray(records)) return null;
+  for (const record of records) {
+    const candidates = [];
+    const visit = (value, keyName = '') => {
+      if (!value || typeof value !== 'object') return;
+      if (Array.isArray(value)) { value.forEach(item => visit(item, keyName)); return; }
+      Object.entries(value).forEach(([key, child]) => {
+        if (/bukti/i.test(key) && (typeof child === 'string' || (child && typeof child === 'object'))) candidates.push(child);
+        if (child && typeof child === 'object') visit(child, `${keyName}.${key}`);
+      });
+    };
+    visit(record);
+    for (const candidate of candidates) {
+      if (candidate == null || candidate === '' || candidate === false) continue;
+      const proof = extractMaxJpegProof(candidate);
+      if (!proof) return 'Bukti pembayaran harus berupa gambar JPG/JPEG.';
+      const base64 = proof.includes(',') ? proof.split(',')[1] : proof;
+      const estimatedBytes = Math.ceil((base64.length * 3) / 4);
+      if (estimatedBytes > 500 * 1024) return 'Ukuran bukti pembayaran maksimal 500 KB.';
+    }
+  }
+  return null;
+}
+
+function mergeWorkflowRecordArrays(existingRecords, incomingRecords) {
+  const existing = Array.isArray(existingRecords) ? existingRecords : [];
+  const incoming = Array.isArray(incomingRecords) ? incomingRecords : [];
+  const existingById = new Map(existing.map(record => [String(record?.id || ''), record]).filter(([id]) => id));
+  incoming.forEach(record => {
+    const id = String(record?.id || '');
+    if (id) existingById.set(id, record);
+  });
+  const incomingIds = new Set(incoming.map(record => String(record?.id || '')).filter(Boolean));
+  const merged = incoming.slice();
+  existing.forEach(record => {
+    const id = String(record?.id || '');
+    if (id && !incomingIds.has(id)) merged.push(record);
+  });
+  return merged;
+}
+
 app.put('/api/app-state/:key', async (req, res) => {
   try {
     const key = resolveAppStateKey(req);
@@ -1107,14 +1170,34 @@ app.put('/api/app-state/:key', async (req, res) => {
     const workflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
     const requestedChanges = Array.isArray(incomingValue.__changedKeys)
       ? incomingValue.__changedKeys.filter(changedKey => workflowKeys.includes(changedKey))
-      : workflowKeys;
+      : Array.isArray(incomingValue.__mergeKeys)
+        ? incomingValue.__mergeKeys.filter(changedKey => workflowKeys.includes(changedKey))
+        : workflowKeys;
+    const mergeKeys = new Set(Array.isArray(incomingValue.__mergeKeys)
+      ? incomingValue.__mergeKeys.filter(changedKey => workflowKeys.includes(changedKey))
+      : []);
+    let existingWorkflow = {};
+    if (mergeKeys.size) {
+      const existingState = await get('SELECT value FROM app_state WHERE key = ?', [key]);
+      try { existingWorkflow = JSON.parse(existingState?.value || '{}'); } catch { existingWorkflow = {}; }
+    }
     const updates = [];
     requestedChanges.forEach(changedKey => {
-      if (Array.isArray(incomingValue[changedKey])) updates.push([changedKey, incomingValue[changedKey]]);
+      if (!Array.isArray(incomingValue[changedKey])) return;
+      const finalRecords = mergeKeys.has(changedKey)
+        ? mergeWorkflowRecordArrays(existingWorkflow[changedKey], incomingValue[changedKey])
+        : incomingValue[changedKey];
+      updates.push([changedKey, finalRecords]);
     });
     Object.entries(incomingValue).forEach(([extraKey, extraValue]) => {
-      if (extraKey !== '__changedKeys' && !workflowKeys.includes(extraKey)) updates.push([extraKey, extraValue]);
+      if (extraKey !== '__changedKeys' && extraKey !== '__mergeKeys' && !workflowKeys.includes(extraKey)) updates.push([extraKey, extraValue]);
     });
+    for (const [updateKey, updateValue] of updates) {
+      if (workflowKeys.includes(updateKey) && Array.isArray(updateValue)) {
+        const proofError = validateWorkflowProofs(updateValue);
+        if (proofError) return res.status(400).json({ message: proofError });
+      }
+    }
     if (!updates.length) {
       res.json({ ok: true, unchanged: true });
       return;
