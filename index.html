@@ -4000,13 +4000,17 @@
     function normalizeUjikomRecord(item) {
       const rawGelombang = String(item?.gelombang || '1');
       const waveMatch = rawGelombang.match(/\d+/);
+      const buktiPembayaran = getUjikomPaymentProof(item?.buktiPembayaran || item?.buktiBayarData || item?.berkas?.buktiPembayaran || item?.berkas?.buktiBayarData || '');
+      const berkas = { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ...(item?.berkas || {}) };
+      if (buktiPembayaran) berkas.buktiPembayaran = buktiPembayaran;
       return {
         ...item,
+        buktiPembayaran,
         status: normalizeWorkflowStatus(item?.status),
         gelombang: waveMatch && Number(waveMatch[0]) > 0 ? waveMatch[0] : '1',
         penguji1: String(item?.penguji1 || item?.asesor || '').trim() || 'Belum Ditentukan',
         penguji2: String(item?.penguji2 || '').trim() || 'Belum Ditentukan',
-        berkas: { ktm: false, transkrip: false, portofolio: false, sertifikatPendamping: false, ...(item?.berkas || {}) }
+        berkas
       };
     }
 
@@ -9697,6 +9701,67 @@
       catch (error) { appData.ujikom = appData.ujikom.filter(record => record !== item); renderCurrentView(false); showToast(error.message, 'error'); }
     }
 
+    let detailUjikomLecturerMatches = {};
+
+    function filterDetailUjikomLecturers(inputId) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const list = document.getElementById(`${inputId}-list`);
+      if (!list) return;
+      const query = String(input.value || '').trim().toLocaleLowerCase('id-ID');
+      if (query.length < 3) {
+        detailUjikomLecturerMatches[inputId] = [];
+        list.replaceChildren();
+        hideAutocompleteDropdown(list);
+        return;
+      }
+      const matches = getSemproLecturerNames('detail-ujikom')
+        .filter(name => String(name).toLocaleLowerCase('id-ID').includes(query))
+        .slice(0, 8);
+      detailUjikomLecturerMatches[inputId] = matches;
+      list.innerHTML = matches.length
+        ? matches.map((name, index) => `<button type="button" role="option" onmousedown="event.preventDefault()" onclick="selectDetailUjikomLecturer('${inputId}', ${index})" class="block w-full px-3.5 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-emerald-50">${htmlEscape(name)}</button>`).join('')
+        : '<div class="px-3.5 py-3 text-xs text-slate-500">Tidak ada dosen yang cocok.</div>';
+      openAutocompleteDropdown(input, list);
+      input.setAttribute('aria-expanded', 'true');
+    }
+
+    function selectDetailUjikomLecturer(inputId, index) {
+      const name = detailUjikomLecturerMatches[inputId]?.[index];
+      if (!name) return;
+      const input = document.getElementById(inputId);
+      if (input) {
+        input.value = String(name);
+        input.setAttribute('aria-expanded', 'false');
+      }
+      const list = document.getElementById(`${inputId}-list`);
+      if (list) hideAutocompleteDropdown(list);
+      setTimeout(refreshVerificationActionState, 0);
+    }
+
+    function handleDetailUjikomLecturerKeydown(event, inputId) {
+      const list = document.getElementById(`${inputId}-list`);
+      if (event.key === 'Escape') {
+        if (list) hideAutocompleteDropdown(list);
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
+      const matches = detailUjikomLecturerMatches[inputId] || [];
+      if (!matches.length) return;
+      event.preventDefault();
+      if (event.key === 'Enter') {
+        selectDetailUjikomLecturer(inputId, 0);
+      } else {
+        const options = [...(list?.querySelectorAll('[role="option"]') || [])];
+        if (!options.length) return;
+        const activeIndex = options.findIndex(option => option.classList.contains('bg-emerald-50'));
+        const nextIndex = event.key === 'ArrowDown'
+          ? (activeIndex + 1) % options.length
+          : (activeIndex <= 0 ? options.length - 1 : activeIndex - 1);
+        options.forEach((option, index) => option.classList.toggle('bg-emerald-50', index === nextIndex));
+      }
+    }
+
     async function openUjikomDetailModal(itemId) {
       await Promise.all([loadMahasiswaFromDatabase(), loadLecturersFromDatabase(), loadAcademicWorkflows(['ujikom']), loadUjikomGelombangSettings()]);
       const item = (appData.ujikom || []).find(record => String(record.id) === String(itemId));
@@ -9706,13 +9771,22 @@
       const status = normalizeWorkflowStatus(normalized.status);
       const finalized = ['DISETUJUI', 'DITOLAK'].includes(status);
       const verified = hasPassedVerificationValid('ujikom', normalized);
-      const lecturerOptions = getSemproLecturerNames('detail-ujikom').map(name => `<option value="${htmlEscape(name)}">${htmlEscape(name)}</option>`).join('');
       const penguji1 = normalized.penguji1 === 'Belum Ditentukan' ? '' : normalized.penguji1 || '';
       const penguji2 = normalized.penguji2 === 'Belum Ditentukan' ? '' : normalized.penguji2 || '';
 
       document.getElementById('modal-title').textContent = `Detail Pengajuan Uji Komprehensif — ${normalized.nama || normalized.nim || ''}`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-list" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-2"><div><p class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</p><p class="mt-1 text-sm font-semibold text-slate-900">${htmlEscape(normalized.nama || 'Belum diisi')}</p></div><div><p class="text-[11px] font-semibold text-slate-500">NIM</p><p class="mt-1 font-mono text-sm font-semibold text-slate-900">${htmlEscape(normalized.nim || 'Belum diisi')}</p></div><div><p class="text-[11px] font-semibold text-slate-500">Gelombang</p><p class="mt-1 text-sm text-slate-800">${htmlEscape(normalized.gelombang ? getUjikomGelombangLabel(normalized.gelombang) : 'Belum ditentukan')}</p></div><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(normalized.status)}</div></div></section><section class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div><label for="detail-ujikom-penguji1" class="block text-xs font-semibold text-slate-600">Penguji 1</label><input id="detail-ujikom-penguji1" list="detail-ujikom-penguji1-options" value="${htmlEscape(penguji1)}" autocomplete="off" placeholder="Pilih atau ketik nama penguji" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><datalist id="detail-ujikom-penguji1-options">${lecturerOptions}</datalist></div><div><label for="detail-ujikom-penguji2" class="block text-xs font-semibold text-slate-600">Penguji 2</label><input id="detail-ujikom-penguji2" list="detail-ujikom-penguji2-options" value="${htmlEscape(penguji2)}" autocomplete="off" placeholder="Pilih atau ketik nama penguji" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><datalist id="detail-ujikom-penguji2-options">${lecturerOptions}</datalist></div></section><section class="rounded-xl border border-slate-200 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-xs font-bold text-slate-800">Bukti Pembayaran</h4>${proof ? `<a href="${htmlEscape(proof)}" target="_blank" rel="noopener" class="text-xs font-semibold text-emerald-800 underline">Lihat bukti JPG</a>` : '<span class="text-xs text-rose-700">Belum ada bukti JPG valid</span>'}</div>${proof ? `<img src="${htmlEscape(proof)}" alt="Bukti pembayaran Uji Komprehensif" class="mt-3 max-h-40 rounded-lg border border-slate-200 bg-white object-contain">` : ''}</section></div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-2"><div><p class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</p><p class="mt-1 text-sm font-semibold text-slate-900">${htmlEscape(normalized.nama || 'Belum diisi')}</p></div><div><p class="text-[11px] font-semibold text-slate-500">NIM</p><p class="mt-1 font-mono text-sm font-semibold text-slate-900">${htmlEscape(normalized.nim || 'Belum diisi')}</p></div><div><p class="text-[11px] font-semibold text-slate-500">Gelombang</p><p class="mt-1 text-sm text-slate-800">${htmlEscape(normalized.gelombang ? getUjikomGelombangLabel(normalized.gelombang) : 'Belum ditentukan')}</p></div><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(normalized.status)}</div></div></section><section class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div class="relative"><label for="detail-ujikom-penguji1" class="block text-xs font-semibold text-slate-600">Penguji 1</label><input id="detail-ujikom-penguji1" type="text" value="${htmlEscape(penguji1)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="detail-ujikom-penguji1-list" onfocus="filterDetailUjikomLecturers('detail-ujikom-penguji1')" oninput="filterDetailUjikomLecturers('detail-ujikom-penguji1')" onkeydown="handleDetailUjikomLecturerKeydown(event, 'detail-ujikom-penguji1')" onblur="window.setTimeout(() => hideAutocompleteDropdown('detail-ujikom-penguji1-list'), 140)" placeholder="Ketik minimal 3 huruf nama dosen" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><div id="detail-ujikom-penguji1-list" class="hidden absolute left-0 right-0 z-[60] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><div class="relative"><label for="detail-ujikom-penguji2" class="block text-xs font-semibold text-slate-600">Penguji 2</label><input id="detail-ujikom-penguji2" type="text" value="${htmlEscape(penguji2)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="detail-ujikom-penguji2-list" onfocus="filterDetailUjikomLecturers('detail-ujikom-penguji2')" oninput="filterDetailUjikomLecturers('detail-ujikom-penguji2')" onkeydown="handleDetailUjikomLecturerKeydown(event, 'detail-ujikom-penguji2')" onblur="window.setTimeout(() => hideAutocompleteDropdown('detail-ujikom-penguji2-list'), 140)" placeholder="Ketik minimal 3 huruf nama dosen" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><div id="detail-ujikom-penguji2-list" class="hidden absolute left-0 right-0 z-[60] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div></section><section class="rounded-xl border border-slate-200 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-xs font-bold text-slate-800">Bukti Pembayaran</h4>${proof ? `<a href="${htmlEscape(proof)}" target="_blank" rel="noopener" class="text-xs font-semibold text-emerald-800 underline">Lihat bukti JPG</a>` : '<span class="text-xs text-rose-700">Belum ada bukti JPG valid</span>'}</div>${proof ? `<img src="${htmlEscape(proof)}" alt="Bukti pembayaran Uji Komprehensif" class="mt-3 max-h-40 rounded-lg border border-slate-200 bg-white object-contain">` : ''}</section></div>`;
+
+      const proofSection = [...document.getElementById('modal-body').querySelectorAll('section')]
+        .find(section => section.querySelector('h4')?.textContent.trim() === 'Bukti Pembayaran');
+      if (proofSection) {
+        proofSection.innerHTML = proof
+          ? `<div class="flex flex-wrap items-start gap-3"><img src="${htmlEscape(proof)}" alt="Pratinjau bukti pembayaran Uji Komprehensif" class="h-28 w-28 rounded-lg border border-slate-200 bg-white object-contain"><div class="min-w-0 flex-1"><h4 class="text-xs font-bold text-slate-800">BUKTI PEMBAYARAN</h4><p class="mt-1 break-all text-xs font-semibold text-slate-700">bukti-pembayaran-uji-komprehensif.jpg</p><div class="mt-2 flex flex-wrap gap-2"><a href="${htmlEscape(proof)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="eye" class="h-3.5 w-3.5"></i>Lihat bukti JPG</a><a href="${htmlEscape(proof)}" download="bukti-pembayaran-uji-komprehensif.jpg" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="download" class="h-3.5 w-3.5"></i>Unduh Bukti</a></div></div></div>`
+          : '<div class="flex items-center justify-between gap-2"><h4 class="text-xs font-bold text-slate-800">BUKTI PEMBAYARAN</h4><span class="text-xs text-rose-700">Belum ada bukti JPG valid</span></div>';
+      }
+      const historyMarkup = getPortalStatusHistory(normalized, 'ujikom').slice().reverse().map(entry => `<li class="border-l-2 border-emerald-200 pl-3"><p class="text-xs font-semibold text-slate-800">${htmlEscape(entry.label || getPortalStatusLabel(entry.status))} <span class="font-normal text-slate-500">· ${htmlEscape(entry.actor || 'Sistem')}</span></p>${entry.note ? `<p class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-600">${htmlEscape(entry.note)}</p>` : ''}<p class="mt-1 text-[11px] text-slate-400">${htmlEscape(entry.timestamp && !Number.isNaN(new Date(entry.timestamp).getTime()) ? new Date(entry.timestamp).toLocaleString('id-ID') : entry.source || '')}</p></li>`).join('');
+      document.getElementById('modal-body').insertAdjacentHTML('beforeend', `<section class="rounded-xl border border-slate-200 p-3"><h4 class="text-xs font-bold text-slate-800">Riwayat Status</h4><ol class="mt-3 space-y-3">${historyMarkup || '<li class="text-xs text-slate-500">Belum ada riwayat status.</li>'}</ol></section>`);
 
       const canVerify = currentRole === 'kaprodi' || currentRole === 'staf';
       const missing = getMissingVerificationFields('ujikom', normalized, 'MENUNGGU_KAPRODI');
@@ -10740,8 +10814,14 @@
     }
 
     function getUjikomPaymentProof(proof = '') {
+      if (typeof proof === 'object' && proof) {
+        proof = proof.data || proof.dataUrl || proof.dataURL || proof.base64 || proof.url || '';
+      }
       if (typeof proof !== 'string') return '';
-      return /^data:image\/jpe?g;base64,/i.test(proof) ? proof : '';
+      const value = proof.trim();
+      if (/^data:image\/jpe?g;base64,/i.test(value)) return value;
+      if (/^\/9j\/|^iVBORw0KGgo/i.test(value)) return `data:image/jpeg;base64,${value}`;
+      return '';
     }
 
     function renderUjikomPaymentProofPreview(proof = '') {
