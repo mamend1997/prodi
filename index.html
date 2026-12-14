@@ -59,8 +59,18 @@
         });
     })();
   </script>
-  <link id="dynamic-app-favicon" rel="icon" type="image/png" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23065f46'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='32' fill='white' font-family='Arial'%3EP%3C/text%3E%3C/svg%3E">
-  <link rel="shortcut icon" type="image/png" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23065f46'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='32' fill='white' font-family='Arial'%3EP%3C/text%3E%3C/svg%3E">
+  <link id="dynamic-app-favicon" rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3C/svg%3E">
+  <link rel="shortcut icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3C/svg%3E">
+  <script>
+    (function () {
+      var logo = window.__pundakInitialProdiLogo || '';
+      if (logo) {
+        document.querySelectorAll('link#dynamic-app-favicon, link[rel="shortcut icon"]').forEach(function (link) {
+          link.href = logo;
+        });
+      }
+    })();
+  </script>
   <!-- Tailwind CSS Play CDN (versi pin untuk konsistensi prototipe) -->
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <!-- Google Fonts: Plus Jakarta Sans & Inter -->
@@ -126,6 +136,186 @@
       --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
     }
 
+    .custom-select-container {
+      position: relative;
+      display: inline-flex;
+      min-width: 0;
+      max-width: 100%;
+      vertical-align: middle;
+    }
+    .custom-select-container.w-full,
+    .custom-select-container.flex-1 {
+      display: flex;
+    }
+    .custom-select-container.hidden,
+    .custom-select-container[hidden] {
+      display: none !important;
+    }
+    .custom-select-native {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      z-index: -1 !important;
+    }
+    .custom-select-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      width: 100%;
+      min-width: 0;
+      min-height: 2.75rem;
+      padding: 0.625rem 0.875rem !important;
+      border: 1px solid #cbd5e1 !important;
+      border-radius: 0.75rem !important;
+      background: #fff !important;
+      color: #334155 !important;
+      font: inherit;
+      text-align: left;
+      line-height: 1.25rem;
+      cursor: pointer;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+      transform: none !important;
+    }
+    .custom-select-trigger:hover:not(:disabled),
+    .custom-select-trigger[aria-expanded="true"] {
+      border-color: #4f6df5 !important;
+      box-shadow: 0 0 0 3px rgba(79, 109, 245, 0.12) !important;
+      transform: none !important;
+    }
+    .custom-select-trigger:focus-visible {
+      outline: none;
+      border-color: #4f6df5 !important;
+      box-shadow: 0 0 0 3px rgba(79, 109, 245, 0.18) !important;
+    }
+    .custom-select-trigger[aria-invalid="true"] {
+      border-color: #f43f5e !important;
+      box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.12) !important;
+    }
+    .custom-select-trigger:disabled {
+      cursor: not-allowed;
+      opacity: 0.58;
+    }
+    .custom-select-trigger.custom-select-compact {
+      min-height: 2rem;
+      padding: 0.25rem 0.5rem !important;
+      border-radius: 0.5rem !important;
+      font-size: 0.75rem;
+      line-height: 1rem;
+    }
+    .custom-select-trigger-label {
+      overflow: hidden;
+      min-width: 0;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .custom-select-trigger-chevron {
+      width: 1rem;
+      height: 1rem;
+      flex: 0 0 auto;
+      color: #64748b;
+      transition: transform 140ms ease;
+    }
+    .custom-select-trigger[aria-expanded="true"] .custom-select-trigger-chevron {
+      transform: rotate(180deg);
+    }
+    .custom-dropdown-menu {
+      position: fixed;
+      z-index: 10020;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 0.5rem;
+      border: 1px solid #dbe3f4;
+      border-radius: 1rem;
+      background: #fff;
+      box-shadow: 0 16px 36px rgba(30, 55, 115, 0.16), 0 3px 9px rgba(30, 55, 115, 0.08);
+    }
+    .custom-dropdown-search-wrap {
+      position: relative;
+      flex: 0 0 auto;
+      margin-bottom: 0.5rem;
+    }
+    .custom-dropdown-search-icon {
+      position: absolute;
+      top: 50%;
+      left: 0.75rem;
+      width: 1rem;
+      height: 1rem;
+      color: #64748b;
+      pointer-events: none;
+      transform: translateY(-50%);
+    }
+    .custom-dropdown-search {
+      width: 100%;
+      min-height: 3.125rem;
+      padding: 0.75rem 0.875rem 0.75rem 2.5rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.75rem;
+      background: #fff;
+      color: #334155;
+      font: inherit;
+      font-size: 0.8125rem;
+      outline: none;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .custom-dropdown-search:focus {
+      border-color: #4f6df5;
+      box-shadow: 0 0 0 3px rgba(79, 109, 245, 0.13);
+    }
+    .custom-dropdown-options {
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 0.125rem;
+    }
+    .custom-dropdown-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      width: 100%;
+      min-height: 2.75rem;
+      padding: 0.625rem 0.75rem;
+      border: 0;
+      border-radius: 0.625rem;
+      background: transparent;
+      color: #334155;
+      font: inherit;
+      font-size: 0.8125rem;
+      text-align: left;
+      cursor: pointer;
+      transform: none !important;
+    }
+    .custom-dropdown-option:hover,
+    .custom-dropdown-option.is-active {
+      background: #eef3ff !important;
+      color: #3158ee !important;
+      transform: none !important;
+    }
+    .custom-dropdown-option.is-selected {
+      background: #eef3ff;
+      color: #3158ee;
+    }
+    .custom-dropdown-option:disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
+    }
+    .custom-dropdown-option-check {
+      width: 1rem;
+      height: 1rem;
+      flex: 0 0 auto;
+    }
+    .custom-dropdown-empty {
+      padding: 1rem 0.75rem;
+      color: #64748b;
+      font-size: 0.8125rem;
+      text-align: center;
+    }
+
     body:has(#persuratan-template-editor.mce-content-body) #persuratan-template-editor.tox-tinymce-inline {
       border: 1px solid #d1fae5 !important;
       border-radius: 8px;
@@ -166,6 +356,37 @@
       background: #f6faf7;
       opacity: 1;
       transition: opacity 180ms ease;
+    }
+
+    #top-loading-progress {
+      position: fixed;
+      inset: 0 0 auto;
+      z-index: 10030;
+      height: 2px;
+      overflow: hidden;
+      background: rgba(251, 146, 60, 0.18);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease;
+    }
+    html.app-initializing #top-loading-progress,
+    html.public-portal-loading #top-loading-progress {
+      opacity: 1;
+    }
+    #top-loading-progress-fill {
+      width: 0;
+      height: 100%;
+      background: #f97316;
+      box-shadow: 0 0 8px 1px rgba(249, 115, 22, 0.8);
+      transition: width 90ms linear;
+    }
+    html.app-initializing #top-loading-progress-fill {
+      width: 26%;
+      animation: appTopLoadingSweep 1.15s ease-in-out infinite;
+    }
+    @keyframes appTopLoadingSweep {
+      from { transform: translateX(-100%); }
+      to { transform: translateX(400%); }
     }
 
     html.public-portal-loading #public-portal-loader { display: flex; }
@@ -717,6 +938,35 @@
     }
     #pundak-print-container { display: none; }
     #pundak-print-container .document-kop { break-inside: avoid; page-break-inside: avoid; }
+    html.public-portal-route button.custom-select-trigger {
+      border: 1px solid #cbd5e1 !important;
+      background: #fff !important;
+      color: #334155 !important;
+    }
+    html.public-portal-route button.custom-select-trigger:hover:not(:disabled),
+    html.public-portal-route button.custom-select-trigger[aria-expanded="true"] {
+      border-color: #4f6df5 !important;
+      background: #fff !important;
+      color: #334155 !important;
+      box-shadow: 0 0 0 3px rgba(79, 109, 245, 0.12) !important;
+    }
+    html.public-portal-route button.custom-select-trigger[aria-invalid="true"] {
+      border-color: #f43f5e !important;
+      box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.12) !important;
+    }
+    html.public-portal-route button.custom-dropdown-option {
+      border: 0 !important;
+      background: transparent !important;
+      color: #334155 !important;
+      box-shadow: none !important;
+    }
+    html.public-portal-route button.custom-dropdown-option:hover,
+    html.public-portal-route button.custom-dropdown-option.is-active,
+    html.public-portal-route button.custom-dropdown-option.is-selected {
+      background: #eef3ff !important;
+      color: #3158ee !important;
+    }
+
     @media print {
       body > :not(#pundak-print-container) { display: none !important; }
       #pundak-print-container,
@@ -814,6 +1064,7 @@
 </head>
 <body class="h-full text-slate-800 antialiased selection:bg-emerald-100 selection:text-emerald-950">
 
+  <div id="top-loading-progress" aria-hidden="true"><div id="top-loading-progress-fill"></div></div>
   <div id="public-portal-loader" role="status" aria-live="polite" aria-label="Memuat portal">
     <div class="flex w-full max-w-md flex-col items-center text-center">
       <div id="public-portal-loader-logo-wrap" class="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
@@ -1162,6 +1413,437 @@
         window.lucide.createIcons();
       }
     }
+
+    const customDropdownState = {
+      control: null,
+      kind: '',
+      trigger: null,
+      menu: null,
+      search: null,
+      optionsContainer: null,
+      visibleOptions: [],
+      activeIndex: -1
+    };
+    let customDropdownId = 0;
+    const nativeSelectValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+
+    function getDropdownLabel(control) {
+      if (control.dataset.customDropdownLabel) return control.dataset.customDropdownLabel;
+      const explicitLabel = control.getAttribute('aria-label') || control.getAttribute('title');
+      if (explicitLabel) return explicitLabel.trim();
+      const label = control.labels?.[0];
+      if (label) {
+        const clone = label.cloneNode(true);
+        clone.querySelectorAll('select, input, button, .custom-select-container').forEach(field => field.remove());
+        const text = clone.textContent.trim().replace(/\s+/g, ' ');
+        if (text) return text;
+      }
+      return String(control.name || control.id || 'pilihan').replace(/[-_]+/g, ' ').trim();
+    }
+
+    function getDropdownLayoutClasses(className) {
+      return String(className || '').split(/\s+/).filter(className =>
+        /^(?:(?:sm|md|lg|xl|2xl):)?(?:w-|min-w-|max-w-|h-|min-h-|max-h-|mt-|mb-|ml-|mr-|mx-|my-|m-|flex(?:$|-)|inline-flex$|block$|inline-block$|shrink-|grow-|basis-|self-|col-span-|row-span-)/.test(className) ||
+        /^(?:text-(?:xs|sm|base|lg|xl|[2-9]xl)|font-)/.test(className) ||
+        className === 'hidden'
+      ).join(' ');
+    }
+
+    function getDropdownOptions(control, kind) {
+      if (kind === 'select') {
+        return Array.from(control.options, option => ({
+          label: option.textContent.trim(),
+          value: option.value,
+          disabled: option.disabled,
+          selected: option.selected
+        }));
+      }
+      const list = document.getElementById(control.dataset.customDropdownList || '');
+      return list ? Array.from(list.options, option => ({
+        label: option.label || option.value,
+        value: option.value,
+        disabled: option.disabled,
+        selected: false
+      })) : [];
+    }
+
+    function getDropdownTriggerLabel(select) {
+      const selectedOption = select.selectedOptions[0];
+      if (selectedOption?.textContent.trim()) return selectedOption.textContent.trim();
+      return select.getAttribute('placeholder') || `Pilih ${getDropdownLabel(select).toLowerCase()}`;
+    }
+
+    function syncCustomSelect(select) {
+      const trigger = select._customDropdownTrigger;
+      if (!trigger) return;
+      trigger.querySelector('.custom-select-trigger-label').textContent = getDropdownTriggerLabel(select);
+      trigger.disabled = select.matches(':disabled');
+      trigger.setAttribute('aria-required', String(select.required));
+      trigger.setAttribute('aria-invalid', String(select.getAttribute('aria-invalid') === 'true'));
+      if (select.title) trigger.title = select.title;
+      if (customDropdownState.control === select && customDropdownState.menu) renderCustomDropdownOptions();
+    }
+
+    function positionCustomDropdownMenu() {
+      const { trigger, menu, optionsContainer } = customDropdownState;
+      if (!trigger || !menu || !trigger.isConnected) return;
+      const rect = trigger.getBoundingClientRect();
+      const margin = 12;
+      const width = Math.min(window.innerWidth - margin * 2, Math.max(rect.width, 304));
+      const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+      const below = window.innerHeight - rect.bottom - margin;
+      const above = rect.top - margin;
+      const openAbove = below < 220 && above > below;
+      const availableHeight = Math.max(130, Math.min(340, openAbove ? above : below));
+      menu.style.width = `${width}px`;
+      menu.style.left = `${left}px`;
+      menu.style.maxHeight = `${availableHeight}px`;
+      if (openAbove) {
+        menu.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+        menu.style.top = 'auto';
+      } else {
+        menu.style.top = `${rect.bottom + 6}px`;
+        menu.style.bottom = 'auto';
+      }
+      if (optionsContainer) optionsContainer.style.maxHeight = `${Math.max(72, availableHeight - (customDropdownState.search ? 72 : 16))}px`;
+    }
+
+    function setCustomDropdownActiveOption(index) {
+      const buttons = customDropdownState.optionsContainer?.querySelectorAll('.custom-dropdown-option') || [];
+      if (!buttons.length) {
+        customDropdownState.activeIndex = -1;
+        return;
+      }
+      customDropdownState.activeIndex = Math.max(0, Math.min(index, buttons.length - 1));
+      buttons.forEach((button, buttonIndex) => {
+        button.classList.toggle('is-active', buttonIndex === customDropdownState.activeIndex);
+      });
+      buttons[customDropdownState.activeIndex]?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function chooseCustomDropdownOption(index) {
+      const option = customDropdownState.visibleOptions[index];
+      const control = customDropdownState.control;
+      if (!option || option.disabled || !control) return;
+      if (customDropdownState.kind === 'select') {
+        control.value = option.value;
+        control.removeAttribute('aria-invalid');
+        control.dispatchEvent(new Event('input', { bubbles: true }));
+        control.dispatchEvent(new Event('change', { bubbles: true }));
+        syncCustomSelect(control);
+      } else {
+        control.value = option.value;
+        control.dispatchEvent(new Event('input', { bubbles: true }));
+        control.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      closeCustomDropdown(true);
+    }
+
+    function renderCustomDropdownOptions() {
+      const { control, kind, optionsContainer, search } = customDropdownState;
+      if (!control || !optionsContainer) return;
+      const query = String(search?.value || (kind === 'suggest' ? control.value : '')).trim().toLocaleLowerCase();
+      const options = getDropdownOptions(control, kind).filter(option =>
+        !query || `${option.label} ${option.value}`.toLocaleLowerCase().includes(query)
+      );
+      customDropdownState.visibleOptions = options;
+      customDropdownState.activeIndex = options.findIndex(option => option.selected && !option.disabled);
+      optionsContainer.replaceChildren();
+      if (!options.length) {
+        const empty = document.createElement('div');
+        empty.className = 'custom-dropdown-empty';
+        empty.textContent = kind === 'suggest' ? 'Tidak ada saran yang cocok' : 'Tidak ada pilihan yang cocok';
+        optionsContainer.appendChild(empty);
+        return;
+      }
+      options.forEach((option, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `custom-dropdown-option${option.selected ? ' is-selected' : ''}`;
+        button.disabled = option.disabled;
+        button.setAttribute('role', 'option');
+        button.setAttribute('aria-selected', String(option.selected));
+        button.textContent = option.label || '—';
+        if (option.selected && kind === 'select') {
+          const check = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          check.setAttribute('viewBox', '0 0 24 24');
+          check.setAttribute('fill', 'none');
+          check.setAttribute('stroke', 'currentColor');
+          check.setAttribute('stroke-width', '2');
+          check.setAttribute('stroke-linecap', 'round');
+          check.setAttribute('stroke-linejoin', 'round');
+          check.classList.add('custom-dropdown-option-check');
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', 'm5 12 4 4L19 6');
+          check.appendChild(path);
+          button.appendChild(check);
+        }
+        button.addEventListener('mouseenter', () => setCustomDropdownActiveOption(index));
+        button.addEventListener('click', () => chooseCustomDropdownOption(index));
+        optionsContainer.appendChild(button);
+      });
+      if (customDropdownState.activeIndex >= 0) setCustomDropdownActiveOption(customDropdownState.activeIndex);
+    }
+
+    function openCustomDropdown(control, kind, trigger) {
+      if (trigger.disabled) return;
+      if (customDropdownState.control === control && customDropdownState.menu) {
+        closeCustomDropdown(false);
+        return;
+      }
+      closeCustomDropdown(false);
+      const menu = document.createElement('div');
+      menu.className = 'custom-dropdown-menu';
+      menu.id = 'custom-dropdown-menu';
+      menu.addEventListener('pointerdown', event => event.stopPropagation());
+
+      let search = null;
+      if (kind === 'select') {
+        const searchWrap = document.createElement('div');
+        searchWrap.className = 'custom-dropdown-search-wrap';
+        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        icon.setAttribute('viewBox', '0 0 24 24');
+        icon.setAttribute('fill', 'none');
+        icon.setAttribute('stroke', 'currentColor');
+        icon.setAttribute('stroke-width', '2');
+        icon.setAttribute('stroke-linecap', 'round');
+        icon.setAttribute('stroke-linejoin', 'round');
+        icon.classList.add('custom-dropdown-search-icon');
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', '11');
+        circle.setAttribute('cy', '11');
+        circle.setAttribute('r', '8');
+        const handle = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        handle.setAttribute('d', 'm21 21-4.35-4.35');
+        icon.append(circle, handle);
+        search = document.createElement('input');
+        search.type = 'search';
+        search.className = 'custom-dropdown-search';
+        search.placeholder = `Cari ${getDropdownLabel(control).toLowerCase()}`;
+        search.setAttribute('aria-label', search.placeholder);
+        search.setAttribute('autocomplete', 'off');
+        search.addEventListener('input', renderCustomDropdownOptions);
+        search.addEventListener('keydown', handleCustomDropdownKeydown);
+        searchWrap.append(icon, search);
+        menu.appendChild(searchWrap);
+      }
+      const optionsContainer = document.createElement('div');
+      optionsContainer.className = 'custom-dropdown-options';
+      optionsContainer.id = 'custom-dropdown-options';
+      optionsContainer.setAttribute('role', 'listbox');
+      menu.appendChild(optionsContainer);
+      customDropdownState.control = control;
+      customDropdownState.kind = kind;
+      customDropdownState.trigger = trigger;
+      customDropdownState.menu = menu;
+      customDropdownState.search = search;
+      customDropdownState.optionsContainer = optionsContainer;
+      trigger.setAttribute('aria-expanded', 'true');
+      trigger.setAttribute('aria-controls', optionsContainer.id);
+      if (kind === 'suggest') {
+        trigger.setAttribute('aria-haspopup', 'listbox');
+      } else {
+        search?.setAttribute('aria-controls', optionsContainer.id);
+      }
+      renderCustomDropdownOptions();
+      document.body.appendChild(menu);
+      positionCustomDropdownMenu();
+      if (search) window.requestAnimationFrame(() => search.focus());
+    }
+
+    function closeCustomDropdown(returnFocus) {
+      const { trigger, menu } = customDropdownState;
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+      if (menu?.parentNode) menu.remove();
+      customDropdownState.control = null;
+      customDropdownState.kind = '';
+      customDropdownState.trigger = null;
+      customDropdownState.menu = null;
+      customDropdownState.search = null;
+      customDropdownState.optionsContainer = null;
+      customDropdownState.visibleOptions = [];
+      customDropdownState.activeIndex = -1;
+      if (returnFocus && trigger?.isConnected) trigger.focus();
+    }
+
+    function handleCustomDropdownKeydown(event) {
+      const availableIndexes = customDropdownState.visibleOptions
+        .map((option, index) => option.disabled ? -1 : index)
+        .filter(index => index >= 0);
+      const activePosition = availableIndexes.indexOf(customDropdownState.activeIndex);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeCustomDropdown(true);
+      } else if (event.key === 'ArrowDown' && availableIndexes.length) {
+        event.preventDefault();
+        setCustomDropdownActiveOption(availableIndexes[Math.min(activePosition + 1, availableIndexes.length - 1)]);
+      } else if (event.key === 'ArrowUp' && availableIndexes.length) {
+        event.preventDefault();
+        setCustomDropdownActiveOption(availableIndexes[activePosition < 0 ? availableIndexes.length - 1 : Math.max(activePosition - 1, 0)]);
+      } else if (event.key === 'Enter' && customDropdownState.activeIndex >= 0) {
+        event.preventDefault();
+        chooseCustomDropdownOption(customDropdownState.activeIndex);
+      }
+    }
+
+    function enhanceCustomSelect(select) {
+      if (select.dataset.customDropdownInitialized) return;
+      const originalClass = select.className;
+      const layoutClasses = getDropdownLayoutClasses(originalClass);
+      const dropdownLabel = getDropdownLabel(select);
+      const wrapper = document.createElement('span');
+      wrapper.className = `custom-select-container ${layoutClasses}`.trim();
+      wrapper.dataset.customSelectContainer = 'true';
+      if (select.hidden || select.style.display === 'none') wrapper.hidden = true;
+      if (select.style.width) wrapper.style.width = select.style.width;
+      const labels = Array.from(select.labels || []);
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = `custom-select-trigger${/\bh-8\b|\btext-xs\b/.test(originalClass) ? ' custom-select-compact' : ''}`;
+      trigger.id = `custom-dropdown-trigger-${++customDropdownId}`;
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.setAttribute('aria-label', dropdownLabel);
+      trigger.innerHTML = '<span class="custom-select-trigger-label"></span><svg class="custom-select-trigger-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>';
+      select.parentNode.insertBefore(wrapper, select);
+      wrapper.append(select, trigger);
+      select.classList.add('custom-select-native');
+      select.dataset.customDropdownLabel = dropdownLabel;
+      select.dataset.customDropdownInitialized = 'true';
+      select.tabIndex = -1;
+      select.setAttribute('aria-hidden', 'true');
+      select._customDropdownTrigger = trigger;
+      if (select.id) {
+        labels.filter(label => label.htmlFor === select.id).forEach(label => {
+          label.htmlFor = trigger.id;
+        });
+      }
+      labels.forEach(label => {
+        label.addEventListener('click', event => {
+          if (event.target instanceof Element && event.target.closest('.custom-select-trigger')) return;
+          event.preventDefault();
+          trigger.focus();
+        });
+      });
+      trigger.addEventListener('click', () => openCustomDropdown(select, 'select', trigger));
+      trigger.addEventListener('keydown', event => {
+        if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+          event.preventDefault();
+          openCustomDropdown(select, 'select', trigger);
+        }
+      });
+      select.addEventListener('change', () => syncCustomSelect(select));
+      select.addEventListener('invalid', event => {
+        event.preventDefault();
+        trigger.setAttribute('aria-invalid', 'true');
+        trigger.focus();
+        openCustomDropdown(select, 'select', trigger);
+      }, true);
+      if (nativeSelectValue?.get && nativeSelectValue?.set) {
+        Object.defineProperty(select, 'value', {
+          configurable: true,
+          enumerable: nativeSelectValue.enumerable,
+          get() { return nativeSelectValue.get.call(this); },
+          set(value) {
+            nativeSelectValue.set.call(this, value);
+            syncCustomSelect(this);
+          }
+        });
+      }
+      if (select.form && !select.form.dataset.customDropdownResetListener) {
+        const form = select.form;
+        form.dataset.customDropdownResetListener = 'true';
+        form.addEventListener('reset', () => window.setTimeout(() => {
+          form.querySelectorAll('select[data-custom-dropdown-initialized="true"]').forEach(syncCustomSelect);
+        }, 0));
+      }
+      syncCustomSelect(select);
+    }
+
+    function enhanceCustomDatalistInput(input) {
+      if (input.dataset.customDropdownInitialized) return;
+      input.dataset.customDropdownLabel = getDropdownLabel(input);
+      input.dataset.customDropdownList = input.getAttribute('list') || '';
+      input.removeAttribute('list');
+      input.setAttribute('autocomplete', 'off');
+      if (!input.hasAttribute('role')) input.setAttribute('role', 'combobox');
+      input.setAttribute('aria-haspopup', 'listbox');
+      input.setAttribute('aria-expanded', 'false');
+      input.setAttribute('aria-autocomplete', 'list');
+      input.dataset.customDropdownInitialized = 'true';
+      input.addEventListener('input', () => {
+        if (document.activeElement === input && getDropdownOptions(input, 'suggest').length) {
+          if (customDropdownState.control !== input) openCustomDropdown(input, 'suggest', input);
+          else renderCustomDropdownOptions();
+        }
+      });
+      input.addEventListener('keydown', event => {
+        if (customDropdownState.control === input) handleCustomDropdownKeydown(event);
+        else if (event.key === 'ArrowDown' && getDropdownOptions(input, 'suggest').length) {
+          event.preventDefault();
+          openCustomDropdown(input, 'suggest', input);
+        }
+      });
+    }
+
+    function enhanceCustomDropdowns(root) {
+      if (root instanceof HTMLSelectElement) enhanceCustomSelect(root);
+      if (root instanceof HTMLInputElement && root.hasAttribute('list')) enhanceCustomDatalistInput(root);
+      root.querySelectorAll?.('select').forEach(enhanceCustomSelect);
+      root.querySelectorAll?.('input[list]').forEach(enhanceCustomDatalistInput);
+    }
+
+    function refreshCustomDropdownForList(list) {
+      if (customDropdownState.kind === 'suggest' && customDropdownState.control?.dataset.customDropdownList === list?.id) {
+        renderCustomDropdownOptions();
+      }
+    }
+
+    function initializeCustomDropdowns() {
+      const observer = new MutationObserver(records => {
+        records.forEach(record => {
+          if (record.type === 'childList') {
+            record.addedNodes.forEach(enhanceCustomDropdowns);
+            if (record.target instanceof HTMLSelectElement) syncCustomSelect(record.target);
+            else if (record.target instanceof HTMLDataListElement) refreshCustomDropdownForList(record.target);
+          } else if (record.type === 'attributes') {
+            const target = record.target;
+            if (target instanceof HTMLSelectElement) syncCustomSelect(target);
+            else if (target instanceof HTMLOptionElement) {
+              if (target.parentElement instanceof HTMLSelectElement) syncCustomSelect(target.parentElement);
+              else refreshCustomDropdownForList(target.parentElement);
+            }
+            else if (target instanceof HTMLFieldSetElement) target.querySelectorAll('select[data-custom-dropdown-initialized="true"]').forEach(syncCustomSelect);
+            else if (target instanceof HTMLInputElement && target.hasAttribute('list')) {
+              if (!target.dataset.customDropdownInitialized) enhanceCustomDatalistInput(target);
+              else {
+                target.dataset.customDropdownList = target.getAttribute('list') || '';
+                target.removeAttribute('list');
+              }
+            }
+          }
+        });
+        if (customDropdownState.control && !customDropdownState.control.isConnected) closeCustomDropdown(false);
+      });
+      observer.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class', 'disabled', 'required', 'selected', 'label', 'value', 'list'],
+        childList: true,
+        subtree: true
+      });
+      enhanceCustomDropdowns(document.body);
+      document.addEventListener('pointerdown', event => {
+        if (customDropdownState.menu && !customDropdownState.menu.contains(event.target) && !customDropdownState.trigger?.contains(event.target)) {
+          closeCustomDropdown(false);
+        }
+      }, true);
+      window.addEventListener('resize', positionCustomDropdownMenu);
+      window.addEventListener('scroll', event => {
+        if (customDropdownState.menu && !customDropdownState.menu.contains(event.target)) closeCustomDropdown(false);
+      }, true);
+    }
+
+    initializeCustomDropdowns();
 
     function getInitialViewFromUrl() {
       const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
@@ -1883,7 +2565,7 @@
       const maxDistribution = Math.max(1, ...analytics.distribution.map(item => item.count));
       const distributionBars = analytics.distribution.map(item => `<div class="grid grid-cols-[2rem_minmax(0,1fr)_3rem] items-center gap-3"><span class="text-xs font-bold text-slate-700">${item.score}</span><div class="h-3 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full ${item.score >= 4 ? 'bg-emerald-600' : item.score === 3 ? 'bg-teal-500' : 'bg-amber-500'}" style="width:${item.count / maxDistribution * 100}%"></div></div><span class="text-right text-xs text-slate-600">${item.count}</span></div>`).join('');
       const highlight = (title, item, tone) => `<article class="rounded-xl border ${tone} p-4"><p class="text-xs font-bold uppercase tracking-wide">${title}</p><p class="mt-2 text-sm font-semibold leading-relaxed">${item ? htmlEscape(item.question) : 'Belum ada data penilaian.'}</p><p class="mt-2 text-xs">${item ? `Bagian ${item.section} • Rata-rata ${formatStudentSurveyScore(item.average)}` : '—'}</p></article>`;
-      return `<div class="space-y-5"><section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:flex-row sm:items-center sm:justify-between"><div><p class="text-sm text-slate-500">${analytics.respondentCount} responden • Rata-rata ${average} / 5 • ${analytics.category}</p></div><div class="flex flex-wrap gap-2"><button onclick="openPublicPortalModal('surveiKepuasan')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="globe-2" class="h-4 w-4"></i>Portal Publik</button><details class="relative"><summary class="btn-press inline-flex cursor-pointer list-none items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></summary><div class="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportStudentSatisfactionExcel()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Excel (.xlsx)</button><button onclick="exportStudentSatisfactionWord()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Word (.docx)</button><button onclick="exportStudentSatisfactionPdf()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">PDF</button></div></details></div></section><section class="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto] lg:items-end"><label class="text-xs font-semibold text-slate-600">Semester<select onchange="setStudentSurveyPeriodFilter('semester',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${satisfactionSurveyFilters.semester === 'ALL' ? 'selected' : ''}>Semua Semester</option><option value="Ganjil" ${satisfactionSurveyFilters.semester === 'Ganjil' ? 'selected' : ''}>Ganjil</option><option value="Genap" ${satisfactionSurveyFilters.semester === 'Genap' ? 'selected' : ''}>Genap</option></select></label><label class="text-xs font-semibold text-slate-600">Tahun Akademik<select onchange="setStudentSurveyPeriodFilter('academicYear',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Tahun Akademik</option>${yearOptions.map(([value, label]) => `<option value="${htmlEscape(value)}" ${satisfactionSurveyFilters.academicYear === value ? 'selected' : ''}>${htmlEscape(label)}</option>`).join('')}</select></label><label class="text-xs font-semibold text-slate-600">Cari saran/masukan<input type="search" value="${htmlEscape(satisfactionSurveyFilters.search)}" oninput="updateStudentSurveySearch(this.value)" placeholder="Cari kata kunci saran..." class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"></label><button onclick="resetStudentSurveyFilters()" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Reset Filter</button></section><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Jumlah Responden</p><p class="mt-2 text-2xl font-bold text-slate-900">${analytics.respondentCount}</p><p class="mt-1 text-xs text-slate-500">Sesuai filter periode</p></article><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Rata-rata Keseluruhan</p><p class="mt-2 text-2xl font-bold text-emerald-800">${average}<span class="ml-1 text-sm font-semibold text-slate-500">/ 5</span></p><p class="mt-1 text-xs text-slate-500">${analytics.category}</p></article>${highlight('Poin Kepuasan Tertinggi', analytics.highest, 'border-emerald-200 bg-emerald-50/70 text-emerald-900')}${highlight('Poin Kepuasan Terendah', analytics.lowest, 'border-amber-200 bg-amber-50/70 text-amber-950')}</section><section class="grid grid-cols-1 gap-4 xl:grid-cols-2"><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Rata-rata Skor per Bagian</h3><div class="mt-4 space-y-4">${sectionBars}</div><p class="mt-3 text-[11px] text-slate-500">Skala rata-rata dari 1 (Sangat Tidak Puas) hingga 5 (Sangat Puas).</p></article><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Distribusi Jawaban Skala 1–5</h3><div class="mt-4 space-y-4">${distributionBars}</div><p class="mt-3 text-[11px] text-slate-500">Jumlah seluruh penilaian pada periode terpilih: ${analytics.totalRatings}.</p></article></section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-5 py-4"><h3 class="font-display text-sm font-bold text-slate-900">Tabel Rekap Hasil</h3><p class="mt-1 text-xs text-slate-500">Rekap anonim berdasarkan periode akademik, skor bagian A–D, dan saran Bagian E.</p></div><div id="survey-results-table-container"></div></section></div>`;
+      return `<div class="space-y-5"><section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:flex-row sm:items-center sm:justify-between"><div><p class="text-sm text-slate-500">${analytics.respondentCount} responden • Rata-rata ${average} / 5 • ${analytics.category}</p></div><div class="flex flex-wrap gap-2"><button onclick="openPublicPortalModal('surveiKepuasan')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="globe-2" class="h-4 w-4"></i>Portal Publik</button><details class="relative"><summary class="btn-press inline-flex cursor-pointer list-none items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></summary><div class="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportStudentSatisfactionExcel()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Excel (.xlsx)</button><button onclick="exportStudentSatisfactionWord()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Word (.docx)</button><button onclick="exportStudentSatisfactionPdf()" class="w-full rounded-lg px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">PDF</button></div></details></div></section><section class="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto] lg:items-end"><label class="text-xs font-semibold text-slate-600">Semester<select onchange="setStudentSurveyPeriodFilter('semester',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${satisfactionSurveyFilters.semester === 'ALL' ? 'selected' : ''}>Semua Semester</option><option value="Ganjil" ${satisfactionSurveyFilters.semester === 'Ganjil' ? 'selected' : ''}>Ganjil</option><option value="Genap" ${satisfactionSurveyFilters.semester === 'Genap' ? 'selected' : ''}>Genap</option></select></label><label class="text-xs font-semibold text-slate-600">Tahun Akademik<select onchange="setStudentSurveyPeriodFilter('academicYear',this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Tahun Akademik</option>${yearOptions.map(([value, label]) => `<option value="${htmlEscape(value)}" ${satisfactionSurveyFilters.academicYear === value ? 'selected' : ''}>${htmlEscape(label)}</option>`).join('')}</select></label><label class="text-xs font-semibold text-slate-600">Cari saran/masukan<input type="search" value="${htmlEscape(satisfactionSurveyFilters.search)}" oninput="updateStudentSurveySearch(this.value)" placeholder="Cari kata kunci saran..." class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"></label><button onclick="resetStudentSurveyFilters()" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Reset Filter</button></section><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Jumlah Responden</p><p class="mt-2 text-2xl font-bold text-slate-900">${analytics.respondentCount}</p><p class="mt-1 text-xs text-slate-500">Sesuai filter periode</p></article><article class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs font-semibold text-slate-500">Rata-rata Keseluruhan</p><p class="mt-2 text-2xl font-bold text-emerald-800">${average}<span class="ml-1 text-sm font-semibold text-slate-500">/ 5</span></p><p class="mt-1 text-xs text-slate-500">${analytics.category}</p></article>${highlight('Poin Kepuasan Tertinggi', analytics.highest, 'border-emerald-200 bg-emerald-50/70 text-emerald-900')}${highlight('Poin Kepuasan Terendah', analytics.lowest, 'border-amber-200 bg-amber-50/70 text-amber-950')}</section><section class="grid grid-cols-1 gap-4 xl:grid-cols-2"><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Rata-rata Skor per Bagian</h3><div class="mt-4 space-y-4">${sectionBars}</div><p class="mt-3 text-[11px] text-slate-500">Skala rata-rata dari 1 (Sangat Tidak Puas) hingga 5 (Sangat Puas).</p></article><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="font-display text-sm font-bold text-slate-900">Distribusi Jawaban Skala 1–5</h3><div class="mt-4 space-y-4">${distributionBars}</div><p class="mt-3 text-[11px] text-slate-500">Jumlah seluruh penilaian pada periode terpilih: ${analytics.totalRatings}.</p></article></section><section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft"><div class="border-b border-slate-100 px-5 py-4"><h3 class="font-display text-sm font-bold text-slate-900">Tabel Rekap Hasil</h3></div><div id="survey-results-table-container"></div></section></div>`;
     }
 
     function renderStudentSurveyQuestion(sectionKey, index, question) {
@@ -3040,7 +3722,7 @@
         : (documentsByCategory.get(persuratanActiveCategory) || []).length
           ? renderCards(documentsByCategory.get(persuratanActiveCategory))
           : `<div class="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Belum ada dokumen untuk kategori ${htmlEscape(persuratanCategoryOrder.find(item => item.id === persuratanActiveCategory)?.title || '')}.</div>`;
-      return `<div class="space-y-3"><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="border-b border-slate-200 bg-[#f9fbfa] px-4 py-4 sm:px-5"><h1 class="font-display text-base font-bold text-slate-900">Penerbitan Surat &amp; SK Otomatis</h1><p class="mt-1 text-xs text-slate-600">Pilih kategori untuk menampilkan dokumen.</p></div><div class="border-b border-slate-100 px-3 py-3"><div role="tablist" aria-label="Kategori persuratan" class="flex gap-2 overflow-x-auto pb-1">${tabMarkup}</div></div></section><div class="space-y-5">${content}</div></div>`;
+      return `<div class="space-y-3"><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="border-b border-slate-100 px-3 py-3"><div role="tablist" aria-label="Kategori persuratan" class="flex gap-2 overflow-x-auto pb-1">${tabMarkup}</div></div></section><div class="space-y-5">${content}</div></div>`;
     }
 
     async function openPersuratanSlug(slug) {
@@ -4235,7 +4917,7 @@
     }
 
     function applyProdiFavicon(logoUrl) {
-      const defaultFavicon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23065f46'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='32' fill='white' font-family='Arial'%3EP%3C/text%3E%3C/svg%3E";
+      const defaultFavicon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3C/svg%3E";
       const faviconUrl = logoUrl || defaultFavicon;
       const iconLinks = document.querySelectorAll('link#dynamic-app-favicon, link[rel="shortcut icon"]');
       iconLinks.forEach(link => link.setAttribute('href', faviconUrl));
@@ -5279,8 +5961,10 @@
     function renderPublicPortalProgress(value) {
       publicPortalProgressValue = Math.max(0, Math.min(100, value));
       const fill = document.getElementById('public-portal-progress-fill');
+      const topFill = document.getElementById('top-loading-progress-fill');
       const percent = document.getElementById('public-portal-progress-percent');
       if (fill) fill.style.width = `${publicPortalProgressValue}%`;
+      if (topFill) topFill.style.width = `${publicPortalProgressValue}%`;
       if (percent) percent.textContent = `${Math.floor(publicPortalProgressValue)}%`;
     }
 
@@ -5819,7 +6503,7 @@
             ${[['prodi-name','Nama Prodi',prodiIdentity.name],['prodi-degree','Jenjang',prodiIdentity.degree],['prodi-faculty','Fakultas/Jurusan',prodiIdentity.faculty],['prodi-code','Kode Prodi',prodiIdentity.code],['prodi-address','Alamat',prodiIdentity.address],['prodi-phone','Kontak',prodiIdentity.phone],['prodi-email','Email',prodiIdentity.email]].map(([id,label,value]) => `<div class="${id === 'prodi-address' ? 'sm:col-span-2' : ''}"><label for="${id}" class="block text-xs font-semibold text-slate-600 mb-1.5">${label}</label><input id="${id}" value="${value || ''}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"></div>`).join('')}
             <div class="sm:col-span-2"><div class="grid grid-cols-1 gap-4 sm:grid-cols-3"><div class="sm:col-span-1 relative"><label for="prodi-kaprodi-name" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Kaprodi</label><input id="prodi-kaprodi-name" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="prodi-kaprodi-list" value="${htmlEscape(prodiIdentity.namaKaprodi || '')}" oninput="filterProdiKaprodi(this.value)" onkeydown="handleProdiKaprodiKeydown(event)" placeholder="Ketik nama dosen (min. 3 karakter)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><div id="prodi-kaprodi-list" role="listbox" class="hidden absolute left-0 right-0 top-full z-[70] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><div><label for="prodi-kaprodi-nidn" class="block text-xs font-semibold text-slate-600 mb-1.5">NIDN</label><input id="prodi-kaprodi-nidn" value="${htmlEscape(prodiIdentity.nidnKaprodi || '')}" readonly placeholder="Terisi otomatis" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div><div><label for="prodi-kaprodi-nuptk" class="block text-xs font-semibold text-slate-600 mb-1.5">NUPTK</label><input id="prodi-kaprodi-nuptk" value="${htmlEscape(prodiIdentity.nuptkKaprodi || '')}" readonly placeholder="Terisi otomatis bila tersedia" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div></div></div>
             <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-2">Tanda Tangan Kaprodi</label><div class="flex items-center gap-4 p-4 rounded-2xl border border-slate-200 bg-[#f9fbfa]"><div id="prodi-kaprodi-signature-preview" class="flex h-20 w-40 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shrink-0">${prodiIdentity.tandaTanganKaprodi ? `<img src="${htmlEscape(prodiIdentity.tandaTanganKaprodi)}" alt="Tanda tangan Kaprodi" class="h-full w-full object-contain p-2">` : '<span class="text-[11px] text-slate-400">Belum ada tanda tangan</span>'}</div><div class="min-w-0 flex-1"><input id="prodi-kaprodi-signature-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="previewProdiKaprodiSignature(this)" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"><button type="button" onclick="resetProdiKaprodiSignature()" class="mt-2 text-xs font-semibold text-rose-600">Hapus / Reset Tanda Tangan Kaprodi</button></div></div></div>
-            <div class="sm:col-span-2 border-t border-slate-100 pt-5"><h3 class="text-sm font-bold text-slate-900">Dekan Fakultas Tarbiyah</h3><p class="mt-1 text-xs text-slate-500">Data ini digunakan khusus untuk tanda tangan surat tugas Dekan dan tersimpan per Tahun Akademik.</p><div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative"><label for="prodi-dekan-name" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Dekan Fakultas Tarbiyah</label><input id="prodi-dekan-name" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="prodi-dekan-list" value="${htmlEscape(prodiIdentity.namaDekan || '')}" oninput="filterProdiDekan(this.value)" onkeydown="handleProdiDekanKeydown(event)" placeholder="Ketik nama dosen (min. 3 karakter)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><div id="prodi-dekan-list" role="listbox" class="hidden absolute left-0 right-0 top-full z-[70] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><div><label for="prodi-dekan-nuptk" class="block text-xs font-semibold text-slate-600 mb-1.5">NUPTK Dekan Fakultas Tarbiyah</label><input id="prodi-dekan-nuptk" value="${htmlEscape(prodiIdentity.nuptkDekan || '')}" readonly placeholder="Terisi otomatis bila tersedia" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div></div></div>
+            <div class="sm:col-span-2 border-t border-slate-100 pt-5"><h3 class="text-sm font-bold text-slate-900">Dekan Fakultas Tarbiyah</h3><div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative"><label for="prodi-dekan-name" class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Dekan Fakultas Tarbiyah</label><input id="prodi-dekan-name" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="prodi-dekan-list" value="${htmlEscape(prodiIdentity.namaDekan || '')}" oninput="filterProdiDekan(this.value)" onkeydown="handleProdiDekanKeydown(event)" placeholder="Ketik nama dosen (min. 3 karakter)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-500"><div id="prodi-dekan-list" role="listbox" class="hidden absolute left-0 right-0 top-full z-[70] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><div><label for="prodi-dekan-nuptk" class="block text-xs font-semibold text-slate-600 mb-1.5">NUPTK Dekan Fakultas Tarbiyah</label><input id="prodi-dekan-nuptk" value="${htmlEscape(prodiIdentity.nuptkDekan || '')}" readonly placeholder="Terisi otomatis bila tersedia" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div></div></div>
             <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-2">Upload Tanda Tangan Dekan Fakultas Tarbiyah</label><div class="flex items-center gap-4 p-4 rounded-2xl border border-slate-200 bg-[#f9fbfa]"><div id="prodi-dekan-signature-preview" class="flex h-20 w-40 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shrink-0">${prodiIdentity.tandaTanganDekan ? `<img src="${htmlEscape(prodiIdentity.tandaTanganDekan)}" alt="Tanda tangan Dekan Fakultas Tarbiyah" class="h-full w-full object-contain p-2">` : '<span class="text-[11px] text-slate-400">Belum ada tanda tangan</span>'}</div><div class="min-w-0 flex-1"><input id="prodi-dekan-signature-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="previewProdiDekanSignature(this)" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"><button type="button" onclick="resetProdiDekanSignature()" class="mt-2 text-xs font-semibold text-rose-600">Hapus / Reset Tanda Tangan Dekan</button></div></div></div>
             <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-2">Logo Prodi</label><div class="flex items-center gap-4 p-4 rounded-2xl border border-slate-200 bg-[#f9fbfa]"><div id="prodi-logo-preview" class="w-20 h-20 rounded-2xl border border-emerald-200 bg-white flex items-center justify-center overflow-hidden shrink-0">${prodiIdentity.logoUrl ? `<img src="${prodiIdentity.logoUrl}" alt="Logo Prodi" class="w-full h-full object-contain p-2">` : '<i data-lucide="image" class="w-7 h-7 text-slate-300"></i>'}</div><div class="min-w-0 flex-1"><input id="prodi-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="previewProdiLogo(this)" class="block w-full text-xs file:mr-3 file:border-0 file:rounded-xl file:px-3 file:py-2 file:bg-emerald-700 file:text-white"><button type="button" onclick="resetProdiLogo()" class="mt-2 text-xs font-semibold text-rose-600">Hapus/Reset Logo</button></div></div></div>
           </div>
@@ -5829,12 +6513,12 @@
       const backupRestoreTab = `
         <section class="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
-            <div class="flex items-start gap-3"><div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><i data-lucide="database-backup" class="h-5 w-5"></i></div><div><h3 class="text-sm font-bold text-slate-900">Backup Data</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Unduh seluruh key dan value <code>localStorage</code> PundakProdi beserta metadata cadangan.</p></div></div>
+            <div class="flex items-start gap-3"><div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><i data-lucide="database-backup" class="h-5 w-5"></i></div><div><h3 class="text-sm font-bold text-slate-900">Backup Data</h3></div></div>
             <div id="backup-summary" class="mt-4 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-3 text-xs text-slate-600">Belum ada backup yang dibuat pada sesi ini.</div>
             <button type="button" onclick="backupLocalStorageData()" class="btn-press mt-4 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Backup Data</button>
           </div>
           <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
-            <div class="flex items-start gap-3"><div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><i data-lucide="upload" class="h-5 w-5"></i></div><div><h3 class="text-sm font-bold text-slate-900">Restore Data</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Unggah file JSON hasil backup, periksa ringkasan, lalu konfirmasi sebelum diterapkan.</p></div></div>
+            <div class="flex items-start gap-3"><div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><i data-lucide="upload" class="h-5 w-5"></i></div><div><h3 class="text-sm font-bold text-slate-900">Restore Data</h3></div></div>
             <label for="backup-restore-file" class="mt-4 block rounded-xl border-2 border-dashed border-emerald-200 bg-[#f9fbfa] p-4 text-center cursor-pointer"><span class="block text-xs font-semibold text-slate-700">Pilih file backup .json</span><span id="backup-restore-file-name" class="mt-1 block text-xs text-slate-500">Belum ada file dipilih</span><input id="backup-restore-file" type="file" accept=".json,application/json" onchange="previewBackupRestoreFile(this)" class="hidden"></label>
             <div id="backup-restore-preview" class="mt-3 hidden rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600"></div>
             <div id="backup-restore-error" role="alert" class="mt-3 hidden rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700"></div>
@@ -5845,7 +6529,7 @@
       const trashTab = `
         <section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft">
           <div class="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div><h2 class="text-sm font-bold text-slate-900">Kotak Sampah</h2><p class="mt-1 text-xs text-slate-500">${trashLoadFailed ? 'Data sampah belum dapat dimuat' : `${trashItems.length} data tersimpan · Tahun Akademik ${htmlEscape(activeAcademicYear?.id || '-')}`}</p></div>
+            <div><h2 class="text-sm font-bold text-slate-900">Kotak Sampah</h2></div>
             <button type="button" onclick="confirmEmptyTrash()" ${trashItems.length ? '' : 'disabled'} class="btn-press inline-flex items-center gap-2 self-start rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"><i data-lucide="trash-2" class="h-4 w-4"></i>Kosongkan Sampah</button>
           </div>
           <div class="divide-y divide-slate-100">
@@ -5855,9 +6539,9 @@
 
       const ipkRulesTab = `
         <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-6">
-          <div class="mb-5"><h2 class="font-display text-base sm:text-lg font-bold text-slate-900">Aturan IPK</h2><p class="mt-1 text-xs text-slate-500">Rentang predikat kelulusan untuk Tahun Akademik ${htmlEscape(activeAcademicYear?.id || '-')}.</p></div>
+          <div class="mb-5"><h2 class="font-display text-base sm:text-lg font-bold text-slate-900">Aturan IPK</h2></div>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            ${[['cum','cumLaude',ipkRules.cumLaude],['magna','magnaCumLaude',ipkRules.magnaCumLaude],['summa','summaCumLaude',ipkRules.summaCumLaude]].map(([key,ruleKey,rule]) => `<div class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><label for="ipk-rule-${key}-label" class="text-[11px] font-semibold text-slate-600">Nama Kategori<input id="ipk-rule-${key}-label" type="text" maxlength="80" required value="${htmlEscape(rule.label)}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"></label><div class="mt-3 grid grid-cols-2 gap-2"><label class="text-[11px] font-semibold text-slate-600">Batas Bawah<input id="ipk-rule-${key}-min" type="text" inputmode="decimal" value="${htmlEscape(formatIpkValue(rule.min))}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"></label><label class="text-[11px] font-semibold text-slate-600">Batas Atas<input id="ipk-rule-${key}-max" type="text" inputmode="decimal" value="${htmlEscape(formatIpkValue(rule.max))}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"></label></div></div>`).join('')}
+            ${[['cum','cumLaude',ipkRules.cumLaude],['magna','magnaCumLaude',ipkRules.magnaCumLaude],['summa','summaCumLaude',ipkRules.summaCumLaude]].map(([key,ruleKey,rule]) => `<div class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><label for="ipk-rule-${key}-label" class="text-[11px] font-semibold text-slate-600">Nama Kategori<input id="ipk-rule-${key}-label" type="text" maxlength="80" required value="${htmlEscape(rule.label)}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"></label><div class="mt-3 grid grid-cols-2 gap-2"><label class="text-[11px] font-semibold text-slate-600">Batas Bawah<input id="ipk-rule-${key}-min" type="text" inputmode="decimal" oninput="sanitizeIpkRuleInput(this)" value="${htmlEscape(formatIpkValue(rule.min))}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"></label><label class="text-[11px] font-semibold text-slate-600">Batas Atas<input id="ipk-rule-${key}-max" type="text" inputmode="decimal" oninput="sanitizeIpkRuleInput(this)" value="${htmlEscape(formatIpkValue(rule.max))}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"></label></div></div>`).join('')}
           </div>
           <div class="mt-5 flex justify-end"><button type="button" onclick="saveIpkRules()" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-sm font-semibold text-white"><i data-lucide="save" class="h-4 w-4"></i>Simpan Aturan IPK</button></div>
         </section>`;
@@ -6007,6 +6691,19 @@
       if (!text) return null;
       const value = Number(text);
       return Number.isFinite(value) && value >= 0 && value <= 4 ? value : null;
+    }
+
+    function sanitizeIpkRuleInput(input) {
+      const sanitize = value => {
+        const cleaned = value.replace(/\./g, ',').replace(/[^\d,]/g, '');
+        const commaIndex = cleaned.indexOf(',');
+        if (commaIndex < 0) return cleaned;
+        return `${cleaned.slice(0, commaIndex + 1)}${cleaned.slice(commaIndex + 1).replace(/,/g, '').slice(0, 2)}`;
+      };
+      const cursor = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+      const cursorValue = sanitize(input.value.slice(0, cursor));
+      input.value = sanitize(input.value);
+      input.setSelectionRange(cursorValue.length, cursorValue.length);
     }
 
     function formatIpkValue(value) {
@@ -7063,7 +7760,7 @@
     }
 
     function renderAcademicYearsView() {
-      return `<div class="space-y-5"><section class="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-soft"><div class="flex flex-col gap-3 border-b border-slate-200/80 bg-[#f9fbfa] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div><h2 class="text-sm font-bold text-slate-900">Daftar Tahun Akademik</h2><p class="mt-1 text-xs text-slate-500">Periode akademik dan status penyimpanan data.</p></div><button type="button" onclick="openAcademicYearFormModal()" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="plus" class="h-4 w-4"></i>Tambah Tahun Akademik</button></div><div class="overflow-x-auto"><table class="w-full min-w-[680px] text-left text-xs"><thead class="border-b border-slate-200 bg-slate-50/70 text-slate-600"><tr><th class="px-4 py-3 font-semibold">Tahun Akademik</th><th class="px-4 py-3 font-semibold">Rentang Tanggal</th><th class="px-4 py-3 font-semibold">Status</th><th class="px-4 py-3 text-right font-semibold">Aksi</th></tr></thead><tbody>${academicYears.map(year => `<tr class="border-b border-slate-100 last:border-0"><td class="px-4 py-3.5 font-semibold text-slate-900">${htmlEscape(year.id)}</td><td class="px-4 py-3.5 text-slate-600">${formatAcademicYearDate(year.startDate)} – ${formatAcademicYearDate(year.endDate)}</td><td class="px-4 py-3.5"><span class="rounded-full px-2.5 py-1 text-[10px] font-semibold ${year.status === 'Aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">${htmlEscape(year.status)}</span></td><td class="px-4 py-3.5"><div class="flex justify-end gap-1.5"><button type="button" onclick="openAcademicYearFormModal('${htmlEscape(year.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit ${htmlEscape(year.id)}" aria-label="Edit ${htmlEscape(year.id)}"><i data-lucide="pencil" class="h-4 w-4"></i></button><button type="button" onclick="openAcademicYearDeleteConfirm('${htmlEscape(year.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus ${htmlEscape(year.id)}" aria-label="Hapus ${htmlEscape(year.id)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button></div></td></tr>`).join('') || '<tr><td colspan="4" class="px-4 py-10 text-center text-slate-400">Belum ada tahun akademik.</td></tr>'}</tbody></table></div></section></div>`;
+      return `<div class="space-y-5"><section class="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-soft"><div class="flex justify-end border-b border-slate-200/80 bg-[#f9fbfa] p-4 sm:px-6"><button type="button" onclick="openAcademicYearFormModal()" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="plus" class="h-4 w-4"></i>Tambah Tahun Akademik</button></div><div class="overflow-x-auto"><table class="w-full min-w-[680px] text-left text-xs"><thead class="border-b border-slate-200 bg-slate-50/70 text-slate-600"><tr><th class="px-4 py-3 font-semibold">Tahun Akademik</th><th class="px-4 py-3 font-semibold">Rentang Tanggal</th><th class="px-4 py-3 font-semibold">Status</th><th class="px-4 py-3 text-right font-semibold">Aksi</th></tr></thead><tbody>${academicYears.map(year => `<tr class="border-b border-slate-100 last:border-0"><td class="px-4 py-3.5 font-semibold text-slate-900">${htmlEscape(year.id)}</td><td class="px-4 py-3.5 text-slate-600">${formatAcademicYearDate(year.startDate)} – ${formatAcademicYearDate(year.endDate)}</td><td class="px-4 py-3.5"><span class="rounded-full px-2.5 py-1 text-[10px] font-semibold ${year.status === 'Aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">${htmlEscape(year.status)}</span></td><td class="px-4 py-3.5"><div class="flex justify-end gap-1.5"><button type="button" onclick="openAcademicYearFormModal('${htmlEscape(year.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Edit ${htmlEscape(year.id)}" aria-label="Edit ${htmlEscape(year.id)}"><i data-lucide="pencil" class="h-4 w-4"></i></button><button type="button" onclick="openAcademicYearDeleteConfirm('${htmlEscape(year.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus ${htmlEscape(year.id)}" aria-label="Hapus ${htmlEscape(year.id)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button></div></td></tr>`).join('') || '<tr><td colspan="4" class="px-4 py-10 text-center text-slate-400">Belum ada tahun akademik.</td></tr>'}</tbody></table></div></section></div>`;
     }
 
     function openAcademicYearFormModal(id = '') {
@@ -7881,7 +8578,7 @@
       return `<div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
         <div class="p-4 sm:px-6 bg-[#f9fbfa] border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3"><div class="relative w-full lg:max-w-sm"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="module-search-input" type="text" value="${htmlEscape(searchQuery)}" oninput="handleSearch(this.value)" placeholder="Cari NIM, nama, lokasi, atau kelompok KKN..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"></div><div class="flex flex-wrap items-center gap-2 self-start lg:self-auto">${renderServiceExportDropdownMarkup('kkn')}<button type="button" onclick="openKknListModal('locations')" class="btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="map-pin" class="h-4 w-4"></i>Daftar Lokasi</button><button type="button" onclick="openKknListModal('groups')" class="btn-press inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="users" class="h-4 w-4"></i>Daftar Kelompok</button><button onclick="openPublicPortalModal('kkn')" class="btn-press inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold"><i data-lucide="globe-2" class="w-4 h-4"></i>Portal Publik</button><button onclick="openLayananSubmissionModal('kkn', 'staf')" class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 text-white text-xs font-semibold shadow-sm"><i data-lucide="user-plus" class="w-4 h-4"></i>Tambah Pengajuan</button></div></div>
         <div class="overflow-x-auto"><table class="w-full min-w-[1120px] text-left border-collapse"><thead><tr class="bg-slate-50/70 border-b border-slate-200/80 text-xs font-semibold text-slate-600"><th class="w-12 py-3.5 px-4 text-center"><input type="checkbox" onchange="toggleAllServiceSelection('kkn', this.checked)" ${allVisibleSelected ? 'checked' : ''} id="select-all-kkn" class="accent-emerald-700"></th><th class="w-16 py-3.5 px-3">No</th><th class="py-3.5 px-3">NIM</th><th class="py-3.5 px-3">Nama</th><th class="py-3.5 px-4">Lokasi</th><th class="py-3.5 px-4">Kelompok</th><th class="py-3.5 px-4">DPL</th><th class="py-3.5 px-4">Status</th><th class="w-32 py-3.5 px-4 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">
-        ${filteredList.length ? filteredList.map((item, index) => `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('kkn', '${item.id}', this.checked)" ${selectedIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600 align-top">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.lokasiDesa || 'Belum Ditentukan')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.kelompok || 'Belum Ditentukan')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.dpl || item.pembimbingLapangan || 'Belum Ditentukan')}</td><td class="py-4 px-4 align-top">${renderStatusBadge(item.status)}</td><td class="py-4 px-4 align-top"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('kkn', '${item.id}')" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openKknEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold">Edit</button><button onclick="openDeleteKknConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold">Hapus</button></div></td></tr>`).join('') : '<tr><td colspan="9" class="py-12 text-center text-slate-500"><p class="font-semibold text-slate-700">Tidak ada data KKN ditemukan</p><p class="text-xs text-slate-400 mt-1">Ubah kata kunci atau filter status.</p></td></tr>'}
+        ${filteredList.length ? filteredList.map((item, index) => `<tr class="hover:bg-emerald-50/35 transition-colors"><td class="py-4 px-4 text-center align-top"><input type="checkbox" onchange="toggleServiceSelection('kkn', '${item.id}', this.checked)" ${selectedIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td><td class="py-4 px-3 text-slate-600 align-top">${index + 1}</td><td class="py-4 px-3 font-mono text-slate-700 align-top whitespace-nowrap">${htmlEscape(item.nim || '-')}</td><td class="py-4 px-3 font-semibold text-slate-900 align-top">${htmlEscape(item.nama || '-')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.lokasiDesa || 'Belum Ditentukan')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.kelompok || 'Belum Ditentukan')}</td><td class="py-4 px-4 text-slate-700 align-top">${htmlEscape(item.dpl || item.pembimbingLapangan || 'Belum Ditentukan')}</td><td class="py-4 px-4 align-top">${renderStatusBadge(item.status)}</td><td class="py-4 px-4 align-top"><div class="flex justify-end gap-1.5"><button onclick="openDetailModal('kkn', '${item.id}')" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 text-xs font-semibold">Detail</button><button onclick="openKknEditModal('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold">Edit</button><button onclick="openDeleteKknConfirm('${item.id}')" class="btn-press inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold">Hapus</button></div></td></tr>`).join('') : '<tr><td colspan="9" class="py-12 text-center text-slate-500"><p class="font-semibold text-slate-700">Tidak ada data KKN ditemukan</p></td></tr>'}
         </tbody></table></div></div>${renderFloatingSelectionBar(selectedCount, 'pengajuan KKN', "clearServiceSelection('kkn')", "openBulkDeleteServiceConfirm('kkn')")}</div>`;
     }
 
@@ -15159,7 +15856,7 @@
                   <th class="w-16 py-3.5 px-3 text-center">No</th><th class="py-3.5 px-3 text-center">Nama</th><th class="py-3.5 px-3 text-center">Instansi & Lokasi PPL</th><th class="py-3.5 px-3 text-center">Dosen Pembimbing</th><th class="py-3.5 px-3 text-center">Status</th><th class="py-3.5 px-4 text-center">Aksi</th>
                 </tr></thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
-                  ${filteredList.length === 0 ? `<tr><td colspan="7" class="py-12 text-center text-slate-500"><p class="font-semibold text-slate-700">Tidak ada data PPL ditemukan</p><p class="text-xs text-slate-400 mt-1">Ubah kata kunci pencarian atau tambah pengajuan baru.</p></td></tr>` : filteredList.map((item, index) => `
+                  ${filteredList.length === 0 ? `<tr><td colspan="7" class="py-12 text-center text-slate-500"><p class="font-semibold text-slate-700">Tidak ada data PPL ditemukan</p></td></tr>` : filteredList.map((item, index) => `
                     <tr class="hover:bg-emerald-50/35 transition-colors">
                       <td class="py-4 px-4 text-center"><input type="checkbox" onchange="togglePplSelection('${item.id}', this.checked)" ${selectedPplIds.has(item.id) ? 'checked' : ''} class="accent-emerald-700"></td>
                       <td class="py-4 px-3 text-center text-slate-600">${index + 1}</td>
@@ -16908,7 +17605,7 @@
       const lecturerOptions = getLaporanDosenOptions().map(name => [name, name]);
       const select = (key, label, allLabel, options) => `<label class="block text-xs font-semibold text-slate-600">${label}<select id="laporan-filter-${key}" onchange="setLaporanFilter('${key}', this.value)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"><option value="ALL">${allLabel}</option>${options.map(([value, text]) => `<option value="${htmlEscape(value)}" ${laporanFilters[key] === value ? 'selected' : ''}>${htmlEscape(text)}</option>`).join('')}</select></label>`;
       const tabs = [['ringkasan', 'Ringkasan'], ['ppl', 'PPL'], ['ujikom', 'Uji Komprehensif'], ['judulSidang', 'Judul & Sidang'], ['dosen', 'Sebaran Dosen']];
-      return `<div class="space-y-5"><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">${kpis.map(renderLaporanKpiCard).join('')}</section><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-4 sm:px-5"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-display text-sm font-bold text-slate-900">Filter & Ekspor Laporan</h2><p class="mt-1 text-xs text-slate-500">Rekap diperbarui langsung dari data modul.</p></div><div class="flex items-center gap-2"><button onclick="${activeFilters ? 'resetLaporanFilters()' : 'setLaporanTab(\'ringkasan\')'}" class="btn-press rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">${activeFilters ? 'Reset Filter' : 'Bersihkan'}</button><div class="relative"><button type="button" onclick="toggleLaporanExportDropdown(event)" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export${activeFilters ? `<span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1 text-[10px]">${activeFilters}</span>` : ''}<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></button><div id="laporan-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] z-30 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportLaporanExcel()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Excel (.xlsx)</button><button onclick="exportLaporanWord()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Word (.docx)</button><button onclick="exportLaporanPdf()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export PDF (Cetak / Simpan PDF)</button></div></div></div></div><div class="grid grid-cols-1 gap-3 border-b border-slate-100 bg-[#f9fbfa] px-4 py-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 sm:px-5">${select('modul', 'Modul / Jenis Laporan', 'Semua Modul', moduleOptions)}${select('gelombang', 'Gelombang', 'Semua Gelombang', waveOptions)}${select('status', 'Status', 'Semua Status', statusOptions)}${select('angkatanKelas', 'Angkatan / Kelas', 'Semua Angkatan / Kelas', cohortOptions)}${select('dosen', 'Dosen', 'Semua Dosen', lecturerOptions)}</div><div class="flex gap-1 overflow-x-auto px-3 pt-2" role="tablist">${tabs.map(([tab, label]) => `<button role="tab" aria-selected="${laporanActiveTab === tab}" onclick="setLaporanTab('${tab}')" class="shrink-0 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${laporanActiveTab === tab ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-500 hover:text-emerald-800'}">${label}</button>`).join('')}</div></section><div id="laporan-active-content" class="space-y-4">${renderLaporanActiveContent()}</div></div>`;
+      return `<div class="space-y-5"><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">${kpis.map(renderLaporanKpiCard).join('')}</section><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="border-b border-slate-100 px-4 py-4 sm:px-5"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-display text-sm font-bold text-slate-900">Filter & Ekspor Laporan</h2></div><div class="flex items-center gap-2"><button onclick="${activeFilters ? 'resetLaporanFilters()' : 'setLaporanTab(\'ringkasan\')'}" class="btn-press rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">${activeFilters ? 'Reset Filter' : 'Bersihkan'}</button><div class="relative"><button type="button" onclick="toggleLaporanExportDropdown(event)" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export${activeFilters ? `<span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1 text-[10px]">${activeFilters}</span>` : ''}<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></button><div id="laporan-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] z-30 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportLaporanExcel()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Excel (.xlsx)</button><button onclick="exportLaporanWord()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Word (.docx)</button><button onclick="exportLaporanPdf()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export PDF (Cetak / Simpan PDF)</button></div></div></div></div><div class="grid grid-cols-1 gap-3 border-b border-slate-100 bg-[#f9fbfa] px-4 py-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 sm:px-5">${select('modul', 'Modul / Jenis Laporan', 'Semua Modul', moduleOptions)}${select('gelombang', 'Gelombang', 'Semua Gelombang', waveOptions)}${select('status', 'Status', 'Semua Status', statusOptions)}${select('angkatanKelas', 'Angkatan / Kelas', 'Semua Angkatan / Kelas', cohortOptions)}${select('dosen', 'Dosen', 'Semua Dosen', lecturerOptions)}</div><div class="flex gap-1 overflow-x-auto px-3 pt-2" role="tablist">${tabs.map(([tab, label]) => `<button role="tab" aria-selected="${laporanActiveTab === tab}" onclick="setLaporanTab('${tab}')" class="shrink-0 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${laporanActiveTab === tab ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-500 hover:text-emerald-800'}">${label}</button>`).join('')}</div></section><div id="laporan-active-content" class="space-y-4">${renderLaporanActiveContent()}</div></div>`;
     }
 
     function renderLaporanView() {
@@ -16918,7 +17615,24 @@
         const active = laporanActiveTab === tab;
         return `<button type="button" role="tab" id="laporan-tab-${tab}" aria-selected="${active}" aria-controls="laporan-active-content" tabindex="${active ? '0' : '-1'}" onclick="setLaporanTab('${tab}')" class="shrink-0 rounded-lg border px-3.5 py-2.5 text-xs font-semibold transition-colors ${active ? 'border-emerald-800 bg-emerald-800 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800'}">${label}</button>`;
       }).join('');
-      return `<div class="space-y-5"><section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">${kpis.map(renderLaporanKpiCard).join('')}</section><section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-5"><div><h2 class="font-display text-sm font-bold text-slate-900">Laporan</h2><p class="mt-1 text-xs text-slate-500">Rekap diperbarui langsung dari data modul.</p></div><div class="relative"><button type="button" onclick="toggleLaporanExportDropdown(event)" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></button><div id="laporan-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] z-30 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated"><button onclick="exportLaporanExcel()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Excel (.xlsx)</button><button onclick="exportLaporanWord()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Word (.docx)</button><button onclick="exportLaporanPdf()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export PDF (Cetak / Simpan PDF)</button></div></div></div><div class="flex flex-wrap gap-2 border-b border-slate-100 bg-[#f9fbfa] px-4 py-3 sm:px-5" role="tablist" aria-label="Kategori laporan">${tabButtons}</div></section><div id="laporan-active-content" role="tabpanel" aria-labelledby="laporan-tab-${laporanActiveTab}" class="space-y-4">${renderLaporanActiveContent()}</div></div>`;
+      return `
+        <div class="space-y-5">
+          <section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">${kpis.map(renderLaporanKpiCard).join('')}</section>
+          <section class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-soft">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-[#f9fbfa] px-4 py-3 sm:px-5">
+              <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Kategori laporan">${tabButtons}</div>
+              <div class="relative ml-auto">
+                <button type="button" onclick="toggleLaporanExportDropdown(event)" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="download" class="h-4 w-4"></i>Export<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></button>
+                <div id="laporan-export-dropdown" class="hidden absolute right-0 top-[calc(100%+8px)] z-30 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated">
+                  <button onclick="exportLaporanExcel()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Excel (.xlsx)</button>
+                  <button onclick="exportLaporanWord()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export Word (.docx)</button>
+                  <button onclick="exportLaporanPdf()" class="w-full rounded-xl px-3 py-2.5 text-left text-xs text-slate-700 hover:bg-emerald-50">Export PDF (Cetak / Simpan PDF)</button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <div id="laporan-active-content" role="tabpanel" aria-labelledby="laporan-tab-${laporanActiveTab}" class="space-y-4">${renderLaporanActiveContent()}</div>
+        </div>`;
     }
 
     function toggleLaporanExportDropdown(event) {
