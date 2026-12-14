@@ -588,11 +588,28 @@ app.post('/api/students', async (req, res) => {
   if (!nim || !nama) return res.status(400).json({ message: 'NIM dan Nama wajib diisi.' });
   if (!mahasiswaStatuses.includes(status)) return res.status(400).json({ message: 'Status mahasiswa tidak valid.' });
   try {
+    await run('BEGIN IMMEDIATE');
     const existing = await get('SELECT nim FROM students_by_year WHERE academic_year_id = ? AND nim = ?', [yearId, nim]);
-    if (existing) return res.status(409).json({ message: 'NIM tersebut sudah terdaftar.' });
+    if (existing) {
+      await run('ROLLBACK');
+      return res.status(409).json({ message: 'NIM tersebut sudah terdaftar.' });
+    }
+    const storedTrash = await get('SELECT value FROM app_state WHERE key = ?', [`trash-bin:${yearId}`]);
+    let trashItems = [];
+    try {
+      const parsed = JSON.parse(storedTrash?.value || '[]');
+      trashItems = Array.isArray(parsed) ? parsed : [];
+    } catch {}
+    if (trashItems.some(item => item?.type === 'student' && String(item.recordId || item.item?.nim || '').trim() === nim)) {
+      await run('ROLLBACK');
+      return res.status(409).json({ message: 'NIM ini masih tersimpan di Kotak Sampah. Pulihkan atau hapus permanen data tersebut terlebih dahulu.' });
+    }
     await run('INSERT INTO students_by_year (academic_year_id, nim, name, data_json) VALUES (?, ?, ?, ?)', [yearId, nim, nama, JSON.stringify({ ...req.body, nim, nama, status })]);
+    await run('COMMIT');
     res.status(201).json({ nim, nama, status, ...req.body });
   } catch (error) {
+    try { await run('ROLLBACK'); } catch {}
+    if (error.code === 'SQLITE_CONSTRAINT') return res.status(409).json({ message: 'NIM tersebut sudah terdaftar.' });
     res.status(500).json({ message: 'Gagal menambah mahasiswa.', error: error.message });
   }
 });
@@ -698,6 +715,167 @@ app.delete('/api/students/:nim', async (req, res) => {
   } catch (error) {
     try { await run('ROLLBACK'); } catch {}
     res.status(500).json({ message: 'Gagal menghapus mahasiswa ke Kotak Sampah.', error: error.message });
+  }
+});
+
+app.post('/api/trash/move-workflow', async (req, res) => {
+  const yearId = requestedAcademicYearId(req);
+  const dataKey = String(req.body.dataKey || '');
+  const entries = Array.isArray(req.body.entries) ? req.body.entries : [];
+  const workflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
+  if (!yearId) return res.status(400).json({ message: 'Tahun akademik wajib dipilih.' });
+  if (!workflowKeys.includes(dataKey) || !entries.length) return res.status(400).json({ message: 'Data pengajuan untuk dipindahkan ke sampah tidak valid.' });
+  try {
+    await run('BEGIN IMMEDIATE');
+    const workflowKey = `academic-workflows:${yearId}`;
+    const trashKey = `trash-bin:${yearId}`;
+    const storedWorkflow = await get('SELECT value FROM app_state WHERE key = ?', [workflowKey]);
+    const storedTrash = await get('SELECT value FROM app_state WHERE key = ?', [trashKey]);
+    let workflows = {};
+    let trashItems = [];
+    try {
+      const parsed = JSON.parse(storedWorkflow?.value || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) workflows = parsed;
+    } catch {}
+    try {
+      const parsed = JSON.parse(storedTrash?.value || '[]');
+      trashItems = Array.isArray(parsed) ? parsed : [];
+    } catch {}
+
+    const records = Array.isArray(workflows[dataKey]) ? workflows[dataKey] : [];
+    const entriesById = new Map(entries
+      .filter(entry => entry && typeof entry === 'object')
+      .map(entry => [String(entry.recordId || entry.item?.id || ''), entry])
+      .filter(([id]) => id));
+    const movingIds = new Set(entriesById.keys());
+    const movingRecords = records.filter(record => movingIds.has(String(record?.id || '')));
+    if (!movingRecords.length || movingRecords.length !== movingIds.size) {
+      await run('ROLLBACK');
+      return res.status(409).json({ message: 'Sebagian data pengajuan sudah berubah. Muat ulang modul lalu coba lagi.' });
+    }
+
+    for (const record of movingRecords) {
+      const id = String(record.id);
+      const provided = entriesById.get(id);
+      const duplicateIndex = trashItems.findIndex(item =>
+        item?.type === 'workflow' && String(item.dataKey || '') === dataKey
+        && String(item.recordId || item.item?.id || '') === id);
+      if (duplicateIndex >= 0) continue;
+      trashItems.unshift({
+        ...provided,
+        type: 'workflow',
+        dataKey,
+        sourceKey: dataKey,
+        recordId: id,
+        item: record,
+        tahunAkademik: yearId
+      });
+    }
+
+    workflows[dataKey] = records.filter(record => !movingIds.has(String(record?.id || '')));
+    await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [workflowKey, JSON.stringify(workflows)]);
+    await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [trashKey, JSON.stringify(trashItems)]);
+    await run('COMMIT');
+    res.json({ ok: true, trashItems });
+  } catch (error) {
+    try { await run('ROLLBACK'); } catch {}
+    res.status(500).json({ message: 'Gagal memindahkan pengajuan ke Kotak Sampah.', error: error.message });
+  }
+});
+
+app.post('/api/trash/restore', async (req, res) => {
+  const yearId = requestedAcademicYearId(req);
+  const trashId = String(req.body.id || '').trim();
+  if (!yearId) return res.status(400).json({ message: 'Tahun akademik wajib dipilih.' });
+  if (!trashId) return res.status(400).json({ message: 'ID data sampah wajib diisi.' });
+  try {
+    await run('BEGIN IMMEDIATE');
+    const trashKey = `trash-bin:${yearId}`;
+    const storedTrash = await get('SELECT value FROM app_state WHERE key = ?', [trashKey]);
+    let trashItems = [];
+    try {
+      const parsed = JSON.parse(storedTrash?.value || '[]');
+      trashItems = Array.isArray(parsed) ? parsed : [];
+    } catch {}
+    const entryIndex = trashItems.findIndex(item => String(item?.id || '') === trashId);
+    if (entryIndex < 0) {
+      await run('ROLLBACK');
+      return res.status(404).json({ message: 'Data tidak ditemukan di Kotak Sampah.' });
+    }
+
+    const entry = trashItems[entryIndex];
+    if (entry.tahunAkademik && String(entry.tahunAkademik) !== yearId) {
+      await run('ROLLBACK');
+      return res.status(409).json({ message: 'Data sampah berasal dari Tahun Akademik lain.' });
+    }
+    let sourceWrite = null;
+    if (entry.type === 'student') {
+      const nim = String(entry.item?.nim || entry.recordId || '').trim();
+      const nama = String(entry.item?.nama || entry.name || '').trim();
+      if (!nim || !nama) {
+        await run('ROLLBACK');
+        return res.status(400).json({ message: 'Data mahasiswa di Kotak Sampah tidak lengkap.' });
+      }
+      const existing = await get('SELECT nim, data_json FROM students_by_year WHERE academic_year_id = ? AND nim = ?', [yearId, nim]);
+      if (existing) {
+        let currentItem = {};
+        try { currentItem = JSON.parse(existing.data_json || '{}'); } catch {}
+        const sameRecord = JSON.stringify(currentItem) === JSON.stringify(entry.item);
+        if (!sameRecord) {
+          await run('ROLLBACK');
+          return res.status(409).json({ message: 'NIM tersebut sudah terdaftar dengan data berbeda.' });
+        }
+      } else {
+        sourceWrite = {
+          sql: 'INSERT INTO students_by_year (academic_year_id, nim, name, data_json) VALUES (?, ?, ?, ?)',
+          params: [yearId, nim, nama, JSON.stringify({ ...entry.item, nim, nama })]
+        };
+      }
+    } else if (entry.type === 'workflow') {
+      const workflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
+      const dataKey = String(entry.dataKey || '');
+      const itemId = String(entry.item?.id || '');
+      if (!workflowKeys.includes(dataKey) || !itemId) {
+        await run('ROLLBACK');
+        return res.status(400).json({ message: 'Data pengajuan di Kotak Sampah tidak valid.' });
+      }
+      const workflowKey = `academic-workflows:${yearId}`;
+      const storedWorkflow = await get('SELECT value FROM app_state WHERE key = ?', [workflowKey]);
+      let workflows = {};
+      try {
+        const parsed = JSON.parse(storedWorkflow?.value || '{}');
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) workflows = parsed;
+      } catch {}
+      const records = Array.isArray(workflows[dataKey]) ? workflows[dataKey] : [];
+      const existing = records.find(item => String(item?.id || '') === itemId);
+      if (existing && JSON.stringify(existing) !== JSON.stringify(entry.item)) {
+        await run('ROLLBACK');
+        return res.status(409).json({ message: 'Data dengan ID tersebut sudah ada dengan isi berbeda.' });
+      }
+      if (!existing) {
+        workflows[dataKey] = [...records, entry.item];
+        sourceWrite = {
+          sql: `INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
+          params: [workflowKey, JSON.stringify(workflows)]
+        };
+      }
+    } else {
+      await run('ROLLBACK');
+      return res.status(400).json({ message: 'Pemulihan atomik belum tersedia untuk jenis data ini.' });
+    }
+
+    if (sourceWrite) await run(sourceWrite.sql, sourceWrite.params);
+    trashItems.splice(entryIndex, 1);
+    await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`, [trashKey, JSON.stringify(trashItems)]);
+    await run('COMMIT');
+    res.json({ ok: true, entry });
+  } catch (error) {
+    try { await run('ROLLBACK'); } catch {}
+    res.status(500).json({ message: 'Gagal memulihkan data dari Kotak Sampah.', error: error.message });
   }
 });
 
@@ -1157,8 +1335,10 @@ function mergeWorkflowRecordArrays(existingRecords, incomingRecords) {
 }
 
 app.put('/api/app-state/:key', async (req, res) => {
+  let transactionStarted = false;
+  let key = '';
   try {
-    const key = resolveAppStateKey(req);
+    key = resolveAppStateKey(req);
     if (!key) return res.status(400).json({ message: 'Tahun akademik untuk state ini tidak valid.' });
     if (req.params.key !== 'academic-workflows') {
       await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
@@ -1178,6 +1358,8 @@ app.put('/api/app-state/:key', async (req, res) => {
       : []);
     let existingWorkflow = {};
     if (mergeKeys.size) {
+      await run('BEGIN IMMEDIATE');
+      transactionStarted = true;
       const existingState = await get('SELECT value FROM app_state WHERE key = ?', [key]);
       try { existingWorkflow = JSON.parse(existingState?.value || '{}'); } catch { existingWorkflow = {}; }
     }
@@ -1195,12 +1377,42 @@ app.put('/api/app-state/:key', async (req, res) => {
     for (const [updateKey, updateValue] of updates) {
       if (workflowKeys.includes(updateKey) && Array.isArray(updateValue)) {
         const proofError = validateWorkflowProofs(updateValue);
-        if (proofError) return res.status(400).json({ message: proofError });
+        if (proofError) {
+          if (transactionStarted) await run('ROLLBACK');
+          transactionStarted = false;
+          return res.status(400).json({ message: proofError });
+        }
       }
     }
     if (!updates.length) {
+      if (transactionStarted) await run('ROLLBACK');
+      transactionStarted = false;
       res.json({ ok: true, unchanged: true });
       return;
+    }
+    if (!transactionStarted) {
+      await run('BEGIN IMMEDIATE');
+      transactionStarted = true;
+    }
+
+    const yearId = requestedAcademicYearId(req);
+    if (yearId) {
+      const storedTrash = await get('SELECT value FROM app_state WHERE key = ?', [`trash-bin:${yearId}`]);
+      let trashItems = [];
+      try {
+        const parsed = JSON.parse(storedTrash?.value || '[]');
+        trashItems = Array.isArray(parsed) ? parsed : [];
+      } catch {}
+      for (const [updateKey, updateValue] of updates) {
+        if (!workflowKeys.includes(updateKey) || !Array.isArray(updateValue)) continue;
+        const trashedIds = new Set(trashItems
+          .filter(item => item?.type === 'workflow' && String(item.dataKey || '') === updateKey)
+          .map(item => String(item.recordId || item.item?.id || '')));
+        if (trashedIds.size) {
+          const update = updates.find(candidate => candidate[0] === updateKey);
+          update[1] = updateValue.filter(record => !trashedIds.has(String(record?.id || '')));
+        }
+      }
     }
     const jsonAssignments = updates.flatMap(([updateKey]) => [`'$."${updateKey}"'`, 'json(?)']);
     const updateValues = updates.map(([, updateValue]) => JSON.stringify(updateValue));
@@ -1208,8 +1420,13 @@ app.put('/api/app-state/:key', async (req, res) => {
     const jsonExpression = `json_set(CASE WHEN json_valid(app_state.value) THEN app_state.value ELSE '{}' END, ${jsonAssignments.join(', ')})`;
     await run(`INSERT INTO app_state (key, value, updated_at) VALUES (?, json_set('{}', ${jsonAssignments.join(', ')}), CURRENT_TIMESTAMP)
       ON CONFLICT(key) DO UPDATE SET value = ${jsonExpression}, updated_at = CURRENT_TIMESTAMP`, params);
+    await run('COMMIT');
+    transactionStarted = false;
     res.json({ ok: true, changedKeys: updates.map(([updateKey]) => updateKey) });
   } catch (error) {
+    if (transactionStarted) {
+      try { await run('ROLLBACK'); } catch {}
+    }
     console.error('[PundakProdi app-state PUT]', key, error);
     res.status(500).json({ message: 'Gagal menyimpan state.', error: error.message });
   }

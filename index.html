@@ -4138,6 +4138,10 @@
     }
 
     async function saveAcademicWorkflows(skipAudit = false) {
+      const workflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
+      const changedKeys = workflowKeys.filter(key => academicWorkflowLoadedKeys.has(key)
+        && academicWorkflowSnapshots[key] !== JSON.stringify(appData[key] || []));
+      if (!changedKeys.length) return;
       const workflows = [
         ['ujikom', appData.ujikom], ['skripsiJudul', appData.skripsiJudul],
         ['skripsiSempro', appData.skripsiSempro], ['sidangAkhir', appData.sidangAkhir]
@@ -4153,10 +4157,6 @@
           }
         }
       }
-      const workflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
-      const changedKeys = workflowKeys.filter(key => academicWorkflowLoadedKeys.has(key)
-        && academicWorkflowSnapshots[key] !== JSON.stringify(appData[key] || []));
-      if (!changedKeys.length) return;
       const previousSnapshots = Object.fromEntries(changedKeys.map(key => [key, academicWorkflowSnapshots[key] || '[]']));
       const payload = { __changedKeys: changedKeys };
       changedKeys.forEach(key => { payload[key] = appData[key] || []; });
@@ -6503,6 +6503,19 @@
         deletedBy: activeProfile.name || (currentRole === 'kaprodi' ? 'Kaprodi' : 'Staf Prodi'),
         tahunAkademik: yearId
       }));
+      if (type === 'workflow') {
+        const moved = await apiRequest('/api/trash/move-workflow', {
+          method: 'POST',
+          body: JSON.stringify({ dataKey, entries })
+        });
+        const movedIds = new Set(items.map(item => String(item.id)));
+        appData[dataKey] = (appData[dataKey] || []).filter(item => !movedIds.has(String(item.id)));
+        academicWorkflowSnapshots[dataKey] = JSON.stringify(appData[dataKey]);
+        trashItems = normalizeStoredList(moved.trashItems).filter(item => item && typeof item === 'object'
+          && (!item.tahunAkademik || String(item.tahunAkademik) === String(yearId)));
+        for (const entry of entries) recordActivity({ module: label, action: 'Hapus', text: `Memindahkan ${entry.name} dari ${label} ke Kotak Sampah` });
+        return;
+      }
       trashItems = [...entries, ...trashItems];
       try {
         await saveTrashItems();
@@ -6532,19 +6545,25 @@
       }
       const previousTrash = [...trashItems];
       let previousWorkflowRecords = null;
+      let restoreCommitted = false;
       renderCurrentView(false);
       try {
         if (entry.type === 'workflow') {
-          previousWorkflowRecords = [...(appData[entry.dataKey] || [])];
           const workflowKeys = ['ppl', 'kkn', 'ujikom', 'skripsiJudul', 'skripsiSempro', 'sidangAkhir', 'ijazah'];
           if (!workflowKeys.includes(entry.dataKey)) throw new Error('Modul asal pengajuan tidak dikenal.');
           await loadAcademicWorkflows([entry.dataKey]);
+          previousWorkflowRecords = [...(appData[entry.dataKey] || [])];
+          await apiRequest('/api/trash/restore', {
+            method: 'POST',
+            body: JSON.stringify({ id })
+          });
+          restoreCommitted = true;
           const records = appData[entry.dataKey] || [];
           const wasPresent = records.some(item => String(item.id) === String(entry.item.id));
           if (!wasPresent) records.push(entry.item);
           appData[entry.dataKey] = records;
-          try { await saveAcademicWorkflows(true); }
-          catch (error) { if (!wasPresent) appData[entry.dataKey] = records.filter(item => String(item.id) !== String(entry.item.id)); throw error; }
+          academicWorkflowSnapshots[entry.dataKey] = JSON.stringify(records);
+          publishAcademicWorkflowUpdate([entry.dataKey]);
         } else if (entry.type === 'account') {
           const password = window.prompt(`Buat kata sandi baru untuk ${entry.item.username} (minimal 6 karakter):`);
           if (!password) return;
@@ -6560,7 +6579,11 @@
           });
           await loadAccountsFromDatabase();
         } else if (entry.type === 'student') {
-          await apiRequest('/api/students', { method: 'POST', body: JSON.stringify(entry.item) });
+          await apiRequest('/api/trash/restore', {
+            method: 'POST',
+            body: JSON.stringify({ id })
+          });
+          restoreCommitted = true;
           await loadMahasiswaFromDatabase();
         } else if (entry.type === 'lecturer') {
           await apiRequest('/api/lecturers', { method: 'POST', body: JSON.stringify(entry.item) });
@@ -6609,21 +6632,22 @@
           catch (error) { if (!wasPresent) suratMonitoring = suratMonitoring.filter(item => String(item.id) !== String(entry.item.id)); throw error; }
         } else throw new Error('Jenis data sampah tidak dikenal dan tidak dapat dipulihkan.');
         trashItems = trashItems.filter(item => item.id !== id);
-        try { await saveTrashItems(); }
-        catch (error) {
-          if (entry.type === 'workflow') appData[entry.dataKey] = previousWorkflowRecords;
-          trashItems = previousTrash;
-          renderCurrentView(false);
-          throw error;
-        }
+        if (!restoreCommitted) await saveTrashItems();
         await recordActivity({ module: entry.sourceModule || entry.label, action: 'Pulihkan', text: `Memulihkan ${entry.name || entry.label} ke ${entry.sourceModule || entry.label}` });
         publishAcademicWorkflowUpdate(entry.type === 'workflow' ? [entry.dataKey] : []);
         renderCurrentView(false);
         showToast('Data berhasil dipulihkan.', 'success');
       } catch (error) {
-        trashItems = previousTrash;
+        if (!restoreCommitted) {
+          trashItems = previousTrash;
+          if (entry.type === 'workflow') appData[entry.dataKey] = previousWorkflowRecords;
+        } else {
+          trashItems = trashItems.filter(item => item.id !== id);
+        }
         renderCurrentView(false);
-        showToast(`Data belum dapat dipulihkan: ${error.message}`, 'error');
+        showToast(restoreCommitted
+          ? `Data berhasil dipulihkan, tetapi pembaruan tampilan gagal: ${error.message}`
+          : `Data belum dapat dipulihkan: ${error.message}`, restoreCommitted ? 'warning' : 'error');
       }
     }
 
