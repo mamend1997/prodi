@@ -117,19 +117,28 @@
   </script>
   <style>
     /* Custom Scrollbar */
+    * {
+      scrollbar-color: #86efac #f0fdf4;
+      scrollbar-width: thin;
+    }
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
     }
     ::-webkit-scrollbar-track {
-      background: #f1f6f3;
+      background: #f0fdf4;
     }
     ::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
+      background: #86efac;
       border-radius: 9999px;
     }
     ::-webkit-scrollbar-thumb:hover {
-      background: #94a3b8;
+      background: #4ade80;
+    }
+    table:has(> tbody#mahasiswa-table-body) thead tr,
+    table:has(> tbody#dosen-table-body) thead tr {
+      text-transform: none !important;
+      letter-spacing: normal !important;
     }
 
     :root {
@@ -1951,6 +1960,16 @@
       return sistemKuliahOptions.includes(normalized) ? normalized : 'Reguler';
     }
 
+    function findMahasiswaByNim(nim) {
+      const normalizedNim = normalizeStudentNim(nim);
+      if (!normalizedNim) return null;
+      return (appData.mahasiswaAktif || []).find(student => normalizeStudentNim(student.nim) === normalizedNim) || null;
+    }
+
+    function getSistemKuliahByNim(nim) {
+      return String(findMahasiswaByNim(nim)?.sistemKuliah || '').trim() || '-';
+    }
+
     function normalizeKelasPerkuliahan(value) {
       const normalized = String(value || '').trim();
       if (kelasPerkuliahanOptions.includes(normalized)) return normalized;
@@ -2101,10 +2120,10 @@
     let searchQuery = '';
     let moduleFiltersOpen = { kkn: false, skripsiJudul: false, skripsiSempro: false, sidangAkhir: false };
     let moduleFilters = {
-      kkn: { lokasi: 'ALL', kelompok: 'ALL', dpl: 'ALL', status: 'ALL' },
-      skripsiJudul: { status: 'ALL' },
-      skripsiSempro: { gelombang: 'ALL', pembimbing1: 'ALL', pembimbing2: 'ALL', status: 'ALL' },
-      sidangAkhir: { gelombang: 'ALL', pembimbing1: 'ALL', pembimbing2: 'ALL', status: 'ALL' }
+      kkn: { lokasi: 'ALL', kelompok: 'ALL', dpl: 'ALL', sistemKuliah: 'ALL', status: 'ALL' },
+      skripsiJudul: { sistemKuliah: 'ALL', status: 'ALL' },
+      skripsiSempro: { gelombang: 'ALL', pembimbing1: 'ALL', pembimbing2: 'ALL', sistemKuliah: 'ALL', status: 'ALL' },
+      sidangAkhir: { gelombang: 'ALL', pembimbing1: 'ALL', pembimbing2: 'ALL', sistemKuliah: 'ALL', status: 'ALL' }
     };
     let laporanActiveTab = 'ringkasan';
     let formulirIjazahSearch = '';
@@ -2117,7 +2136,7 @@
     let ijazahModalFiles = null;
     let laporanFilters = { modul: 'ALL', gelombang: 'ALL', status: 'ALL', angkatanKelas: 'ALL', dosen: 'ALL' };
     let ujikomFiltersOpen = false;
-    let ujikomFilters = { gelombang: 'ALL', penguji1: 'ALL', penguji2: 'ALL', status: 'ALL' };
+    let ujikomFilters = { gelombang: 'ALL', penguji1: 'ALL', penguji2: 'ALL', sistemKuliah: 'ALL', status: 'ALL' };
     const defaultUjikomGelombangSettings = {
       '1': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00', deadlineOffsetDays: -1, deadlineTime: '21:00' },
       '2': { tanggal: '', jamMulai: '08:00', jamAkhir: '11:00', deadlineOffsetDays: -1, deadlineTime: '21:00' },
@@ -2141,6 +2160,7 @@
     let pplFiltersOpen = false;
     let pplFilterInstansi = 'ALL';
     let pplFilterDpl = 'ALL';
+    let pplFilterSistemKuliah = 'ALL';
     let pplFilterStatus = 'ALL';
     let selectedServiceIds = {};
     let dpaLecturerMatches = {};
@@ -5883,6 +5903,7 @@
       pplFiltersOpen = false;
       pplFilterInstansi = 'ALL';
       pplFilterDpl = 'ALL';
+      pplFilterSistemKuliah = 'ALL';
       pplFilterStatus = 'ALL';
 
       // Sinkronkan highlight sidebar dengan route aktif.
@@ -8273,11 +8294,11 @@
       const filters = moduleFilters[dataKey] || {};
       const query = String(searchQuery || '').trim().toLowerCase();
       const searchFields = {
-        ppl: item => [item.nim, item.nama, item.instansi, item.lokasi],
-        kkn: item => [item.nim, item.nama, item.lokasiDesa, item.kelompok, item.dpl, item.pembimbingLapangan],
-        skripsiJudul: item => [item.nim, item.nama, item.judul, ...getSkripsiJudulProposals(item)],
-        skripsiSempro: item => [item.nim, item.nama, item.judul, getSemproGelombangLabel(item.gelombang), item.pembimbing1, item.pembimbing2],
-        sidangAkhir: item => [item.nim, item.nama, item.judul, item.gelombang, item.pembimbing1, item.pembimbing2]
+        ppl: item => [item.nim, item.nama, getSistemKuliahByNim(item.nim), item.instansi, item.lokasi],
+        kkn: item => [item.nim, item.nama, getSistemKuliahByNim(item.nim), item.lokasiDesa, item.kelompok, item.dpl, item.pembimbingLapangan],
+        skripsiJudul: item => [item.nim, item.nama, getSistemKuliahByNim(item.nim), item.judul, ...getSkripsiJudulProposals(item)],
+        skripsiSempro: item => [item.nim, item.nama, getSistemKuliahByNim(item.nim), item.judul, getSemproGelombangLabel(item.gelombang), item.pembimbing1, item.pembimbing2],
+        sidangAkhir: item => [item.nim, item.nama, getSistemKuliahByNim(item.nim), item.judul, item.gelombang, item.pembimbing1, item.pembimbing2]
       }[dataKey];
       if (!searchFields) return appData[dataKey] || [];
 
@@ -8290,7 +8311,9 @@
         const matchesFilters = Object.entries(filters).every(([key, selected]) => {
           if (selected === 'ALL') return true;
           if (key === 'status') return status === selected;
-          const value = dataKey === 'kkn'
+          const value = key === 'sistemKuliah'
+            ? getSistemKuliahByNim(item.nim)
+            : dataKey === 'kkn'
             ? ({ lokasi: item.lokasiDesa, kelompok: item.kelompok, dpl: item.dpl || item.pembimbingLapangan })[key]
             : key === 'gelombang' ? (dataKey === 'sidangAkhir' ? item.gelombang : getSemproGelombang(item))
               : key === 'pembimbing1' ? item.pembimbing1 : item.pembimbing2;
@@ -8336,21 +8359,27 @@
         ['lokasi', 'Lokasi', 'Semua Lokasi', getUniqueModuleFilterValues(records, item => item.lokasiDesa)],
         ['kelompok', 'Kelompok', 'Semua Kelompok', getUniqueModuleFilterValues(records, item => item.kelompok)],
         ['dpl', 'DPL', 'Semua DPL', getUniqueModuleFilterValues(records, item => item.dpl || item.pembimbingLapangan)],
+        ['sistemKuliah', 'Sistem Kuliah', 'Semua Sistem Kuliah', getUniqueModuleFilterValues(records, item => getSistemKuliahByNim(item.nim))],
         ['status', 'Status', 'Semua Status', status]
       ];
-      if (dataKey === 'skripsiJudul') return [['status', 'Status', 'Semua Status', status]];
+      if (dataKey === 'skripsiJudul') return [
+        ['sistemKuliah', 'Sistem Kuliah', 'Semua Sistem Kuliah', getUniqueModuleFilterValues(records, item => getSistemKuliahByNim(item.nim))],
+        ['status', 'Status', 'Semua Status', status]
+      ];
       const firstLabel = dataKey === 'sidangAkhir' ? 'Penguji 1' : 'Dosen Pembimbing 1';
       const secondLabel = dataKey === 'sidangAkhir' ? 'Penguji 2' : 'Dosen Pembimbing 2';
       if (dataKey === 'sidangAkhir') return [
         ['gelombang', 'Gelombang', 'Semua Gelombang', getUniqueModuleFilterValues(records, item => item.gelombang || 'Belum Diisi')],
         ['pembimbing1', firstLabel, `Semua ${firstLabel}`, getUniqueModuleFilterValues(records, item => item.pembimbing1)],
         ['pembimbing2', secondLabel, `Semua ${secondLabel}`, getUniqueModuleFilterValues(records, item => item.pembimbing2)],
+        ['sistemKuliah', 'Sistem Kuliah', 'Semua Sistem Kuliah', getUniqueModuleFilterValues(records, item => getSistemKuliahByNim(item.nim))],
         ['status', 'Status', 'Semua Status', status]
       ];
       if (dataKey === 'skripsiSempro') return [
         ['gelombang', 'Gelombang', 'Semua Gelombang', getSemproGelombangFilterValues(records)],
         ['pembimbing1', firstLabel, `Semua ${firstLabel}`, getUniqueModuleFilterValues(records, item => item.pembimbing1)],
         ['pembimbing2', secondLabel, `Semua ${secondLabel}`, getUniqueModuleFilterValues(records, item => item.pembimbing2)],
+        ['sistemKuliah', 'Sistem Kuliah', 'Semua Sistem Kuliah', getUniqueModuleFilterValues(records, item => getSistemKuliahByNim(item.nim))],
         ['status', 'Status', 'Semua Status', status]
       ];
       return [
@@ -8495,6 +8524,38 @@
     // -------------------------------------------------------------------------
     // VIEW 2 - 7: GENERIC WORKFLOW MODULE TABLE
     // -------------------------------------------------------------------------
+    function addWorkflowSistemKuliahColumn(markup) {
+      const template = document.createElement('template');
+      template.innerHTML = markup;
+      const table = template.content.querySelector('table');
+      const headerRow = table?.querySelector('thead tr');
+      if (!table || !headerRow) return markup;
+      const headers = [...headerRow.children];
+      const nameHeader = headers.find(header => ['Nama', 'Nama Mahasiswa', 'Nama Lengkap'].includes(header.textContent.trim()));
+      const nimHeader = headers.find(header => header.textContent.trim() === 'NIM');
+      if (!nameHeader || !nimHeader) return markup;
+      if (nameHeader.textContent.trim() === 'Nama Mahasiswa') nameHeader.textContent = 'Nama';
+      const systemHeader = document.createElement('th');
+      systemHeader.className = nameHeader.className;
+      systemHeader.textContent = 'Sistem Kuliah';
+      nameHeader.after(systemHeader);
+      table.querySelectorAll('tbody tr').forEach(row => {
+        const emptyCell = row.querySelector('td[colspan]');
+        if (emptyCell) {
+          emptyCell.colSpan = Number(emptyCell.colSpan) + 1;
+          return;
+        }
+        const nimCell = row.children[nimHeader.cellIndex];
+        const nameCell = row.children[nameHeader.cellIndex];
+        if (!nimCell || !nameCell) return;
+        const systemCell = document.createElement('td');
+        systemCell.className = 'px-3 py-4 whitespace-nowrap text-sm text-slate-700';
+        systemCell.textContent = getSistemKuliahByNim(nimCell.textContent.trim());
+        nameCell.after(systemCell);
+      });
+      return [...template.content.childNodes].map(node => node.outerHTML || node.textContent).join('');
+    }
+
     function renderModuleTableView(dataKey, title) {
       const rawList = appData[dataKey];
       const filteredListFull = getFilteredWorkflowRecords(dataKey);
@@ -8507,11 +8568,11 @@
       const countDone = rawList.filter(i => i.status === 'DISETUJUI').length;
 
       if (dataKey === 'ppl') return `${renderPplTableViewOrdered(filteredList, rawList)}${renderTablePagination(`module:${dataKey}`, pagination)}`;
-      if (dataKey === 'kkn') return `${renderIconOnlyActionButtons(renderModuleFilterControls(renderKknTableView(filteredList, rawList), dataKey, rawList))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
-      if (dataKey === 'ujikom') return `${renderIconOnlyActionButtons(renderUjikomTableView(filteredList, rawList))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
-      if (dataKey === 'skripsiJudul') return `${renderIconOnlyActionButtons(renderModuleFilterControls(renderSkripsiJudulTableView(filteredList, rawList), dataKey, rawList))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
-      if (dataKey === 'skripsiSempro') return `${renderIconOnlyActionButtons(renderModuleFilterControls(renderSemproTableView(filteredList, rawList), dataKey, rawList))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
-      if (dataKey === 'sidangAkhir') return `${renderIconOnlyActionButtons(renderModuleFilterControls(renderSidangAkhirTableView(filteredList, rawList), dataKey, rawList))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
+      if (dataKey === 'kkn') return `${addWorkflowSistemKuliahColumn(renderIconOnlyActionButtons(renderModuleFilterControls(renderKknTableView(filteredList, rawList), dataKey, rawList)))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
+      if (dataKey === 'ujikom') return `${addWorkflowSistemKuliahColumn(renderIconOnlyActionButtons(renderUjikomTableView(filteredList, rawList)))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
+      if (dataKey === 'skripsiJudul') return `${addWorkflowSistemKuliahColumn(renderIconOnlyActionButtons(renderModuleFilterControls(renderSkripsiJudulTableView(filteredList, rawList), dataKey, rawList)))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
+      if (dataKey === 'skripsiSempro') return `${addWorkflowSistemKuliahColumn(renderIconOnlyActionButtons(renderModuleFilterControls(renderSemproTableView(filteredList, rawList), dataKey, rawList)))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
+      if (dataKey === 'sidangAkhir') return `${addWorkflowSistemKuliahColumn(renderIconOnlyActionButtons(renderModuleFilterControls(renderSidangAkhirTableView(filteredList, rawList), dataKey, rawList)))}${renderTablePagination(`module:${dataKey}`, pagination)}`;
 
       const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedServiceIds[dataKey]?.has(item.id));
 
@@ -8657,8 +8718,13 @@
       locationHeader.textContent = 'Lokasi';
       headers[instansiIndex].after(locationHeader);
 
+      const systemHeader = document.createElement('th');
+      systemHeader.className = 'py-3.5 px-3';
+      systemHeader.textContent = 'Sistem Kuliah';
+      headers[nameIndex].after(systemHeader);
+
       const alignedHeaders = [...headerRow.children];
-      const leftAlignedColumns = new Set(['Nama', 'Instansi', 'Lokasi', 'Dosen Pembimbing', 'Status']);
+      const leftAlignedColumns = new Set(['Nama', 'Sistem Kuliah', 'Instansi', 'Lokasi', 'Dosen Pembimbing', 'Status']);
       alignedHeaders.forEach(header => {
         header.classList.add('align-middle', 'text-center');
         if (leftAlignedColumns.has(header.textContent.trim())) {
@@ -8667,11 +8733,11 @@
         }
       });
 
-      table.classList.replace('min-w-[980px]', 'min-w-[1180px]');
-      table.querySelectorAll('tbody tr').forEach(row => {
+      table.classList.replace('min-w-[980px]', 'min-w-[1280px]');
+      table.querySelectorAll('tbody tr').forEach((row, index) => {
         const emptyCell = row.querySelector('td[colspan]');
         if (emptyCell) {
-          emptyCell.colSpan = 9;
+          emptyCell.colSpan = 10;
           return;
         }
         const nameCell = row.children[nameIndex];
@@ -8684,6 +8750,11 @@
         nimCell.className = 'py-4 px-3 font-mono text-slate-700 whitespace-nowrap';
         nimCell.textContent = nimValue;
         nameCell.before(nimCell);
+
+        const systemCell = document.createElement('td');
+        systemCell.className = 'py-4 px-3 text-slate-700 whitespace-nowrap';
+        systemCell.textContent = getSistemKuliahByNim(filteredList[index]?.nim);
+        nameCell.after(systemCell);
 
         const institutionParagraphs = [...institutionCell.querySelectorAll('p')];
         const locationParagraph = institutionParagraphs[1];
@@ -8712,7 +8783,7 @@
           }
         });
       });
-      table.querySelectorAll('tbody td:nth-child(8) > div').forEach(group => {
+      table.querySelectorAll('tbody td:nth-child(9) > div').forEach(group => {
         group.classList.remove('justify-center');
         group.classList.add('justify-start');
       });
@@ -10016,6 +10087,7 @@
       if (!table) return;
       const records = getFormulirIjazahRecords();
       table.innerHTML = `<div class="overflow-x-auto"><table class="w-full min-w-[980px] text-left"><thead><tr class="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-600"><th class="w-12 px-4 py-3 text-center"><input type="checkbox" onchange="toggleAllFormulirIjazah(this.checked)" ${records.length > 0 && records.every(record => selectedFormulirIjazahIds.has(record.id)) ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih semua formulir pada halaman"></th><th class="w-16 px-3 py-3">No</th><th class="px-3 py-3">NIM</th><th class="px-3 py-3">Nama Mahasiswa</th><th class="px-3 py-3">Nama Sesuai Ijazah</th><th class="px-3 py-3">NIK</th><th class="px-3 py-3">Tahun Akademik</th><th class="px-3 py-3">Status</th><th class="px-4 py-3 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">${records.length ? records.map((record, index) => `<tr class="hover:bg-emerald-50/35"><td class="px-4 py-4 text-center"><input type="checkbox" onchange="toggleFormulirIjazahSelection('${htmlEscape(record.id)}', this.checked)" ${selectedFormulirIjazahIds.has(record.id) ? 'checked' : ''} class="accent-emerald-700" aria-label="Pilih formulir ${htmlEscape(record.namaLengkap || record.nama || record.nim)}"></td><td class="px-3 py-4 text-slate-600">${index + 1}</td><td class="px-3 py-4 font-mono text-slate-700">${htmlEscape(record.nim || '-')}</td><td class="px-3 py-4 font-semibold text-slate-900">${htmlEscape(record.nama || '-')}</td><td class="px-3 py-4 text-slate-700">${htmlEscape(record.namaLengkap || '-')}</td><td class="px-3 py-4 font-mono text-slate-700">${htmlEscape(record.nik || '-')}</td><td class="px-3 py-4 text-slate-700">${htmlEscape(record.academicYearId || '-')}</td><td class="px-3 py-4"><span class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">${htmlEscape(record.status || 'Menunggu Verifikasi')}</span></td><td class="px-4 py-4 text-right"><div class="flex justify-end gap-1.5"><button type="button" onclick="openIjazahPreviewByRecord(event, '${htmlEscape(record.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50" title="Pratinjau" aria-label="Pratinjau formulir ${htmlEscape(record.namaLengkap || record.nama || record.nim)}"><i data-lucide="eye" class="h-4 w-4"></i></button><button type="button" onclick="openEditFormulirIjazahModal('${htmlEscape(record.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 text-emerald-800 hover:bg-emerald-50" title="Edit" aria-label="Edit formulir ${htmlEscape(record.namaLengkap || record.nama || record.nim)}"><i data-lucide="pencil" class="h-4 w-4"></i></button><button type="button" onclick="openDeleteFormulirIjazahConfirm('${htmlEscape(record.id)}')" class="btn-press inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50" title="Hapus" aria-label="Hapus formulir ${htmlEscape(record.namaLengkap || record.nama || record.nim)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button></div></td></tr>`).join('') : '<tr><td colspan="9" class="py-10 text-center text-sm text-slate-500">Belum ada permohonan formulir ijazah.</td></tr>'}</tbody></table></div>`;
+      table.innerHTML = addWorkflowSistemKuliahColumn(table.innerHTML);
       syncFloatingSelectionBar(selectedFormulirIjazahIds.size, 'formulir ijazah', 'clearFormulirIjazahSelection()', 'openBulkDeleteFormulirIjazahConfirm()');
       applyFormulirIjazahVisualStatus(table);
       refreshIcons();
@@ -10157,8 +10229,7 @@
     }
 
     function getFormulirIjazahStudent(record) {
-      const nim = normalizeStudentNim(record.nim);
-      return (appData.mahasiswaAktif || []).find(student => normalizeStudentNim(student.nim) === nim) || null;
+      return findMahasiswaByNim(record.nim);
     }
 
     function toggleFormulirIjazahFilterPanel() {
@@ -10206,11 +10277,11 @@
       const query = formulirIjazahSearch.trim().toLowerCase();
       const activeYear = activeAcademicYear?.id || '';
       return (appData.ijazah || []).filter(record => !activeYear || !record.academicYearId || record.academicYearId === activeYear)
-        .filter(record => !query || [record.nama, record.nim, record.namaLengkap, record.nik, record.noHp].some(value => String(value || '').toLowerCase().includes(query)))
+        .filter(record => !query || [record.nama, record.nim, record.namaLengkap, record.nik, record.noHp, getSistemKuliahByNim(record.nim)].some(value => String(value || '').toLowerCase().includes(query)))
         .filter(record => {
           const student = getFormulirIjazahStudent(record);
           if (formulirIjazahFilters.angkatan !== 'ALL' && String(student?.angkatan || record.angkatan || '').trim() !== formulirIjazahFilters.angkatan) return false;
-          if (formulirIjazahFilters.sistemKuliah !== 'ALL' && String(student?.sistemKuliah || record.sistemKuliah || '').trim() !== formulirIjazahFilters.sistemKuliah) return false;
+          if (formulirIjazahFilters.sistemKuliah !== 'ALL' && String(student?.sistemKuliah || '').trim() !== formulirIjazahFilters.sistemKuliah) return false;
           const recordClass = normalizeKelasPerkuliahan(student?.kelasPerkuliahan || student?.kelas || record.kelasPerkuliahan || record.kelas);
           if (formulirIjazahFilters.kelas !== 'ALL' && recordClass !== formulirIjazahFilters.kelas) return false;
           return true;
@@ -14782,11 +14853,12 @@
     function getFilteredUjikomRecords() {
       const query = searchQuery.trim().toLowerCase();
       return (appData.ujikom || []).map(normalizeUjikomRecord).filter(item => {
-        const searchMatch = !query || [item.nim, item.nama].some(value => String(value || '').toLowerCase().includes(query));
+        const searchMatch = !query || [item.nim, item.nama, getSistemKuliahByNim(item.nim)].some(value => String(value || '').toLowerCase().includes(query));
         return searchMatch
           && (ujikomFilters.gelombang === 'ALL' || getUjikomGelombang(item) === ujikomFilters.gelombang)
           && (ujikomFilters.penguji1 === 'ALL' || String(item.penguji1 || 'Belum Ditentukan') === ujikomFilters.penguji1)
           && (ujikomFilters.penguji2 === 'ALL' || String(item.penguji2 || 'Belum Ditentukan') === ujikomFilters.penguji2)
+          && (ujikomFilters.sistemKuliah === 'ALL' || getSistemKuliahByNim(item.nim) === ujikomFilters.sistemKuliah)
           && (ujikomFilters.status === 'ALL' || normalizeWorkflowStatus(item.status) === ujikomFilters.status);
       });
     }
@@ -14830,7 +14902,7 @@
 
     function resetUjikomFilters() {
       resetTablePage('module:ujikom');
-      ujikomFilters = { gelombang: 'ALL', penguji1: 'ALL', penguji2: 'ALL', status: 'ALL' };
+      ujikomFilters = { gelombang: 'ALL', penguji1: 'ALL', penguji2: 'ALL', sistemKuliah: 'ALL', status: 'ALL' };
       renderCurrentView(false);
     }
 
@@ -14840,8 +14912,9 @@
       const waveOptions = getUjikomFilterWaveOptions().map(wave => [wave, getUjikomGelombangLabel(wave)]);
       const examiner1Options = getUjikomFilterExaminerOptions('penguji1').map(name => [name, name]);
       const examiner2Options = getUjikomFilterExaminerOptions('penguji2').map(name => [name, name]);
+      const sistemKuliahOptionsForUjikom = getUniqueModuleFilterValues(appData.ujikom || [], item => getSistemKuliahByNim(item.nim));
       const statusOptions = getUjikomFilterStatusOptions();
-      return `<div id="ujikom-filter-panel" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 border-b border-slate-200/80 bg-white px-4 py-4 sm:px-6">${select('gelombang', 'Gelombang', 'Semua Gelombang', waveOptions)}${select('penguji1', 'Penguji 1', 'Semua Penguji 1', examiner1Options)}${select('penguji2', 'Penguji 2', 'Semua Penguji 2', examiner2Options)}${select('status', 'Status', 'Semua Status', statusOptions)}${getUjikomActiveFilterCount() ? `<div class="sm:col-span-2 xl:col-span-4 flex justify-end"><button onclick="resetUjikomFilters()" class="text-xs font-semibold text-emerald-800 hover:underline">Reset Filter</button></div>` : ''}</div>`;
+      return `<div id="ujikom-filter-panel" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 border-b border-slate-200/80 bg-white px-4 py-4 sm:px-6">${select('gelombang', 'Gelombang', 'Semua Gelombang', waveOptions)}${select('penguji1', 'Penguji 1', 'Semua Penguji 1', examiner1Options)}${select('penguji2', 'Penguji 2', 'Semua Penguji 2', examiner2Options)}${select('sistemKuliah', 'Sistem Kuliah', 'Semua Sistem Kuliah', sistemKuliahOptionsForUjikom)}${select('status', 'Status', 'Semua Status', statusOptions)}${getUjikomActiveFilterCount() ? `<div class="sm:col-span-2 xl:col-span-5 flex justify-end"><button onclick="resetUjikomFilters()" class="text-xs font-semibold text-emerald-800 hover:underline">Reset Filter</button></div>` : ''}</div>`;
     }
 
     let activeViewportExportDropdown = null;
@@ -14957,6 +15030,7 @@
           no: index + 1,
           nim: item.nim || '-',
           nama: item.nama || '-',
+          sistemKuliah: getSistemKuliahByNim(item.nim),
           proposals: getSkripsiJudulProposals(item),
           dpaName: item.dpaName || dpa?.name || '-'
         };
@@ -14977,7 +15051,7 @@
         const signatureImage = await normalizeExportImageDataUrl(approval.signature);
         const workbook = new ExcelJS.Workbook();
         const worksheet = workbook.addWorksheet('Pengajuan Judul', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-        worksheet.columns = [{ width: 7 }, { width: 17 }, { width: 30 }, { width: 60 }, { width: 28 }];
+        worksheet.columns = [{ width: 7 }, { width: 17 }, { width: 30 }, { width: 24 }, { width: 60 }, { width: 28 }];
         const addImage = (dataUrl, options) => {
           const match = String(dataUrl || '').match(/^data:image\/(png|jpe?g);base64,/i);
           if (!match) return false;
@@ -14997,7 +15071,7 @@
           const kopLines = kopSettings.rows || defaultKopSettings.rows;
           kopLines.forEach((line, index) => {
             const rowNumber = index + 1;
-            worksheet.mergeCells(rowNumber, 2, rowNumber, 5);
+            worksheet.mergeCells(rowNumber, 2, rowNumber, 6);
             const cell = worksheet.getCell(rowNumber, 2);
             cell.value = line.text || '';
             cell.font = { name: line.font || 'Times New Roman', size: Number(line.size) || 10, bold: line.style === 'bold', italic: line.style === 'italic', color: { argb: `FF${/^#[0-9a-f]{6}$/i.test(line.color) ? line.color.slice(1) : '000000'}` } };
@@ -15007,14 +15081,14 @@
           if (logoImage) addImage(logoImage, { tl: { col: 0, row: 0 }, ext: { width: 68, height: 68 } });
           rowCursor = Math.max(7, kopLines.length + 2);
         }
-        worksheet.mergeCells(rowCursor, 1, rowCursor, 5);
+        worksheet.mergeCells(rowCursor, 1, rowCursor, 6);
         const titleCell = worksheet.getCell(rowCursor, 1);
         titleCell.value = 'DATA PENGAJUAN JUDUL SKRIPSI';
         titleCell.font = { name: 'Times New Roman', size: 15, bold: true };
         titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
         worksheet.getRow(rowCursor++).height = 28;
         rowCursor++;
-        const headers = ['No', 'NIM', 'Nama Mahasiswa', 'Usulan Judul Skripsi', 'Nama DPA'];
+        const headers = ['No', 'NIM', 'Nama', 'Sistem Kuliah', 'Usulan Judul Skripsi', 'Nama DPA'];
         const border = { style: 'thin', color: { argb: 'FFB8C7C0' } };
         const borders = { top: border, bottom: border, left: border, right: border };
         const headerRow = worksheet.getRow(rowCursor++);
@@ -15026,10 +15100,10 @@
           cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
           cell.border = borders;
         });
-        const exportRows = rows.length ? rows : [{ no: '-', nim: '-', nama: 'Belum ada data Pengajuan Judul.', proposals: [], dpaName: '-' }];
+        const exportRows = rows.length ? rows : [{ no: '-', nim: '-', nama: 'Belum ada data Pengajuan Judul.', sistemKuliah: '-', proposals: [], dpaName: '-' }];
         exportRows.forEach(row => {
           const excelRow = worksheet.getRow(rowCursor++);
-          [row.no, row.nim, row.nama, row.proposals.length ? row.proposals.map((title, index) => `${index + 1}. ${title}`).join('\n') : 'Belum ada usulan judul', row.dpaName].forEach((value, index) => {
+          [row.no, row.nim, row.nama, row.sistemKuliah, row.proposals.length ? row.proposals.map((title, index) => `${index + 1}. ${title}`).join('\n') : 'Belum ada usulan judul', row.dpaName].forEach((value, index) => {
             const cell = excelRow.getCell(index + 1);
             cell.value = value;
             cell.font = { name: 'Times New Roman', size: 10 };
@@ -15040,26 +15114,26 @@
         });
         rowCursor += 2;
         const placeRow = worksheet.getRow(rowCursor++);
-        worksheet.mergeCells(placeRow.number, 4, placeRow.number, 5);
-        placeRow.getCell(4).value = `${approval.place}, ${approval.date}`;
-        placeRow.getCell(4).alignment = { horizontal: 'center' };
+        worksheet.mergeCells(placeRow.number, 5, placeRow.number, 6);
+        placeRow.getCell(5).value = `${approval.place}, ${approval.date}`;
+        placeRow.getCell(5).alignment = { horizontal: 'center' };
         const roleRow = worksheet.getRow(rowCursor++);
-        worksheet.mergeCells(roleRow.number, 4, roleRow.number, 5);
-        roleRow.getCell(4).value = approval.role;
-        roleRow.getCell(4).alignment = { horizontal: 'center' };
-        if (signatureImage) addImage(signatureImage, { tl: { col: 3, row: rowCursor - 1 }, ext: { width: 110, height: 58 } });
+        worksheet.mergeCells(roleRow.number, 5, roleRow.number, 6);
+        roleRow.getCell(5).value = approval.role;
+        roleRow.getCell(5).alignment = { horizontal: 'center' };
+        if (signatureImage) addImage(signatureImage, { tl: { col: 4, row: rowCursor - 1 }, ext: { width: 110, height: 58 } });
         for (let row = 0; row < 3; row++) worksheet.getRow(rowCursor + row).height = 18;
         rowCursor += 3;
         const nameRow = worksheet.getRow(rowCursor++);
-        worksheet.mergeCells(nameRow.number, 4, nameRow.number, 5);
-        nameRow.getCell(4).value = approval.name;
-        nameRow.getCell(4).font = { name: 'Times New Roman', size: 10, bold: true, underline: true };
-        nameRow.getCell(4).alignment = { horizontal: 'center' };
+        worksheet.mergeCells(nameRow.number, 5, nameRow.number, 6);
+        nameRow.getCell(5).value = approval.name;
+        nameRow.getCell(5).font = { name: 'Times New Roman', size: 10, bold: true, underline: true };
+        nameRow.getCell(5).alignment = { horizontal: 'center' };
         const identityRow = worksheet.getRow(rowCursor++);
-        worksheet.mergeCells(identityRow.number, 4, identityRow.number, 5);
-        identityRow.getCell(4).value = `${approval.identityLabel}. ${approval.identity}`;
-        identityRow.getCell(4).alignment = { horizontal: 'center' };
-        worksheet.pageSetup.printArea = `A1:E${rowCursor}`;
+        worksheet.mergeCells(identityRow.number, 5, identityRow.number, 6);
+        identityRow.getCell(5).value = `${approval.identityLabel}. ${approval.identity}`;
+        identityRow.getCell(5).alignment = { horizontal: 'center' };
+        worksheet.pageSetup.printArea = `A1:F${rowCursor}`;
         const buffer = await workbook.xlsx.writeBuffer();
         const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
         const link = document.createElement('a'); link.href = url; link.download = 'data_pengajuan_judul_skripsi.xlsx'; document.body.appendChild(link); link.click(); link.remove();
@@ -15105,16 +15179,17 @@
           const logo = imageRun(logoImage);
           headerChildren.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [1300, 9500], borders: invisibleBorders, rows: [new TableRow({ children: [new TableCell({ width: { size: 14, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: logo ? [logo] : [new TextRun('')] })] }), new TableCell({ width: { size: 86, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: configuredRows })] })] }));
         }
-        const headers = ['No', 'NIM', 'Nama Mahasiswa', 'Usulan Judul Skripsi', 'Nama DPA'];
-        const fallbackRows = [{ no: '-', nim: '-', nama: 'Belum ada data Pengajuan Judul.', proposals: [], dpaName: '-' }];
+        const headers = ['No', 'NIM', 'Nama', 'Sistem Kuliah', 'Usulan Judul Skripsi', 'Nama DPA'];
+        const fallbackRows = [{ no: '-', nim: '-', nama: 'Belum ada data Pengajuan Judul.', sistemKuliah: '-', proposals: [], dpaName: '-' }];
         const tableRows = [new TableRow({ tableHeader: true, children: headers.map(label => new TableCell({ borders, children: [paragraph(label, { bold: true })] })) }), ...(rows.length ? rows : fallbackRows).map(row => new TableRow({ children: [
           new TableCell({ borders, children: [paragraph(row.no)] }),
           new TableCell({ borders, children: [paragraph(row.nim)] }),
           new TableCell({ borders, children: [paragraph(row.nama)] }),
+          new TableCell({ borders, children: [paragraph(row.sistemKuliah)] }),
           new TableCell({ borders, children: row.proposals.length ? row.proposals.map((title, index) => paragraph(`${index + 1}. ${title}`)) : [paragraph('Belum ada usulan judul')] }),
           new TableCell({ borders, children: [paragraph(row.dpaName)] })
         ] }))];
-        const children = [paragraph('DATA PENGAJUAN JUDUL SKRIPSI', { alignment: AlignmentType.CENTER, bold: true, before: 240, after: 260 }), new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [650, 1400, 2400, 5000, 2350], rows: tableRows }), paragraph(`${approval.place}, ${approval.date}`, { alignment: AlignmentType.RIGHT, before: 360, after: 80 }), paragraph(approval.role, { alignment: AlignmentType.RIGHT, after: 0 })];
+        const children = [paragraph('DATA PENGAJUAN JUDUL SKRIPSI', { alignment: AlignmentType.CENTER, bold: true, before: 240, after: 260 }), new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [650, 1400, 2400, 1800, 3900, 1650], rows: tableRows }), paragraph(`${approval.place}, ${approval.date}`, { alignment: AlignmentType.RIGHT, before: 360, after: 80 }), paragraph(approval.role, { alignment: AlignmentType.RIGHT, after: 0 })];
         const signature = imageRun(signatureImage, 112, 56);
         if (signature) children.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: [signature] }));
         else children.push(paragraph('\n\n\n', { alignment: AlignmentType.RIGHT, after: 0 }));
@@ -15138,10 +15213,10 @@
       await ensureDocumentSettingsLoaded();
       const approval = getUjikomExportApproval();
       const tableRows = rows.length
-        ? rows.map(row => `<tr><td>${row.no}</td><td>${htmlEscape(row.nim)}</td><td>${htmlEscape(row.nama)}</td><td>${row.proposals.length ? `<ol class="proposal-list">${row.proposals.map(title => `<li>${htmlEscape(title)}</li>`).join('')}</ol>` : 'Belum ada usulan judul'}</td><td>${htmlEscape(row.dpaName)}</td></tr>`).join('')
-        : '<tr><td colspan="5" style="text-align:center">Belum ada data Pengajuan Judul.</td></tr>';
+        ? rows.map(row => `<tr><td>${row.no}</td><td>${htmlEscape(row.nim)}</td><td>${htmlEscape(row.nama)}</td><td>${htmlEscape(row.sistemKuliah)}</td><td>${row.proposals.length ? `<ol class="proposal-list">${row.proposals.map(title => `<li>${htmlEscape(title)}</li>`).join('')}</ol>` : 'Belum ada usulan judul'}</td><td>${htmlEscape(row.dpaName)}</td></tr>`).join('')
+        : '<tr><td colspan="6" style="text-align:center">Belum ada data Pengajuan Judul.</td></tr>';
       const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan pengesahan" style="max-height:20mm;max-width:45mm;object-fit:contain">` : '';
-      const content = `<article class="document-page"><style>.proposal-list{margin:0;padding-left:5mm}.proposal-list li{margin:0 0 2mm;line-height:1.3}.doc-table{table-layout:fixed}.doc-table th:nth-child(1){width:8%}.doc-table th:nth-child(2){width:15%}.doc-table th:nth-child(3){width:21%}.doc-table th:nth-child(4){width:36%}.doc-table th:nth-child(5){width:20%}.doc-table td:first-child{text-align:center}.skripsi-sign{break-inside:avoid;page-break-inside:avoid;border:0!important;outline:0!important;box-shadow:none!important;background:#fff!important}</style>${renderKopHtml()}<h1 class="attachment-title">DATA PENGAJUAN JUDUL SKRIPSI</h1><table class="doc-table"><thead><tr>${['No', 'NIM', 'Nama Mahasiswa', 'Usulan Judul Skripsi', 'Nama DPA'].map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table><div class="sign-block skripsi-sign">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
+      const content = `<article class="document-page"><style>.proposal-list{margin:0;padding-left:5mm}.proposal-list li{margin:0 0 2mm;line-height:1.3}.doc-table{table-layout:fixed}.doc-table th:nth-child(1){width:7%}.doc-table th:nth-child(2){width:14%}.doc-table th:nth-child(3){width:18%}.doc-table th:nth-child(4){width:14%}.doc-table th:nth-child(5){width:31%}.doc-table th:nth-child(6){width:16%}.doc-table td:first-child{text-align:center}.skripsi-sign{break-inside:avoid;page-break-inside:avoid;border:0!important;outline:0!important;box-shadow:none!important;background:#fff!important}</style>${renderKopHtml()}<h1 class="attachment-title">DATA PENGAJUAN JUDUL SKRIPSI</h1><table class="doc-table"><thead><tr>${['No', 'NIM', 'Nama', 'Sistem Kuliah', 'Usulan Judul Skripsi', 'Nama DPA'].map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table><div class="sign-block skripsi-sign">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
       openPplPrintDocument('DATA PENGAJUAN JUDUL SKRIPSI', content, false);
     }
 
@@ -15161,23 +15236,23 @@
       const reportSettings = {
         ppl: {
           title: 'DATA PENGAJUAN PRAKTIK PENGALAMAN LAPANGAN',
-          headers: ['No', 'NIM', 'Nama Mahasiswa', 'Instansi', 'Lokasi', 'Dosen Pembimbing', 'Status'],
-          values: item => [item.nim || '-', item.nama || '-', item.instansi || 'Belum Ditentukan', item.lokasi || 'Belum Ditentukan', item.dpl || item.pembimbingLapangan || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
+          headers: ['No', 'NIM', 'Nama', 'Sistem Kuliah', 'Instansi', 'Lokasi', 'Dosen Pembimbing', 'Status'],
+          values: item => [item.nim || '-', item.nama || '-', getSistemKuliahByNim(item.nim), item.instansi || 'Belum Ditentukan', item.lokasi || 'Belum Ditentukan', item.dpl || item.pembimbingLapangan || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
         },
         kkn: {
           title: 'DATA PENGAJUAN KULIAH KERJA NYATA',
-          headers: ['No', 'NIM', 'Nama Mahasiswa', 'Lokasi Desa / Posko', 'Kelompok', 'Dosen Pembimbing Lapangan', 'Status'],
-          values: item => [item.nim || '-', item.nama || '-', item.lokasiDesa || 'Belum Ditentukan', item.kelompok || 'Belum Ditentukan', item.dpl || item.pembimbingLapangan || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
+          headers: ['No', 'NIM', 'Nama', 'Sistem Kuliah', 'Lokasi Desa / Posko', 'Kelompok', 'Dosen Pembimbing Lapangan', 'Status'],
+          values: item => [item.nim || '-', item.nama || '-', getSistemKuliahByNim(item.nim), item.lokasiDesa || 'Belum Ditentukan', item.kelompok || 'Belum Ditentukan', item.dpl || item.pembimbingLapangan || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
         },
         skripsiSempro: {
           title: 'DATA PENGAJUAN SEMINAR PROPOSAL',
-          headers: ['No', 'NIM', 'Nama Mahasiswa', 'Judul Penelitian', 'Gelombang', 'Dosen Pembimbing 1', 'Dosen Pembimbing 2', 'Penguji 1', 'Penguji 2', 'Status'],
-          values: item => [item.nim || '-', item.nama || '-', item.judul || 'Belum Diisi', getSemproGelombang(item) ? getSemproGelombangLabel(getSemproGelombang(item)) : 'Belum Ditentukan', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', item.penguji1 || 'Belum Ditentukan', item.penguji2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
+          headers: ['No', 'NIM', 'Nama', 'Sistem Kuliah', 'Judul Penelitian', 'Gelombang', 'Dosen Pembimbing 1', 'Dosen Pembimbing 2', 'Penguji 1', 'Penguji 2', 'Status'],
+          values: item => [item.nim || '-', item.nama || '-', getSistemKuliahByNim(item.nim), item.judul || 'Belum Diisi', getSemproGelombang(item) ? getSemproGelombangLabel(getSemproGelombang(item)) : 'Belum Ditentukan', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', item.penguji1 || 'Belum Ditentukan', item.penguji2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
         },
         sidangAkhir: {
           title: 'DATA PENGAJUAN SIDANG AKHIR',
-          headers: ['No', 'NIM', 'Nama Mahasiswa', 'Judul', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'],
-          values: item => [item.nim || '-', item.nama || '-', item.judul || 'Belum Diisi', item.gelombang ? getSidangAkhirGelombangLabel(item.gelombang) : 'Belum Ditentukan', item.pembimbing1 || 'Belum Ditentukan', item.pembimbing2 || 'Belum Ditentukan', item.penguji1 || 'Belum Ditentukan', item.penguji2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
+          headers: ['No', 'NIM', 'Nama', 'Sistem Kuliah', 'Judul', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'],
+          values: item => [item.nim || '-', item.nama || '-', getSistemKuliahByNim(item.nim), item.judul || 'Belum Diisi', item.gelombang ? getSidangAkhirGelombangLabel(item.gelombang) : 'Belum Ditentukan', item.penguji1 || 'Belum Ditentukan', item.penguji2 || 'Belum Ditentukan', getLaporanStatusLabel(item.status)]
         }
       }[dataKey];
       if (!reportSettings) return { title: 'DATA PENGAJUAN', headers: [], rows: [] };
@@ -15463,6 +15538,7 @@
         no: index + 1,
         nim: item.nim || '-',
         nama: item.nama || '-',
+        sistemKuliah: getSistemKuliahByNim(item.nim),
         gelombang: `Gelombang ${getUjikomGelombang(item)}`,
         penguji1: item.penguji1 || 'Belum Ditentukan',
         penguji2: item.penguji2 || 'Belum Ditentukan',
@@ -15527,7 +15603,7 @@
         try {
           const workbook = new ExcelJS.Workbook();
           const worksheet = workbook.addWorksheet('Peserta Ujikom', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-          worksheet.columns = [{ width: 7 }, { width: 17 }, { width: 32 }, { width: 18 }, { width: 30 }, { width: 30 }, { width: 24 }];
+          worksheet.columns = [{ width: 7 }, { width: 17 }, { width: 32 }, { width: 24 }, { width: 18 }, { width: 30 }, { width: 30 }, { width: 24 }];
           const addImage = (dataUrl, options) => {
             const match = String(dataUrl || '').match(/^data:image\/(png|jpe?g);base64,/i);
             if (!match) return false;
@@ -15558,14 +15634,14 @@
             if (logoImage) addImage(logoImage, { tl: { col: 0, row: 0 }, ext: { width: 68, height: 68 } });
             rowCursor = Math.max(7, kopLines.length + 2);
           }
-          worksheet.mergeCells(rowCursor, 1, rowCursor, 7);
+          worksheet.mergeCells(rowCursor, 1, rowCursor, 8);
           const titleCell = worksheet.getCell(rowCursor, 1);
           titleCell.value = 'DATA PESERTA UJI KOMPREHENSIF';
           titleCell.font = { name: 'Times New Roman', size: 15, bold: true };
           titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
           worksheet.getRow(rowCursor).height = 28;
           rowCursor += 2;
-          const headers = ['No', 'NIM', 'Nama', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'];
+          const headers = ['No', 'NIM', 'Nama', 'Sistem Kuliah', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'];
           const headerRow = worksheet.getRow(rowCursor++);
           headers.forEach((header, index) => {
             const cell = headerRow.getCell(index + 1);
@@ -15575,10 +15651,10 @@
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             cell.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
           });
-          const exportRows = rows.length ? rows : [{ no: '-', nim: '-', nama: 'Belum ada data Uji Komprehensif.', gelombang: '-', penguji1: '-', penguji2: '-', status: '-' }];
+          const exportRows = rows.length ? rows : [{ no: '-', nim: '-', nama: 'Belum ada data Uji Komprehensif.', sistemKuliah: '-', gelombang: '-', penguji1: '-', penguji2: '-', status: '-' }];
           exportRows.forEach(row => {
             const excelRow = worksheet.getRow(rowCursor++);
-            [row.no, row.nim, row.nama, row.gelombang, row.penguji1, row.penguji2, row.status].forEach((value, index) => {
+            [row.no, row.nim, row.nama, row.sistemKuliah, row.gelombang, row.penguji1, row.penguji2, row.status].forEach((value, index) => {
               const cell = excelRow.getCell(index + 1);
               cell.value = value;
               cell.font = { name: 'Times New Roman', size: 10 };
@@ -15588,27 +15664,27 @@
           });
           rowCursor += 2;
           const placeRow = worksheet.getRow(rowCursor++);
-          worksheet.mergeCells(placeRow.number, 5, placeRow.number, 7);
-          placeRow.getCell(5).value = `${approval.place}, ${approval.date}`;
-          placeRow.getCell(5).alignment = { horizontal: 'center' };
+          worksheet.mergeCells(placeRow.number, 6, placeRow.number, 8);
+          placeRow.getCell(6).value = `${approval.place}, ${approval.date}`;
+          placeRow.getCell(6).alignment = { horizontal: 'center' };
           const roleRow = worksheet.getRow(rowCursor++);
-          worksheet.mergeCells(roleRow.number, 5, roleRow.number, 7);
-          roleRow.getCell(5).value = approval.role;
-          roleRow.getCell(5).alignment = { horizontal: 'center' };
-          if (signatureImage) addImage(signatureImage, { tl: { col: 5, row: rowCursor - 1 }, ext: { width: 110, height: 58 } });
+          worksheet.mergeCells(roleRow.number, 6, roleRow.number, 8);
+          roleRow.getCell(6).value = approval.role;
+          roleRow.getCell(6).alignment = { horizontal: 'center' };
+          if (signatureImage) addImage(signatureImage, { tl: { col: 6, row: rowCursor - 1 }, ext: { width: 110, height: 58 } });
           for (let row = 0; row < 3; row++) worksheet.getRow(rowCursor + row).height = 18;
           rowCursor += 3;
           const nameRow = worksheet.getRow(rowCursor++);
-          worksheet.mergeCells(nameRow.number, 5, nameRow.number, 7);
-          nameRow.getCell(5).value = approval.name;
-          nameRow.getCell(5).font = { name: 'Times New Roman', size: 10, bold: true, underline: true };
-          nameRow.getCell(5).alignment = { horizontal: 'center' };
+          worksheet.mergeCells(nameRow.number, 6, nameRow.number, 8);
+          nameRow.getCell(6).value = approval.name;
+          nameRow.getCell(6).font = { name: 'Times New Roman', size: 10, bold: true, underline: true };
+          nameRow.getCell(6).alignment = { horizontal: 'center' };
           const identityRow = worksheet.getRow(rowCursor++);
-          worksheet.mergeCells(identityRow.number, 5, identityRow.number, 7);
-          identityRow.getCell(5).value = `${approval.identityLabel}. ${approval.identity}`;
-          identityRow.getCell(5).alignment = { horizontal: 'center' };
+          worksheet.mergeCells(identityRow.number, 6, identityRow.number, 8);
+          identityRow.getCell(6).value = `${approval.identityLabel}. ${approval.identity}`;
+          identityRow.getCell(6).alignment = { horizontal: 'center' };
           worksheet.views = [{ state: 'frozen', ySplit: rowCursor > 9 ? 8 : 1 }];
-          worksheet.pageSetup.printArea = `A1:G${rowCursor}`;
+          worksheet.pageSetup.printArea = `A1:H${rowCursor}`;
           const buffer = await workbook.xlsx.writeBuffer();
           const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
           const link = document.createElement('a'); link.href = url; link.download = 'data_peserta_uji_komprehensif.xlsx'; document.body.appendChild(link); link.click(); link.remove();
@@ -15627,11 +15703,11 @@
         [''],
         ['DATA PESERTA UJI KOMPREHENSIF'],
         [''],
-        [['No', 'NIM', 'Nama', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status']]
+        [['No', 'NIM', 'Nama', 'Sistem Kuliah', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status']]
       ];
       const dataRows = rows.length
-        ? rows.map(row => [row.no, row.nim, row.nama, row.gelombang, row.penguji1, row.penguji2, row.status])
-        : [['-', '-', 'Belum ada data Uji Komprehensif.', '-', '-', '-', '-']];
+        ? rows.map(row => [row.no, row.nim, row.nama, row.sistemKuliah, row.gelombang, row.penguji1, row.penguji2, row.status])
+        : [['-', '-', 'Belum ada data Uji Komprehensif.', '-', '-', '-', '-', '-']];
       const approvalRows = [
         [],
         [`${approval.place}, ${approval.date}`],
@@ -15641,10 +15717,10 @@
         [`${approval.identityLabel}. ${approval.identity}`]
       ];
       const worksheet = XLSX.utils.aoa_to_sheet([...headerRows.flat(), ...dataRows, ...approvalRows]);
-      const kopMergeRows = kopRows.map((_, row) => ({ s: { r: row, c: 0 }, e: { r: row, c: 6 } }));
+      const kopMergeRows = kopRows.map((_, row) => ({ s: { r: row, c: 0 }, e: { r: row, c: 7 } }));
       const titleRow = kopRows.length + 1;
-      worksheet['!merges'] = [...kopMergeRows, { s: { r: titleRow, c: 0 }, e: { r: titleRow, c: 6 } }];
-      worksheet['!cols'] = [{ wch: 7 }, { wch: 17 }, { wch: 32 }, { wch: 18 }, { wch: 30 }, { wch: 30 }, { wch: 24 }];
+      worksheet['!merges'] = [...kopMergeRows, { s: { r: titleRow, c: 0 }, e: { r: titleRow, c: 7 } }];
+      worksheet['!cols'] = [{ wch: 7 }, { wch: 17 }, { wch: 32 }, { wch: 24 }, { wch: 18 }, { wch: 30 }, { wch: 30 }, { wch: 24 }];
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, 'Peserta Ujikom');
       XLSX.writeFile(workbook, 'data_peserta_uji_komprehensif.xlsx');
@@ -15685,8 +15761,8 @@
           const logo = imageRun(logoImage);
           headerChildren.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [1300, 9500], borders: invisibleBorders, rows: [new TableRow({ children: [new TableCell({ width: { size: 14, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: logo ? [logo] : [new TextRun('')] })] }), new TableCell({ width: { size: 86, type: WidthType.PERCENTAGE }, borders: invisibleBorders, children: configuredRows })] })] }));
         }
-        const headers = ['No', 'NIM', 'Nama', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'];
-        const tableRows = [new TableRow({ tableHeader: true, children: headers.map(label => new TableCell({ borders, children: [paragraph(label, { alignment: AlignmentType.CENTER, run: { bold: true } })] })) }), ...(rows.length ? rows : [{ no: '-', nim: '-', nama: 'Belum ada data Uji Komprehensif.', gelombang: '-', penguji1: '-', penguji2: '-', status: '-' }]).map(row => new TableRow({ children: [row.no, row.nim, row.nama, row.gelombang, row.penguji1, row.penguji2, row.status].map(value => new TableCell({ borders, children: [paragraph(value)] })) }))];
+        const headers = ['No', 'NIM', 'Nama', 'Sistem Kuliah', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'];
+        const tableRows = [new TableRow({ tableHeader: true, children: headers.map(label => new TableCell({ borders, children: [paragraph(label, { alignment: AlignmentType.CENTER, run: { bold: true } })] })) }), ...(rows.length ? rows : [{ no: '-', nim: '-', nama: 'Belum ada data Uji Komprehensif.', sistemKuliah: '-', gelombang: '-', penguji1: '-', penguji2: '-', status: '-' }]).map(row => new TableRow({ children: [row.no, row.nim, row.nama, row.sistemKuliah, row.gelombang, row.penguji1, row.penguji2, row.status].map(value => new TableCell({ borders, children: [paragraph(value)] })) }))];
         const children = [paragraph('DATA PESERTA UJI KOMPREHENSIF', { alignment: AlignmentType.CENTER, spacing: { before: 240, after: 260 }, run: { bold: true, size: 28 } }), new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: tableRows }), paragraph(`${approval.place}, ${approval.date}`, { alignment: AlignmentType.RIGHT, spacing: { before: 360, after: 80 } }), paragraph(approval.role, { alignment: AlignmentType.RIGHT, spacing: { after: 0 } })];
         const signature = imageRun(signatureImage, 112, 56);
         if (signature) children.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: [signature] }));
@@ -15711,10 +15787,10 @@
       await ensureDocumentSettingsLoaded();
       const approval = getUjikomExportApproval();
       const tableRows = rows.length
-        ? rows.map(row => `<tr><td>${row.no}</td><td>${htmlEscape(row.nim)}</td><td>${htmlEscape(row.nama)}</td><td>${htmlEscape(row.gelombang)}</td><td>${htmlEscape(row.penguji1)}</td><td>${htmlEscape(row.penguji2)}</td><td>${htmlEscape(row.status)}</td></tr>`).join('')
-        : '<tr><td colspan="7" style="text-align:center">Belum ada data Uji Komprehensif.</td></tr>';
+        ? rows.map(row => `<tr><td>${row.no}</td><td>${htmlEscape(row.nim)}</td><td>${htmlEscape(row.nama)}</td><td>${htmlEscape(row.sistemKuliah)}</td><td>${htmlEscape(row.gelombang)}</td><td>${htmlEscape(row.penguji1)}</td><td>${htmlEscape(row.penguji2)}</td><td>${htmlEscape(row.status)}</td></tr>`).join('')
+        : '<tr><td colspan="8" style="text-align:center">Belum ada data Uji Komprehensif.</td></tr>';
       const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan pengesahan" style="max-height:20mm;max-width:45mm;object-fit:contain">` : '';
-      const content = `<article class="document-page landscape">${renderKopHtml()}<h1 class="attachment-title">DATA PESERTA UJI KOMPREHENSIF</h1><table class="doc-table"><thead><tr>${['No', 'NIM', 'Nama', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'].map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table><div class="sign-block">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
+      const content = `<article class="document-page landscape">${renderKopHtml()}<h1 class="attachment-title">DATA PESERTA UJI KOMPREHENSIF</h1><table class="doc-table"><thead><tr>${['No', 'NIM', 'Nama', 'Sistem Kuliah', 'Gelombang', 'Penguji 1', 'Penguji 2', 'Status'].map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table><div class="sign-block">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
       openPplPrintDocument('DATA PESERTA UJI KOMPREHENSIF', content, true);
     }
 
@@ -15951,6 +16027,7 @@
       const dpl = String(item.pembimbingLapangan || '').trim();
       return (pplFilterInstansi === 'ALL' || instansi === pplFilterInstansi)
         && (pplFilterDpl === 'ALL' || (pplFilterDpl === '__UNASSIGNED__' ? isUnassignedPplDpl(dpl) : dpl === pplFilterDpl))
+        && (pplFilterSistemKuliah === 'ALL' || getSistemKuliahByNim(item.nim) === pplFilterSistemKuliah)
         && (pplFilterStatus === 'ALL' || normalizeWorkflowStatus(item.status) === pplFilterStatus);
     }
 
@@ -15963,11 +16040,13 @@
       const dplOptions = [...new Set(rawList.map(item => String(item.pembimbingLapangan || '').trim()).filter(value => value && !isUnassignedPplDpl(value)))].sort((a, b) => a.localeCompare(b, 'id'));
       const knownStatuses = new Set(workflowStatusOptions.map(([value]) => value));
       const statusOptions = [...workflowStatusOptions.map(([value]) => value), ...new Set(rawList.map(item => normalizeWorkflowStatus(item.status)).filter(value => value && !knownStatuses.has(value)))];
-      const hasActiveFilter = pplFilterInstansi !== 'ALL' || pplFilterDpl !== 'ALL' || pplFilterStatus !== 'ALL';
+      const sistemKuliahOptionsForPpl = getUniqueModuleFilterValues(rawList, item => getSistemKuliahByNim(item.nim));
+      const hasActiveFilter = pplFilterInstansi !== 'ALL' || pplFilterDpl !== 'ALL' || pplFilterSistemKuliah !== 'ALL' || pplFilterStatus !== 'ALL';
       const selectClass = 'w-full px-3 py-2.5 rounded-lg border border-emerald-100 bg-white text-sm text-slate-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15';
       return `<div id="ppl-filter-panel" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 px-4 sm:px-6 py-4 border-b border-emerald-100 bg-emerald-50/60">
         <label class="block text-xs font-semibold text-slate-600">Instansi<select onchange="setPplFilter('instansi', this.value)" class="${selectClass} mt-1.5"><option value="ALL">Semua Instansi</option>${instansiOptions.map(value => `<option value="${htmlEscape(value)}" ${pplFilterInstansi === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></label>
         <label class="block text-xs font-semibold text-slate-600">Dosen Pembimbing<select onchange="setPplFilter('dpl', this.value)" class="${selectClass} mt-1.5"><option value="ALL">Semua Dosen Pembimbing</option>${dplOptions.map(value => `<option value="${htmlEscape(value)}" ${pplFilterDpl === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}<option value="__UNASSIGNED__" ${pplFilterDpl === '__UNASSIGNED__' ? 'selected' : ''}>Belum Ditentukan</option></select></label>
+        <label class="block text-xs font-semibold text-slate-600">Sistem Kuliah<select onchange="setPplFilter('sistemKuliah', this.value)" class="${selectClass} mt-1.5"><option value="ALL">Semua Sistem Kuliah</option>${sistemKuliahOptionsForPpl.map(([value]) => `<option value="${htmlEscape(value)}" ${pplFilterSistemKuliah === value ? 'selected' : ''}>${htmlEscape(value)}</option>`).join('')}</select></label>
         <label class="block text-xs font-semibold text-slate-600">Status<select onchange="setPplFilter('status', this.value)" class="${selectClass} mt-1.5"><option value="ALL">Semua Status</option>${statusOptions.map(value => `<option value="${htmlEscape(value)}" ${pplFilterStatus === value ? 'selected' : ''}>${htmlEscape(getWorkflowStatusLabel(value))}</option>`).join('')}</select></label>
         <div class="flex items-end justify-end">${hasActiveFilter ? '<button onclick="resetPplFilters()" class="btn-press px-3.5 py-2.5 rounded-lg border border-emerald-200 bg-white text-emerald-800 text-xs font-semibold hover:bg-emerald-100">Reset Filter</button>' : '<span class="pb-2.5 text-xs text-slate-500">Semua pengajuan ditampilkan</span>'}</div>
       </div>`;
@@ -15976,6 +16055,7 @@
     function setPplFilter(type, value) {
       if (type === 'instansi') pplFilterInstansi = value;
       else if (type === 'dpl') pplFilterDpl = value;
+      else if (type === 'sistemKuliah') pplFilterSistemKuliah = value;
       else if (type === 'status') pplFilterStatus = value;
       renderCurrentView(false);
     }
@@ -15988,6 +16068,7 @@
     function resetPplFilters() {
       pplFilterInstansi = 'ALL';
       pplFilterDpl = 'ALL';
+      pplFilterSistemKuliah = 'ALL';
       pplFilterStatus = 'ALL';
       renderCurrentView(false);
     }
@@ -16448,7 +16529,7 @@
     function toggleAllPplSelection(checked) {
       const filteredIds = appData.ppl.filter(item => {
         const q = searchQuery.toLowerCase();
-        return (filterStatus === 'ALL' || item.status === filterStatus) && matchesPplFilters(item) && (!q || [item.nama, item.nim, item.instansi, item.lokasi].some(v => String(v || '').toLowerCase().includes(q)));
+        return (filterStatus === 'ALL' || item.status === filterStatus) && matchesPplFilters(item) && (!q || [item.nama, item.nim, getSistemKuliahByNim(item.nim), item.instansi, item.lokasi].some(v => String(v || '').toLowerCase().includes(q)));
       }).map(item => item.id);
       filteredIds.forEach(id => checked ? selectedPplIds.add(id) : selectedPplIds.delete(id));
       renderCurrentView(false);
@@ -17286,6 +17367,7 @@
           id: item.id,
           namaLengkap: form.namaLengkap || item.nama || '-',
           nim: form.nim || item.nim || '-',
+          sistemKuliah: getSistemKuliahByNim(form.nim || item.nim),
           tempatTanggalLahir: form.tempatTanggalLahir || '-',
           programStudi: form.programStudi || '-',
           fakultas: form.fakultas || '-',
@@ -17304,7 +17386,7 @@
       const query = String(formulirIjazahSearch || '').trim().toLocaleLowerCase('id-ID');
       const rows = getFormulirIjazahRows();
       if (!query) return rows;
-      return rows.filter(row => [row.namaLengkap, row.nim, row.tempatTanggalLahir, row.programStudi, row.fakultas, row.nomorWa, row.nik, row.namaIbuKandung, row.alamatKtp, row.alamatDomisili].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(query)));
+      return rows.filter(row => [row.namaLengkap, row.nim, row.sistemKuliah, row.tempatTanggalLahir, row.programStudi, row.fakultas, row.nomorWa, row.nik, row.namaIbuKandung, row.alamatKtp, row.alamatDomisili].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(query)));
     }
 
     function setFormulirIjazahSearch(value) {
@@ -17327,6 +17409,7 @@
       const selectedCount = [...selectedFormulirIjazahIds].filter(id => getFormulirIjazahRows().some(row => String(row.id) === id)).length;
       const body = pagination.pageItems.length ? pagination.pageItems.map((row, index) => `<tr class="border-t border-slate-100 hover:bg-emerald-50/40"><td class="px-4 py-3 text-center"><input type="checkbox" aria-label="Pilih formulir ${htmlEscape(row.namaLengkap)}" onchange="toggleFormulirIjazahSelection('${htmlEscape(row.id)}', this.checked)" ${selectedFormulirIjazahIds.has(String(row.id)) ? 'checked' : ''} class="accent-emerald-700"></td><td class="px-4 py-3 text-left text-sm text-slate-700">${pagination.start + index + 1}</td><td class="px-4 py-3 text-left text-sm font-semibold text-slate-900">${htmlEscape(row.namaLengkap)}</td><td class="px-4 py-3 text-left text-sm text-slate-700">${htmlEscape(row.nim)}</td><td class="px-4 py-3 text-left text-sm text-slate-700">${htmlEscape(row.programStudi)}</td><td class="px-4 py-3 text-left text-sm text-slate-700">${htmlEscape(row.fakultas)}</td><td class="px-4 py-3 text-left text-sm text-slate-700">${htmlEscape(row.nomorWa)}</td><td class="px-4 py-3 text-left"></td></tr>`).join('') : '<tr><td colspan="8" class="px-4 py-10 text-center text-sm text-slate-500">Belum ada data formulir ijazah.</td></tr>';
       table.innerHTML = `<div class="overflow-x-auto"><table class="w-full min-w-[820px] text-left"><thead class="bg-[#f7faf8]"><tr><th class="w-12 px-4 py-3 text-center"><input type="checkbox" aria-label="Pilih semua formulir pada halaman" onchange="toggleAllFormulirIjazahSelection(this.checked)" ${allPageSelected ? 'checked' : ''} class="accent-emerald-700"></th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">No</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">Nama Lengkap</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">NIM</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">Program Studi</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">Fakultas</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">Nomor HP / WA</th><th class="px-4 py-3 text-left text-xs font-bold text-slate-600">Aksi</th></tr></thead><tbody>${body}</tbody></table></div>${renderTablePagination('formulir-ijazah', pagination)}${renderFloatingSelectionBar(selectedCount, 'formulir ijazah', 'clearFormulirIjazahSelection()', 'openBulkDeleteFormulirIjazahConfirm()')}`;
+      table.innerHTML = addWorkflowSistemKuliahColumn(table.innerHTML);
       refreshIcons();
     }
 
@@ -17405,8 +17488,8 @@
         const approval = getUjikomExportApproval();
         const workbook = new ExcelJS.Workbook();
         const worksheet = workbook.addWorksheet('Formulir Ijazah', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-        worksheet.columns = [{ width: 7 }, { width: 32 }, { width: 16 }, { width: 24 }, { width: 24 }, { width: 18 }, { width: 22 }, { width: 28 }, { width: 38 }, { width: 38 }];
-        const headers = ['No', 'Nama Lengkap', 'NIM', 'Tempat / Tanggal Lahir', 'Program Studi', 'Fakultas', 'Nomor HP / WA', 'NIK', 'Nama Ibu Kandung', 'Alamat Sesuai KTP', 'Alamat Domisili'];
+        worksheet.columns = [{ width: 7 }, { width: 32 }, { width: 24 }, { width: 16 }, { width: 24 }, { width: 24 }, { width: 18 }, { width: 22 }, { width: 28 }, { width: 38 }, { width: 38 }, { width: 38 }];
+        const headers = ['No', 'Nama Lengkap', 'Sistem Kuliah', 'NIM', 'Tempat / Tanggal Lahir', 'Program Studi', 'Fakultas', 'Nomor HP / WA', 'NIK', 'Nama Ibu Kandung', 'Alamat Sesuai KTP', 'Alamat Domisili'];
         const columnsCount = headers.length;
         const addImage = (dataUrl, options) => {
           const match = String(dataUrl || '').match(/^data:image\/(png|jpe?g);base64,/i);
@@ -17458,7 +17541,7 @@
         });
         rows.forEach((row, index) => {
           const dataRow = worksheet.getRow(rowCursor++);
-          const values = [index + 1, row.namaLengkap, row.nim, row.tempatTanggalLahir, row.programStudi, row.fakultas, row.nomorWa, row.nik, row.namaIbuKandung, row.alamatKtp, row.alamatDomisili];
+          const values = [index + 1, row.namaLengkap, row.sistemKuliah, row.nim, row.tempatTanggalLahir, row.programStudi, row.fakultas, row.nomorWa, row.nik, row.namaIbuKandung, row.alamatKtp, row.alamatDomisili];
           values.forEach((value, columnIndex) => {
             const cell = dataRow.getCell(columnIndex + 1);
             cell.value = String(value || '-');
@@ -17480,7 +17563,7 @@
         });
         if (signatureImage) addImage(signatureImage, { tl: { col: signStartColumn - 1, row: rowCursor + 2 }, ext: { width: 110, height: 58 } });
         rowCursor += signatureRows.length;
-        worksheet.pageSetup.printArea = `A1:K${rowCursor}`;
+        worksheet.pageSetup.printArea = `A1:L${rowCursor}`;
         const buffer = await workbook.xlsx.writeBuffer();
         const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
         const link = document.createElement('a'); link.href = url; link.download = 'rekap_formulir_ijazah.xlsx'; document.body.appendChild(link); link.click(); link.remove();
@@ -17521,9 +17604,9 @@
         }
         const border = { style: BorderStyle.SINGLE, size: 1, color: 'B8C7C0' };
         const borders = { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border };
-        const headerLabels = ['No','Nama Lengkap','NIM','Tempat/Tanggal Lahir','Program Studi','Fakultas','Nomor HP/WA','NIK','Nama Ibu Kandung','Alamat KTP','Alamat Domisili'];
+        const headerLabels = ['No','Nama Lengkap','Sistem Kuliah','NIM','Tempat/Tanggal Lahir','Program Studi','Fakultas','Nomor HP/WA','NIK','Nama Ibu Kandung','Alamat KTP','Alamat Domisili'];
         const paragraph = (value, options = {}) => new Paragraph({ children: [new TextRun({ text: String(value ?? ''), font, size: 18, bold: Boolean(options.bold) })], alignment: options.alignment || AlignmentType.LEFT, spacing: { after: 70 } });
-        const tableRows = [new TableRow({ tableHeader: true, children: headerLabels.map(label => new TableCell({ borders, children: [paragraph(label, { bold: true })] })) }), ...rows.map((row, index) => new TableRow({ children: [index + 1,row.namaLengkap,row.nim,row.tempatTanggalLahir,row.programStudi,row.fakultas,row.nomorWa,row.nik,row.namaIbuKandung,row.alamatKtp,row.alamatDomisili].map(value => new TableCell({ borders, children: [paragraph(value || '-')] })) }))];
+        const tableRows = [new TableRow({ tableHeader: true, children: headerLabels.map(label => new TableCell({ borders, children: [paragraph(label, { bold: true })] })) }), ...rows.map((row, index) => new TableRow({ children: [index + 1,row.namaLengkap,row.sistemKuliah,row.nim,row.tempatTanggalLahir,row.programStudi,row.fakultas,row.nomorWa,row.nik,row.namaIbuKandung,row.alamatKtp,row.alamatDomisili].map(value => new TableCell({ borders, children: [paragraph(value || '-')] })) }))];
         const children = [paragraph('REKAP FORMULIR PERMOHONAN IJAZAH', { alignment: AlignmentType.CENTER, bold: true }), new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: tableRows }), paragraph(`${approval.place}, ${approval.date}`, { alignment: AlignmentType.CENTER }), paragraph(approval.role, { alignment: AlignmentType.CENTER })];
         const signature = imageRun(signatureImage, 112, 56);
         if (signature) children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [signature] }));
@@ -17543,8 +17626,8 @@
       await ensureDocumentSettingsLoaded();
       const approval = getUjikomExportApproval();
       const signature = approval.signature ? `<img src="${htmlEscape(approval.signature)}" alt="Tanda tangan" style="max-height:20mm;max-width:45mm">` : '';
-      const headers = ['No', 'Nama Lengkap', 'NIM', 'Tempat / Tanggal Lahir', 'Program Studi', 'Fakultas', 'Nomor HP / WA', 'NIK', 'Nama Ibu Kandung', 'Alamat Sesuai KTP', 'Alamat Domisili'];
-      const body = rows.map((row, index) => `<tr><td>${index + 1}</td><td>${htmlEscape(row.namaLengkap)}</td><td>${htmlEscape(row.nim)}</td><td>${htmlEscape(row.tempatTanggalLahir)}</td><td>${htmlEscape(row.programStudi)}</td><td>${htmlEscape(row.fakultas)}</td><td>${htmlEscape(row.nomorWa)}</td><td>${htmlEscape(row.nik)}</td><td>${htmlEscape(row.namaIbuKandung)}</td><td>${htmlEscape(row.alamatKtp)}</td><td>${htmlEscape(row.alamatDomisili)}</td></tr>`).join('');
+      const headers = ['No', 'Nama Lengkap', 'Sistem Kuliah', 'NIM', 'Tempat / Tanggal Lahir', 'Program Studi', 'Fakultas', 'Nomor HP / WA', 'NIK', 'Nama Ibu Kandung', 'Alamat Sesuai KTP', 'Alamat Domisili'];
+      const body = rows.map((row, index) => `<tr><td>${index + 1}</td><td>${htmlEscape(row.namaLengkap)}</td><td>${htmlEscape(row.sistemKuliah)}</td><td>${htmlEscape(row.nim)}</td><td>${htmlEscape(row.tempatTanggalLahir)}</td><td>${htmlEscape(row.programStudi)}</td><td>${htmlEscape(row.fakultas)}</td><td>${htmlEscape(row.nomorWa)}</td><td>${htmlEscape(row.nik)}</td><td>${htmlEscape(row.namaIbuKandung)}</td><td>${htmlEscape(row.alamatKtp)}</td><td>${htmlEscape(row.alamatDomisili)}</td></tr>`).join('');
       const content = `<article class="document-page"><style>.attachment-title{text-align:center;font-size:14pt;font-weight:bold;margin:0 0 12px}.doc-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:8pt}.doc-table th,.doc-table td{border:1px solid #222;padding:4px;vertical-align:top}.doc-table th{text-align:center;font-weight:bold}.document-sign{width:45%;margin:26px auto 0;text-align:center;line-height:1.4;break-inside:avoid}.document-sign .sign-space{height:22mm;display:flex;align-items:center;justify-content:center}.document-sign img{max-width:42mm;max-height:20mm;object-fit:contain}</style>${renderKopHtml()}<h1 class="attachment-title">REKAP FORMULIR PERMOHONAN IJAZAH</h1><table class="doc-table"><thead><tr>${headers.map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table><div class="document-sign">${htmlEscape(approval.place)}, ${htmlEscape(approval.date)}<br>${htmlEscape(approval.role)}<div class="sign-space">${signature}</div><strong><u>${htmlEscape(approval.name)}</u></strong><br>${htmlEscape(approval.identityLabel)}. ${htmlEscape(approval.identity)}</div></article>`;
       openPplPrintDocument('Rekap Formulir Ijazah', content, true);
     }
