@@ -8829,17 +8829,25 @@
       openKknListModal(type);
     }
 
-    async function removeKknListOption(type, index) {
+    function removeKknListOption(type, index) {
       const list = type === 'locations' ? kknLocationOptions : kknGroupOptions;
       const value = list[index];
       if (value === undefined) return;
       const sourceModule = type === 'locations' ? 'Daftar Lokasi KKN' : 'Daftar Kelompok KKN';
-      const removed = { id: `KKN-LIST-${type}-${Date.now()}`, listType: type, value, index };
-      try { await moveItemsToTrash('kkn-list-option', sourceModule, [removed], 'kkn-lists'); }
-      catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
-      list.splice(index, 1);
-      await saveKknListOptions();
-      openKknListModal(type);
+      const itemType = type === 'locations' ? 'lokasi' : 'kelompok';
+      openConfirmModal(
+        `Hapus ${itemType} KKN`,
+        `Hapus "${htmlEscape(value)}" dari ${itemType === 'lokasi' ? 'daftar lokasi' : 'daftar kelompok'}? Data akan dipindahkan ke Kotak Sampah.`,
+        'Hapus',
+        async () => {
+          const removed = { id: `KKN-LIST-${type}-${Date.now()}`, listType: type, value, index };
+          try { await moveItemsToTrash('kkn-list-option', sourceModule, [removed], 'kkn-lists'); }
+          catch (error) { showToast(`Data tidak jadi dihapus: ${error.message}`, 'error'); return; }
+          list.splice(index, 1);
+          await saveKknListOptions();
+          openKknListModal(type);
+        }
+      );
     }
 
     async function saveKknListOptions() {
@@ -11481,7 +11489,7 @@
       }).join('');
       const selectedRequest = dpaPortalRequests.find(request => request.id === dpaDetailRequestId);
       const detailModal = selectedRequest ? renderDpaDetailModal(selectedRequest) : '';
-      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto w-full max-w-6xl">${renderDpaPortalHeader()}<section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft"><div class="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"><div><h2 class="text-sm font-bold text-slate-900">Mahasiswa Bimbingan</h2><p class="mt-1 text-xs text-slate-600">${htmlEscape(dpaPortalLecturer?.name || '')} · NIDN ${htmlEscape(dpaPortalLecturer?.nidn || '')}</p></div><button type="button" onclick="logoutDpaPortal()" class="btn-press inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="log-out" class="h-3.5 w-3.5"></i>Keluar</button></div><div class="overflow-x-auto"><table class="w-full min-w-[820px] text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-14 px-3 py-3 text-center">No</th><th class="px-3 py-3">NIM</th><th class="px-3 py-3">Nama Mahasiswa</th><th class="px-3 py-3">Usulan Judul Skripsi</th><th class="w-28 px-3 py-3 text-right">Detail</th></tr></thead><tbody class="divide-y divide-slate-100">${rows || '<tr><td colspan="5" class="px-4 py-12 text-center text-sm text-slate-500">Belum ada pengajuan judul yang ditugaskan kepada Anda.</td></tr>'}</tbody></table></div></section></div>${detailModal}</div>`;
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto w-full max-w-6xl">${renderDpaPortalHeader()}<section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft"><div class="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"><div><h2 class="text-sm font-bold text-slate-900">Mahasiswa Bimbingan</h2><p class="mt-1 text-xs text-slate-600">${htmlEscape(dpaPortalLecturer?.name || '')} · NIDN ${htmlEscape(dpaPortalLecturer?.nidn || '')}</p></div><button type="button" onclick="openDpaLogoutConfirm()" class="btn-press inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="log-out" class="h-3.5 w-3.5"></i>Keluar</button></div><div class="overflow-x-auto"><table class="w-full min-w-[820px] text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-14 px-3 py-3 text-center">No</th><th class="px-3 py-3">NIM</th><th class="px-3 py-3">Nama Mahasiswa</th><th class="px-3 py-3">Usulan Judul Skripsi</th><th class="w-28 px-3 py-3 text-right">Detail</th></tr></thead><tbody class="divide-y divide-slate-100">${rows || '<tr><td colspan="5" class="px-4 py-12 text-center text-sm text-slate-500">Belum ada pengajuan judul yang ditugaskan kepada Anda.</td></tr>'}</tbody></table></div></section></div>${detailModal}</div>`;
       stylePublicPortalActions(mainContent);
       refreshIcons();
     }
@@ -11561,6 +11569,15 @@
           renderDpaPortalLogin(error.message);
         } else showToast(error.message, 'error');
       }
+    }
+
+    function openDpaLogoutConfirm() {
+      openConfirmModal(
+        'Keluar dari Portal DPA',
+        'Apakah Anda yakin ingin mengakhiri sesi Portal DPA?',
+        'Keluar',
+        logoutDpaPortal
+      );
     }
 
     async function logoutDpaPortal() {
