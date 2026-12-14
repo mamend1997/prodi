@@ -404,6 +404,10 @@
       box-shadow: 0 8px 24px rgba(6, 95, 70, 0.12), 0 2px 6px rgba(6, 95, 70, 0.08);
     }
 
+    .public-date-picker-panel {
+      width: min(380px, calc(100vw - 2rem));
+    }
+
     .public-portal-progress-fill {
       width: 0%;
       height: 100%;
@@ -11708,8 +11712,8 @@
 
     function renderPublicUjikomIjazahField(label, id, type = 'text', value = '', extra = '') {
       const numberExtra = type === 'number' ? 'inputmode="numeric" pattern="[0-9]*" oninput="this.value=this.value.replace(/[^0-9]/g, \'\')"' : '';
-      const dateExtra = type === 'date' ? 'type="date"' : `type="${type}"`;
-      return `<label for="${id}" class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}<input id="${id}" ${dateExtra} ${numberExtra} value="${htmlEscape(value)}" ${extra} class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"></label>`;
+      if (type === 'date') return renderPublicCustomDatePicker(id, label, value, { required: false });
+      return `<label for="${id}" class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}<input id="${id}" type="${type}" ${numberExtra} value="${htmlEscape(value)}" ${extra} class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"></label>`;
     }
 
     let ujikomIjazahAutoFillNim = '';
@@ -11748,7 +11752,10 @@
       fields.forEach(([id, value]) => {
         const input = document.getElementById(id);
         if (!input || !value) return;
-        if (force || nimChanged || !String(input.value || '').trim()) input.value = value;
+        if (force || nimChanged || !String(input.value || '').trim()) {
+          if (id === 'public-ijazah-tanggalLahir') setPublicDatePickerValue(id, value, false);
+          else input.value = value;
+        }
       });
     }
 
@@ -12922,7 +12929,7 @@
       const hadSearch = false;
       const birthDate = '';
       document.body.dataset.publicStatusDataKey = 'kkn';
-      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${renderKknPortalHeader('Cek Status KKN')}<form onsubmit="searchKknPublicStatus(event)" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2"><label for="kkn-status-query" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa atau NIM</label><input id="kkn-status-query" data-public-status-name-input="true" value="${htmlEscape(query)}" required autocomplete="off" role="combobox" aria-expanded="false" aria-controls="kkn-status-name-list" oninput="filterPublicStatusStudent(this.value)" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('kkn-status-name-list')" onblur="window.setTimeout(() => hideAutocompleteDropdown('kkn-status-name-list'), 140)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Ketik nama atau NIM"><div id="kkn-status-name-list" data-public-status-name-list="true" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label for="kkn-status-birthdate" class="block text-xs font-semibold text-slate-600 sm:col-span-2">Tanggal Lahir<input id="kkn-status-birthdate" data-public-status-birth-input="true" type="date" value="${htmlEscape(birthDate)}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"></label></div><div class="mt-4 flex justify-center sm:justify-end"><button type="submit" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"><i data-lucide="search" class="h-4 w-4"></i>Cari</button></div></form><section class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">${hadSearch ? resultMarkup || '<p class="px-5 py-8 text-center text-sm text-slate-500">Tidak ditemukan pengajuan KKN untuk pencarian tersebut.</p>' : '<p class="px-5 py-8 text-center text-sm text-slate-500">Masukkan nama/NIM dan tanggal lahir untuk melihat status pengajuan.</p>'}</section><div class="mt-5 flex justify-center"><a href="/portal/kkn/${htmlEscape(getKknPortalSlugs().form)}" class="public-secondary-action inline-flex items-center gap-2 rounded-xl px-4 py-3 text-xs font-bold shadow-lg"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan KKN</a></div></div></div>`;
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${renderKknPortalHeader('Cek Status KKN')}<form onsubmit="searchKknPublicStatus(event)" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2"><label for="kkn-status-query" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa atau NIM</label><input id="kkn-status-query" data-public-status-name-input="true" value="${htmlEscape(query)}" required autocomplete="off" role="combobox" aria-expanded="false" aria-controls="kkn-status-name-list" oninput="filterPublicStatusStudent(this.value)" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('kkn-status-name-list')" onblur="window.setTimeout(() => hideAutocompleteDropdown('kkn-status-name-list'), 140)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Ketik nama atau NIM"><div id="kkn-status-name-list" data-public-status-name-list="true" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderPublicCustomDatePicker('kkn-status-birthdate', 'Tanggal Lahir', birthDate, { fullWidth: true, statusBirthInput: true })}</div><div class="mt-4 flex justify-center sm:justify-end"><button type="submit" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"><i data-lucide="search" class="h-4 w-4"></i>Cari</button></div></form><section class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">${hadSearch ? resultMarkup || '<p class="px-5 py-8 text-center text-sm text-slate-500">Tidak ditemukan pengajuan KKN untuk pencarian tersebut.</p>' : '<p class="px-5 py-8 text-center text-sm text-slate-500">Masukkan nama/NIM dan tanggal lahir untuk melihat status pengajuan.</p>'}</section><div class="mt-5 flex justify-center"><a href="/portal/kkn/${htmlEscape(getKknPortalSlugs().form)}" class="public-secondary-action inline-flex items-center gap-2 rounded-xl px-4 py-3 text-xs font-bold shadow-lg"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan KKN</a></div></div></div>`;
       refreshIcons();
     }
 
@@ -13037,6 +13044,166 @@
       return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
 
+    const publicDatePickerMonths = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const publicDatePickerYears = Array.from({ length: 57 }, (_, index) => 1970 + index);
+    const publicDatePickerState = new Map();
+
+    function formatPublicDatePickerValue(value) {
+      const normalized = normalizeStudentBirthDate(value);
+      if (!normalized) return '';
+      const [, year, month, day] = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/) || [];
+      return day ? `${day}/${month}/${year}` : '';
+    }
+
+    function renderPublicCustomDatePicker(inputId, label, value = '', options = {}) {
+      const escapedId = htmlEscape(inputId);
+      const displayId = `${escapedId}-display`;
+      const statusAttribute = options.statusBirthInput ? 'data-public-status-birth-input="true"' : '';
+      const wrapperClass = options.fullWidth ? 'sm:col-span-2' : '';
+      const requiredAttribute = options.required === false ? '' : 'required';
+      return `<div class="relative ${wrapperClass}" data-public-date-picker="${escapedId}"><label for="${displayId}" class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}</label><input id="${escapedId}" ${statusAttribute} type="hidden" value="${htmlEscape(normalizeStudentBirthDate(value))}"><div class="relative mt-1.5"><input id="${displayId}" type="text" value="${htmlEscape(formatPublicDatePickerValue(value))}" placeholder="dd/mm/yyyy" readonly ${requiredAttribute} autocomplete="off" aria-haspopup="dialog" aria-expanded="false" aria-controls="${escapedId}-calendar" onclick="togglePublicDatePicker('${escapedId}', event)" onkeydown="handlePublicDatePickerTriggerKeydown(event, '${escapedId}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pr-11 text-sm focus:border-orange-400 focus:outline-none focus:ring-2 focus:ring-orange-100"><button type="button" aria-label="Pilih ${htmlEscape(label.toLowerCase())}" title="Pilih tanggal" onclick="togglePublicDatePicker('${escapedId}', event)" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-orange-600"><i data-lucide="calendar-days" class="h-4 w-4"></i></button></div><div id="${escapedId}-calendar" class="public-date-picker-panel hidden absolute left-0 top-[calc(100%+8px)] z-[80] rounded-[20px] border border-orange-200 bg-white p-4 shadow-elevated" role="dialog" aria-label="Pilih ${htmlEscape(label.toLowerCase())}"></div></div>`;
+    }
+
+    function getPublicDatePickerState(inputId) {
+      let state = publicDatePickerState.get(inputId);
+      if (state) return state;
+      const selectedDate = normalizeStudentBirthDate(document.getElementById(inputId)?.value || '');
+      const selected = selectedDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const currentYear = Math.min(2026, Math.max(1970, new Date().getFullYear()));
+      const year = selected ? Number(selected[1]) : currentYear;
+      const month = selected ? Number(selected[2]) - 1 : new Date().getMonth();
+      state = { year: Math.min(2026, Math.max(1970, year)), month, openMenu: '' };
+      publicDatePickerState.set(inputId, state);
+      return state;
+    }
+
+    function renderPublicDatePickerCalendar(inputId) {
+      const state = getPublicDatePickerState(inputId);
+      const panel = document.getElementById(`${inputId}-calendar`);
+      if (!panel) return;
+      const firstWeekday = new Date(state.year, state.month, 1).getDay();
+      const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
+      const selectedDate = normalizeStudentBirthDate(document.getElementById(inputId)?.value || '');
+      const monthOptions = state.openMenu === 'month'
+        ? `<div class="absolute left-0 top-[calc(100%+6px)] z-[90] max-h-60 w-40 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-elevated" role="listbox" aria-label="Pilih bulan">${publicDatePickerMonths.map((month, index) => `<button type="button" role="option" aria-selected="${index === state.month}" onclick="selectPublicDatePickerMonth('${htmlEscape(inputId)}', ${index})" class="block w-full rounded-lg px-3 py-2 text-left text-xs font-semibold ${index === state.month ? 'bg-orange-50 text-orange-700' : 'text-slate-700 hover:bg-slate-50'}">${month}</button>`).join('')}</div>`
+        : '';
+      const yearOptions = state.openMenu === 'year'
+        ? `<div id="${htmlEscape(inputId)}-year-options" class="absolute right-0 top-[calc(100%+6px)] z-[90] max-h-60 w-28 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-elevated" role="listbox" aria-label="Pilih tahun">${publicDatePickerYears.map(year => `<button type="button" role="option" data-calendar-year="${year}" aria-selected="${year === state.year}" onclick="selectPublicDatePickerYear('${htmlEscape(inputId)}', ${year})" class="block w-full rounded-lg px-3 py-2 text-center text-xs font-semibold ${year === state.year ? 'bg-orange-50 text-orange-700' : 'text-slate-700 hover:bg-slate-50'}">${year}</button>`).join('')}</div>`
+        : '';
+      const blanks = Array.from({ length: firstWeekday }, () => '<span aria-hidden="true"></span>').join('');
+      const days = Array.from({ length: daysInMonth }, (_, index) => {
+        const day = index + 1;
+        const dateValue = `${state.year}-${String(state.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const selected = selectedDate === dateValue;
+        return `<button type="button" aria-label="${day} ${publicDatePickerMonths[state.month]} ${state.year}" aria-pressed="${selected}" onclick="selectPublicDatePickerDate('${htmlEscape(inputId)}', ${day})" class="mx-auto flex h-9 w-9 items-center justify-center rounded-xl text-sm transition-colors ${selected ? 'bg-orange-600 font-bold text-white shadow-sm' : 'text-slate-600 hover:bg-orange-50 hover:text-orange-700'}">${day}</button>`;
+      }).join('');
+      const previousDisabled = state.year === 1970 && state.month === 0;
+      const nextDisabled = state.year === 2026 && state.month === 11;
+      panel.innerHTML = `<div class="flex items-center justify-between gap-2"><button type="button" aria-label="Bulan sebelumnya" onclick="movePublicDatePickerMonth('${htmlEscape(inputId)}', -1)" ${previousDisabled ? 'disabled' : ''} class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition-colors hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700 disabled:cursor-not-allowed disabled:opacity-40"><i data-lucide="chevron-left" class="h-4 w-4"></i></button><div class="flex min-w-0 flex-1 items-center justify-center gap-2"><div class="relative min-w-0 flex-1"><button type="button" aria-haspopup="listbox" aria-expanded="${state.openMenu === 'month'}" onclick="togglePublicDatePickerMenu('${htmlEscape(inputId)}', 'month', event)" class="flex w-full min-w-0 items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-sm font-semibold text-slate-700 hover:border-orange-200"><span class="truncate">${publicDatePickerMonths[state.month]}</span><i data-lucide="chevron-down" class="h-4 w-4"></i></button>${monthOptions}</div><div class="relative min-w-0 flex-1"><button type="button" aria-haspopup="listbox" aria-expanded="${state.openMenu === 'year'}" onclick="togglePublicDatePickerMenu('${htmlEscape(inputId)}', 'year', event)" class="flex w-full min-w-0 items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-sm font-semibold text-slate-700 hover:border-orange-200"><span>${state.year}</span><i data-lucide="chevron-down" class="h-4 w-4"></i></button>${yearOptions}</div></div><button type="button" aria-label="Bulan berikutnya" onclick="movePublicDatePickerMonth('${htmlEscape(inputId)}', 1)" ${nextDisabled ? 'disabled' : ''} class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition-colors hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700 disabled:cursor-not-allowed disabled:opacity-40"><i data-lucide="chevron-right" class="h-4 w-4"></i></button></div><div class="mt-4 grid grid-cols-7 text-center text-xs font-semibold text-slate-400">${['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map(day => `<span class="py-2">${day}</span>`).join('')}</div><div class="mt-1 grid grid-cols-7 gap-y-1 text-center">${blanks}${days}</div>`;
+      refreshIcons();
+      if (state.openMenu === 'year') panel.querySelector('[data-calendar-year][aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function togglePublicDatePicker(inputId, event) {
+      event?.stopPropagation();
+      const panel = document.getElementById(`${inputId}-calendar`);
+      if (!panel) return;
+      const shouldOpen = panel.classList.contains('hidden');
+      closeAllPublicDatePickers();
+      if (!shouldOpen) return;
+      getPublicDatePickerState(inputId).openMenu = '';
+      renderPublicDatePickerCalendar(inputId);
+      panel.classList.remove('hidden');
+      document.getElementById(`${inputId}-display`)?.setAttribute('aria-expanded', 'true');
+    }
+
+    function togglePublicDatePickerMenu(inputId, menu, event) {
+      event?.stopPropagation();
+      const state = getPublicDatePickerState(inputId);
+      state.openMenu = state.openMenu === menu ? '' : menu;
+      renderPublicDatePickerCalendar(inputId);
+    }
+
+    function selectPublicDatePickerMonth(inputId, month) {
+      const state = getPublicDatePickerState(inputId);
+      state.month = month;
+      state.openMenu = '';
+      renderPublicDatePickerCalendar(inputId);
+    }
+
+    function selectPublicDatePickerYear(inputId, year) {
+      const state = getPublicDatePickerState(inputId);
+      state.year = year;
+      state.openMenu = '';
+      renderPublicDatePickerCalendar(inputId);
+    }
+
+    function movePublicDatePickerMonth(inputId, offset) {
+      const state = getPublicDatePickerState(inputId);
+      const date = new Date(state.year, state.month + offset, 1);
+      if (date.getFullYear() < 1970 || date.getFullYear() > 2026) return;
+      state.year = date.getFullYear();
+      state.month = date.getMonth();
+      state.openMenu = '';
+      renderPublicDatePickerCalendar(inputId);
+    }
+
+    function setPublicDatePickerValue(inputId, value, dispatchInput = true) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const normalized = normalizeStudentBirthDate(value);
+      input.value = normalized;
+      const selected = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const state = publicDatePickerState.get(inputId);
+      if (selected && state) {
+        state.year = Math.min(2026, Math.max(1970, Number(selected[1])));
+        state.month = Number(selected[2]) - 1;
+        state.openMenu = '';
+      }
+      const display = document.getElementById(`${inputId}-display`);
+      if (display) display.value = formatPublicDatePickerValue(normalized);
+      if (dispatchInput) input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function clearPublicDatePickerValue(inputId) {
+      setPublicDatePickerValue(inputId, '', false);
+      closeAllPublicDatePickers();
+    }
+
+    function selectPublicDatePickerDate(inputId, day) {
+      const state = getPublicDatePickerState(inputId);
+      const dateValue = `${state.year}-${String(state.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      setPublicDatePickerValue(inputId, dateValue);
+      closeAllPublicDatePickers();
+      document.getElementById(`${inputId}-display`)?.focus();
+    }
+
+    function closeAllPublicDatePickers() {
+      document.querySelectorAll('[data-public-date-picker]').forEach(picker => {
+        const inputId = picker.getAttribute('data-public-date-picker');
+        picker.querySelector(`#${inputId}-calendar`)?.classList.add('hidden');
+        picker.querySelector(`#${inputId}-display`)?.setAttribute('aria-expanded', 'false');
+        const state = publicDatePickerState.get(inputId);
+        if (state) state.openMenu = '';
+      });
+    }
+
+    function handlePublicDatePickerTriggerKeydown(event, inputId) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        togglePublicDatePicker(inputId, event);
+      } else if (event.key === 'Escape') {
+        closeAllPublicDatePickers();
+      }
+    }
+
+    document.addEventListener('pointerdown', event => {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-public-date-picker]')) closeAllPublicDatePickers();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') closeAllPublicDatePickers();
+    });
+
     function filterPublicStatusStudent(query) {
       const normalizedQuery = String(query || '').trim().toLocaleLowerCase('id-ID');
       const input = document.querySelector('[data-public-status-name-input="true"]');
@@ -13118,7 +13285,7 @@
       const portalName = { ppl: 'PPL', kkn: 'KKN', ujikom: 'Uji Komprehensif', skripsiJudul: 'Pengajuan Judul', skripsiSempro: 'Sempro', sidangAkhir: 'Sidang Akhir', surveiKepuasan: 'Survei Kepuasan' }[dataKey] || publicServiceNames[dataKey];
       const slugs = getPublicPortalSlugs(dataKey);
       document.body.dataset.publicStatusDataKey = dataKey;
-      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${PublicPortalHeader(dataKey, 'status')}<form onsubmit="searchPublicStatus(event, '${htmlEscape(dataKey)}')" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2"><label for="public-status-query" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa atau NIM</label><input id="public-status-query" data-public-status-name-input="true" value="${htmlEscape(query)}" required autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-status-name-list" oninput="filterPublicStatusStudent(this.value)" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('public-status-name-list')" onblur="window.setTimeout(() => hideAutocompleteDropdown('public-status-name-list'), 140)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Ketik nama atau NIM"><div id="public-status-name-list" data-public-status-name-list="true" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label for="public-status-birthdate" class="block text-xs font-semibold text-slate-600 sm:col-span-2">Tanggal Lahir<input id="public-status-birthdate" data-public-status-birth-input="true" type="date" value="${htmlEscape(birthDate)}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"></label></div><div class="mt-4 flex justify-center sm:justify-end"><button type="submit" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"><i data-lucide="search" class="h-4 w-4"></i>Lihat Status</button></div></form><section class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">${hasSearch ? resultMarkup || '<p class="px-5 py-8 text-center text-sm text-slate-500">Tidak ditemukan pengajuan untuk pencarian tersebut.</p>' : '<p class="px-5 py-8 text-center text-sm text-slate-500">Masukkan nama/NIM dan tanggal lahir untuk melihat status pengajuan.</p>'}</section>${hasSearch ? `<div class="mt-3 flex justify-center"><button type="button" onclick="resetPublicStatusSearch('${htmlEscape(dataKey)}')" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Cari Mahasiswa Lain</button></div>` : ''}<div class="mt-5 flex justify-center"><a href="/portal/${htmlEscape(dataKey)}/${htmlEscape(slugs.form)}" class="public-secondary-action inline-flex items-center gap-2 rounded-xl px-4 py-3 text-xs font-bold shadow-lg"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan ${htmlEscape(portalName)}</a></div></div></div>`;
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-3xl">${PublicPortalHeader(dataKey, 'status')}<form onsubmit="searchPublicStatus(event, '${htmlEscape(dataKey)}')" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative sm:col-span-2"><label for="public-status-query" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa atau NIM</label><input id="public-status-query" data-public-status-name-input="true" value="${htmlEscape(query)}" required autocomplete="off" role="combobox" aria-expanded="false" aria-controls="public-status-name-list" oninput="filterPublicStatusStudent(this.value)" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('public-status-name-list')" onblur="window.setTimeout(() => hideAutocompleteDropdown('public-status-name-list'), 140)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Ketik nama atau NIM"><div id="public-status-name-list" data-public-status-name-list="true" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>${renderPublicCustomDatePicker('public-status-birthdate', 'Tanggal Lahir', birthDate, { fullWidth: true, statusBirthInput: true })}</div><div class="mt-4 flex justify-center sm:justify-end"><button type="submit" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"><i data-lucide="search" class="h-4 w-4"></i>Lihat Status</button></div></form><section class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">${hasSearch ? resultMarkup || '<p class="px-5 py-8 text-center text-sm text-slate-500">Tidak ditemukan pengajuan untuk pencarian tersebut.</p>' : '<p class="px-5 py-8 text-center text-sm text-slate-500">Masukkan nama/NIM dan tanggal lahir untuk melihat status pengajuan.</p>'}</section>${hasSearch ? `<div class="mt-3 flex justify-center"><button type="button" onclick="resetPublicStatusSearch('${htmlEscape(dataKey)}')" class="public-secondary-action rounded-xl px-3.5 py-2.5 text-xs font-semibold">Cari Mahasiswa Lain</button></div>` : ''}<div class="mt-5 flex justify-center"><a href="/portal/${htmlEscape(dataKey)}/${htmlEscape(slugs.form)}" class="public-secondary-action inline-flex items-center gap-2 rounded-xl px-4 py-3 text-xs font-bold shadow-lg"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Portal Pengajuan ${htmlEscape(portalName)}</a></div></div></div>`;
       const statusForm = mainContent.querySelector('form');
       if (statusForm) statusForm.noValidate = true;
       const resultsPanel = statusForm?.nextElementSibling;
@@ -13129,7 +13296,7 @@
       }
       mainContent.querySelector('[data-public-status-name-input="true"]')?.addEventListener('input', () => {
         const birthInput = mainContent.querySelector('[data-public-status-birth-input="true"]');
-        if (birthInput) birthInput.value = '';
+        if (birthInput) clearPublicDatePickerValue(birthInput.id);
         clearPublicStatusResults(dataKey);
       });
       mainContent.querySelector('[data-public-status-birth-input="true"]')?.addEventListener('input', () => clearPublicStatusResults(dataKey));
@@ -13191,10 +13358,6 @@
     }
 
     function searchKknPublicStatus(event) {
-      const input = document.querySelector('[data-public-status-name-input="true"]');
-      if (input) input.id = 'public-status-query';
-      const birthInput = document.querySelector('[data-public-status-birth-input="true"]');
-      if (birthInput) birthInput.id = 'public-status-birthdate';
       searchPublicStatus(event, 'kkn');
     }
 
@@ -20604,10 +20767,9 @@
       try { localStorage.removeItem(getPublicStatusSessionKey(dataKey)); } catch {}
       publicStatusSelections[dataKey] = { nim: '', nama: '', verified: false };
       const search = document.getElementById('public-status-search');
-      const birth = document.getElementById('public-status-birthdate');
       const results = document.getElementById('public-status-results');
       if (search) search.value = '';
-      if (birth) birth.value = '';
+      clearPublicDatePickerValue('public-status-birthdate');
       if (results) results.innerHTML = '<div class="rounded-2xl border border-dashed border-emerald-200 bg-white/80 p-6 text-center"><p class="text-sm font-semibold text-slate-700">Belum ada status yang ditampilkan</p><p class="mt-1 text-xs text-slate-500">Pilih mahasiswa, lengkapi tanggal lahir, lalu klik Lihat Status.</p></div>';
     }
 
@@ -20769,7 +20931,7 @@
       const prodiName = rawProdiName ? (/^prodi\b/i.test(rawProdiName) ? rawProdiName : `Prodi ${rawProdiName}`) : 'Prodi Program Studi';
       const statusTitle = getPublicStatusModuleTitle(dataKey);
       const submissionButtonLabel = getPublicStatusSubmissionButtonLabel(dataKey);
-      if (mainContent) mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-4xl"><header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7">${renderPublicStatusLogo(prodiName)}<div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 text-lg font-bold sm:text-xl">${htmlEscape(statusTitle)}</h1></div></div></header><section class="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto] sm:items-end"><div><label for="public-status-search" class="block text-xs font-semibold text-slate-700">NIM atau Nama Mahasiswa</label><div class="relative mt-2"><i data-lucide="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i><input id="public-status-search" type="search" autocomplete="off" oninput="renderPublicStatusStudentDropdown('${dataKey}',this.value)" onfocus="renderPublicStatusStudentDropdown('${dataKey}',this.value)" class="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-emerald-500" placeholder="Contoh: 220101003 atau nama mahasiswa"><div id="public-status-dropdown" class="absolute left-0 right-0 top-[calc(100%+6px)] z-30 hidden max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated"></div></div></div><div><label for="public-status-birthdate" class="block text-xs font-semibold text-slate-700">Tanggal Lahir</label><input id="public-status-birthdate" type="date" class="mt-2 w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm outline-none focus:border-emerald-500"></div><div class="flex h-[46px] items-center gap-2"><button type="button" onclick="verifyPublicStatusStudent('${dataKey}')" class="btn-press inline-flex h-[46px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 text-sm font-semibold text-white shadow-sm"><i data-lucide="search-check" class="h-4 w-4"></i>Lihat Status</button><button type="button" onclick="clearPublicStatusSession('${dataKey}')" class="btn-press inline-flex h-[46px] items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-emerald-800"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>Cari Mahasiswa Lain</button></div></div></section><div id="public-status-results" class="space-y-4"></div><div class="mt-5 flex justify-end"><a href="${htmlEscape(getPublicPortalUrl(dataKey))}" class="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-plus-2" class="h-4 w-4"></i>${htmlEscape(submissionButtonLabel)}</a></div></div></div>`;
+      if (mainContent) mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto max-w-4xl"><header class="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#043927] via-emerald-700 to-emerald-400 text-white shadow-elevated"><div class="flex items-center gap-4 px-5 py-6 sm:px-7">${renderPublicStatusLogo(prodiName)}<div class="min-w-0"><p class="break-words text-base font-bold sm:text-lg">${htmlEscape(campusName)}</p><p class="mt-1 break-words text-sm font-semibold text-emerald-50 sm:text-base">${htmlEscape(prodiName)}</p><h1 class="mt-2 text-lg font-bold sm:text-xl">${htmlEscape(statusTitle)}</h1></div></div></header><section class="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5"><div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto] sm:items-end"><div><label for="public-status-search" class="block text-xs font-semibold text-slate-700">NIM atau Nama Mahasiswa</label><div class="relative mt-2"><i data-lucide="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i><input id="public-status-search" type="search" autocomplete="off" oninput="renderPublicStatusStudentDropdown('${dataKey}',this.value)" onfocus="renderPublicStatusStudentDropdown('${dataKey}',this.value)" class="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-emerald-500" placeholder="Contoh: 220101003 atau nama mahasiswa"><div id="public-status-dropdown" class="absolute left-0 right-0 top-[calc(100%+6px)] z-30 hidden max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-elevated"></div></div></div>${renderPublicCustomDatePicker('public-status-birthdate', 'Tanggal Lahir', '', { statusBirthInput: true, required: false })}<div class="flex h-[46px] items-center gap-2"><button type="button" onclick="verifyPublicStatusStudent('${dataKey}')" class="btn-press inline-flex h-[46px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 text-sm font-semibold text-white shadow-sm"><i data-lucide="search-check" class="h-4 w-4"></i>Lihat Status</button><button type="button" onclick="clearPublicStatusSession('${dataKey}')" class="btn-press inline-flex h-[46px] items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-emerald-800"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>Cari Mahasiswa Lain</button></div></div></section><div id="public-status-results" class="space-y-4"></div><div class="mt-5 flex justify-end"><a href="${htmlEscape(getPublicPortalUrl(dataKey))}" class="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-plus-2" class="h-4 w-4"></i>${htmlEscape(submissionButtonLabel)}</a></div></div></div>`;
       const savedStatusSession = readPublicStatusSession(dataKey);
       if (savedStatusSession?.verified && savedStatusSession.nim) {
         publicStatusSelections[dataKey] = { nim: savedStatusSession.nim, nama: savedStatusSession.nama || '', verified: true };
