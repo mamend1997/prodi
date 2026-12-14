@@ -1220,9 +1220,9 @@
     let prodiIdentityLoaded = false;
     let settingsTab = 'campus';
     const defaultIpkRules = {
-      cumLaude: { min: 3.50, max: 3.79 },
-      magnaCumLaude: { min: 3.80, max: 3.99 },
-      summaCumLaude: { min: 4.00, max: 4.00 }
+      cumLaude: { label: 'Cum Laude', min: 3.50, max: 3.79 },
+      magnaCumLaude: { label: 'Magna Cum Laude', min: 3.80, max: 3.99 },
+      summaCumLaude: { label: 'Summa Cum Laude', min: 4.00, max: 4.00 }
     };
     let ipkRules = structuredClone(defaultIpkRules);
     let pendingBackupRestore = null;
@@ -5023,12 +5023,6 @@
       processItemAction(dataKey, itemId, status, note);
     }
 
-    function openDeleteActivityConfirm(index) {
-      const log = activityLog[index];
-      if (!log) return;
-      openConfirmModal('Hapus Riwayat', `Hapus aktivitas "${log.text}" dari daftar log?`, 'Hapus', () => deleteActivityLog(index));
-    }
-
     function openDeleteActivityAllConfirm() {
       if (!activityLog.length) { showToast('Tidak ada riwayat aktivitas untuk dihapus.', 'info'); return; }
       openConfirmModal('Hapus Semua Riwayat', `Hapus seluruh ${activityLog.length} aktivitas? Tindakan ini tidak dapat dibatalkan.`, 'Hapus Riwayat', () => {
@@ -5040,24 +5034,6 @@
           .then(() => { closeModal(); renderCurrentView(false); showToast('Seluruh riwayat aktivitas Tahun Akademik aktif berhasil dihapus.', 'success'); })
           .catch(error => { activityLog = previous; activityLogByYear.set(yearId, previous); showToast(`Riwayat belum dapat dihapus: ${error.message}`, 'error'); });
       });
-    }
-
-    async function deleteActivityLog(index) {
-      if (!activityLog[index]) return;
-      const yearId = activeAcademicYear?.id || '';
-      const previous = [...activityLog];
-      activityLog.splice(index, 1);
-      activityLogByYear.set(yearId, activityLog);
-      try {
-        await apiRequest(`/api/app-state/activity-log?yearId=${encodeURIComponent(yearId)}`, { method: 'PUT', body: JSON.stringify(activityLog) });
-        closeModal();
-        renderCurrentView(false);
-        showToast('Riwayat aktivitas berhasil dihapus.', 'success');
-      } catch (error) {
-        activityLog = previous;
-        activityLogByYear.set(yearId, previous);
-        showToast(`Riwayat belum dapat dihapus: ${error.message}`, 'error');
-      }
     }
 
     async function loginWithCredentials() {
@@ -5821,8 +5797,8 @@
         <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft overflow-hidden">
           <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3"><h3 class="font-display text-sm font-bold text-slate-900">Log Aktivitas</h3><button onclick="openDeleteActivityAllConfirm()" class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-100 bg-white text-rose-600 text-[11px] font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Hapus Riwayat</button></div>
           <div class="p-4 space-y-3 max-h-72 overflow-y-auto">
-            ${activityLogLoadFailed ? '<p class="py-8 text-center text-sm text-rose-600">Log aktivitas belum dapat dimuat. Periksa koneksi lalu buka tab ini kembali.</p>' : activityLog.length ? activityLog.slice(0, 30).map((log, index) => `
-              <div class="flex items-start gap-3"><div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="activity" class="w-4 h-4"></i></div><div class="min-w-0 flex-1"><p class="text-xs text-slate-700 leading-snug">${htmlEscape(log.text || 'Aktivitas tercatat')}</p><p class="mt-1 text-[11px] text-emerald-800">${htmlEscape(log.module || 'Aplikasi')} · ${htmlEscape(log.action || 'Perubahan')}</p><p class="text-[11px] text-slate-400 mt-0.5">${htmlEscape(log.actor || 'Pengguna')} · ${htmlEscape(log.time || formatActivityTimestamp(log.date))}</p></div><button onclick="openDeleteActivityConfirm(${index})" class="btn-press inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-rose-100 bg-white text-rose-600 text-[11px] font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Hapus Riwayat</span></button></div>
+            ${activityLogLoadFailed ? '<p class="py-8 text-center text-sm text-rose-600">Log aktivitas belum dapat dimuat. Periksa koneksi lalu buka tab ini kembali.</p>' : activityLog.length ? activityLog.slice(0, 30).map(log => `
+              <div class="flex items-start gap-3"><div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="activity" class="w-4 h-4"></i></div><div class="min-w-0 flex-1"><p class="text-xs text-slate-700 leading-snug">${htmlEscape(log.text || 'Aktivitas tercatat')}</p><p class="mt-1 text-[11px] text-emerald-800">${htmlEscape(log.module || 'Aplikasi')} · ${htmlEscape(log.action || 'Perubahan')}</p><p class="text-[11px] text-slate-400 mt-0.5">${htmlEscape(log.actor || 'Pengguna')} · ${htmlEscape(log.time || formatActivityTimestamp(log.date))}</p></div></div>
             `).join('') : '<p class="py-8 text-center text-sm text-slate-500">Belum ada aktivitas pada Tahun Akademik ini.</p>'}
           </div>
         </section>`;
@@ -5881,7 +5857,7 @@
         <section class="bg-white border border-slate-200/90 rounded-2xl shadow-soft p-5 sm:p-6">
           <div class="mb-5"><h2 class="font-display text-base sm:text-lg font-bold text-slate-900">Aturan IPK</h2><p class="mt-1 text-xs text-slate-500">Rentang predikat kelulusan untuk Tahun Akademik ${htmlEscape(activeAcademicYear?.id || '-')}.</p></div>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            ${[['cum','Cum Laude (Dengan Pujian / Kehormatan)',ipkRules.cumLaude],['magna','Magna Cum Laude (Dengan Pujian Besar)',ipkRules.magnaCumLaude],['summa','Summa Cum Laude (Dengan Pujian Tertinggi)',ipkRules.summaCumLaude]].map(([key,label,range]) => `<div class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><p class="text-xs font-bold text-slate-800">${htmlEscape(label)}</p><div class="mt-3 grid grid-cols-2 gap-2"><label class="text-[11px] font-semibold text-slate-600">Batas Bawah<input id="ipk-rule-${key}-min" type="text" inputmode="decimal" value="${htmlEscape(formatIpkValue(range.min))}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"></label><label class="text-[11px] font-semibold text-slate-600">Batas Atas<input id="ipk-rule-${key}-max" type="text" inputmode="decimal" value="${htmlEscape(formatIpkValue(range.max))}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"></label></div></div>`).join('')}
+            ${[['cum','cumLaude',ipkRules.cumLaude],['magna','magnaCumLaude',ipkRules.magnaCumLaude],['summa','summaCumLaude',ipkRules.summaCumLaude]].map(([key,ruleKey,rule]) => `<div class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><label for="ipk-rule-${key}-label" class="text-[11px] font-semibold text-slate-600">Nama Kategori<input id="ipk-rule-${key}-label" type="text" maxlength="80" required value="${htmlEscape(rule.label)}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"></label><div class="mt-3 grid grid-cols-2 gap-2"><label class="text-[11px] font-semibold text-slate-600">Batas Bawah<input id="ipk-rule-${key}-min" type="text" inputmode="decimal" value="${htmlEscape(formatIpkValue(rule.min))}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"></label><label class="text-[11px] font-semibold text-slate-600">Batas Atas<input id="ipk-rule-${key}-max" type="text" inputmode="decimal" value="${htmlEscape(formatIpkValue(rule.max))}" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"></label></div></div>`).join('')}
           </div>
           <div class="mt-5 flex justify-end"><button type="button" onclick="saveIpkRules()" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-sm font-semibold text-white"><i data-lucide="save" class="h-4 w-4"></i>Simpan Aturan IPK</button></div>
         </section>`;
@@ -6041,10 +6017,14 @@
     function normalizeIpkRules(rules) {
       const source = rules && typeof rules === 'object' ? rules : {};
       return {
-        cumLaude: { min: parseIpkValue(source.cumLaude?.min) ?? defaultIpkRules.cumLaude.min, max: parseIpkValue(source.cumLaude?.max) ?? defaultIpkRules.cumLaude.max },
-        magnaCumLaude: { min: parseIpkValue(source.magnaCumLaude?.min) ?? defaultIpkRules.magnaCumLaude.min, max: parseIpkValue(source.magnaCumLaude?.max) ?? defaultIpkRules.magnaCumLaude.max },
-        summaCumLaude: { min: parseIpkValue(source.summaCumLaude?.min) ?? defaultIpkRules.summaCumLaude.min, max: parseIpkValue(source.summaCumLaude?.max) ?? 4 }
+        cumLaude: { label: typeof source.cumLaude?.label === 'string' && source.cumLaude.label.trim() ? source.cumLaude.label.trim().slice(0, 80) : defaultIpkRules.cumLaude.label, min: parseIpkValue(source.cumLaude?.min) ?? defaultIpkRules.cumLaude.min, max: parseIpkValue(source.cumLaude?.max) ?? defaultIpkRules.cumLaude.max },
+        magnaCumLaude: { label: typeof source.magnaCumLaude?.label === 'string' && source.magnaCumLaude.label.trim() ? source.magnaCumLaude.label.trim().slice(0, 80) : defaultIpkRules.magnaCumLaude.label, min: parseIpkValue(source.magnaCumLaude?.min) ?? defaultIpkRules.magnaCumLaude.min, max: parseIpkValue(source.magnaCumLaude?.max) ?? defaultIpkRules.magnaCumLaude.max },
+        summaCumLaude: { label: typeof source.summaCumLaude?.label === 'string' && source.summaCumLaude.label.trim() ? source.summaCumLaude.label.trim().slice(0, 80) : defaultIpkRules.summaCumLaude.label, min: parseIpkValue(source.summaCumLaude?.min) ?? defaultIpkRules.summaCumLaude.min, max: parseIpkValue(source.summaCumLaude?.max) ?? 4 }
       };
+    }
+
+    function getIpkPredicateOptions() {
+      return [...new Set(['Dengan Pujian', 'Memuaskan', 'Sangat Memuaskan', ipkRules.cumLaude.label, ipkRules.magnaCumLaude.label, ipkRules.summaCumLaude.label])];
     }
 
     async function loadIpkRules() {
@@ -6058,10 +6038,20 @@
 
     async function saveIpkRules() {
       const readRule = (key, field) => parseIpkValue(document.getElementById(`ipk-rule-${key}-${field}`)?.value);
+      const readLabel = key => String(document.getElementById(`ipk-rule-${key}-label`)?.value || '').trim();
+      const labels = {
+        cumLaude: readLabel('cum'),
+        magnaCumLaude: readLabel('magna'),
+        summaCumLaude: readLabel('summa')
+      };
+      if (Object.values(labels).some(label => !label)) {
+        showToast('Nama setiap kategori predikat wajib diisi.', 'warning');
+        return;
+      }
       const next = normalizeIpkRules({
-        cumLaude: { min: readRule('cum', 'min'), max: readRule('cum', 'max') },
-        magnaCumLaude: { min: readRule('magna', 'min'), max: readRule('magna', 'max') },
-        summaCumLaude: { min: readRule('summa', 'min'), max: readRule('summa', 'max') }
+        cumLaude: { label: labels.cumLaude, min: readRule('cum', 'min'), max: readRule('cum', 'max') },
+        magnaCumLaude: { label: labels.magnaCumLaude, min: readRule('magna', 'min'), max: readRule('magna', 'max') },
+        summaCumLaude: { label: labels.summaCumLaude, min: readRule('summa', 'min'), max: readRule('summa', 'max') }
       });
       const ranges = [next.cumLaude, next.magnaCumLaude, next.summaCumLaude];
       if (ranges.some(range => range.min === null || range.max === null || range.min < 0 || range.max > 4 || range.min > range.max)) {
@@ -6080,9 +6070,9 @@
     function getPredikatFromIpk(raw) {
       const value = parseIpkValue(raw);
       if (value === null) return '';
-      if (value >= ipkRules.summaCumLaude.min) return 'Summa Cum Laude';
-      if (value >= ipkRules.magnaCumLaude.min && value <= ipkRules.magnaCumLaude.max) return 'Magna Cum Laude';
-      if (value >= ipkRules.cumLaude.min && value <= ipkRules.cumLaude.max) return 'Cum Laude';
+      if (value >= ipkRules.summaCumLaude.min) return ipkRules.summaCumLaude.label;
+      if (value >= ipkRules.magnaCumLaude.min && value <= ipkRules.magnaCumLaude.max) return ipkRules.magnaCumLaude.label;
+      if (value >= ipkRules.cumLaude.min && value <= ipkRules.cumLaude.max) return ipkRules.cumLaude.label;
       if (value >= 3.00) return 'Sangat Memuaskan';
       if (value >= 2.75) return 'Memuaskan';
       return 'Dengan Pujian';
@@ -6102,7 +6092,9 @@
       if (Number(display.replace(',', '.')) > 4) display = '4';
       input.value = display;
       const numeric = parseIpkValue(input.value);
-      if (numeric !== null) select.value = getPredikatFromIpk(numeric);
+      const selectedPredicate = numeric !== null ? getPredikatFromIpk(numeric) : '';
+      select.innerHTML = `<option value="">Pilih predikat</option>${getIpkPredicateOptions().map(value => `<option value="${htmlEscape(value)}">${htmlEscape(value)}</option>`).join('')}`;
+      if (selectedPredicate) select.value = selectedPredicate;
       else select.value = '';
     }
 
@@ -17563,7 +17555,7 @@
                 <label class="block text-xs font-semibold text-slate-500 mb-1">Range IPK</label>
                 <select onchange="updateMhsFilter('rangeIpk', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-[#f9fbfa] text-slate-800 font-medium focus:border-emerald-500 outline-none">
                   <option value="ALL" ${mhsFilters.rangeIpk === 'ALL' ? 'selected' : ''}>Semua Range IPK</option>
-                  <option value="CUM_LAUDE" ${mhsFilters.rangeIpk === 'CUM_LAUDE' ? 'selected' : ''}>≥ 3.51 (Cum Laude)</option>
+                  <option value="CUM_LAUDE" ${mhsFilters.rangeIpk === 'CUM_LAUDE' ? 'selected' : ''}>≥ 3.51 (${htmlEscape(ipkRules.cumLaude.label)})</option>
                   <option value="SANGAT_MEMUASKAN" ${mhsFilters.rangeIpk === 'SANGAT_MEMUASKAN' ? 'selected' : ''}>3.00 – 3.50</option>
                   <option value="CUKUP" ${mhsFilters.rangeIpk === 'CUKUP' ? 'selected' : ''}>&lt; 3.00 (Perlu Pembinaan)</option>
                 </select>
