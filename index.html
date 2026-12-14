@@ -7262,7 +7262,7 @@
                 </span>
               </div>
               <div class="space-y-4 flex-1 overflow-y-auto pr-1">
-                ${activityLog.map(log => `
+                ${activityLog.slice(0, 3).map(log => `
                   <div class="flex gap-3 text-xs border-b border-slate-100 pb-3 last:border-0 last:pb-0">
                     <div class="mt-1 w-2 h-2 rounded-full shrink-0 ${log.type === 'success' ? 'bg-emerald-600' : log.type === 'warning' ? 'bg-amber-500' : 'bg-teal-600'}"></div>
                     <div class="space-y-1">
