@@ -1995,13 +1995,15 @@
       const scopedStateKeys = ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin', 'activity-log', 'prodi-identity'];
       const isScopedState = scopedStateKeys.some(key => url.startsWith(`/api/app-state/${key}`));
       const isStudentRequest = /^\/api\/students(?:\/|$)/.test(url);
-      if (!isScopedState && !isStudentRequest) return url;
+      const isTrashRequest = /^\/api\/trash(?:\/|$)/.test(url);
+      if (!isScopedState && !isStudentRequest && !isTrashRequest) return url;
       const separator = url.includes('?') ? '&' : '?';
       return `${url}${separator}yearId=${encodeURIComponent(activeAcademicYear.id)}`;
     }
 
     async function apiRequest(url, options = {}) {
       const needsAcademicYear = /^\/api\/students(?:\/|$)/.test(url)
+        || /^\/api\/trash(?:\/|$)/.test(url)
         || url.startsWith('/api/prodi-identity')
         || ['academic-workflows', 'student-satisfaction-surveys', 'persuratan-monitoring', 'ujikom-gelombang', 'sempro-gelombang', 'sidang-akhir-gelombang', 'ipk-rules', 'trash-bin', 'activity-log'].some(key => url.startsWith(`/api/app-state/${key}`));
       if (needsAcademicYear && !activeAcademicYear?.id) await loadAcademicYears();
