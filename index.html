@@ -7874,18 +7874,20 @@
     // VIEW 1: DASHBOARD
     // -------------------------------------------------------------------------
     function renderDashboardView() {
-      const allItems = [
-        ...appData.ppl,
-        ...appData.kkn,
-        ...appData.ujikom,
-        ...appData.skripsiJudul,
-        ...appData.skripsiSempro,
-        ...appData.sidangAkhir
-      ];
+      const workflowRecords = [
+        ['ppl', appData.ppl],
+        ['kkn', appData.kkn],
+        ['ujikom', appData.ujikom],
+        ['skripsiJudul', appData.skripsiJudul],
+        ['skripsiSempro', appData.skripsiSempro],
+        ['sidangAkhir', appData.sidangAkhir]
+      ].flatMap(([dataKey, items]) => (items || []).map(item => ({
+        status: normalizeWorkflowStatus(getPortalRecordStatus(dataKey, item))
+      })));
 
-      const waitKaprodi = allItems.filter(i => i.status === 'MENUNGGU_KAPRODI').length;
-      const waitStaf = allItems.filter(i => i.status === 'MENUNGGU_STAF').length;
-      const approvedCount = allItems.filter(i => i.status === 'DISETUJUI').length;
+      const waitKaprodi = workflowRecords.filter(i => ['MENUNGGU_KAPRODI', 'PROSES_PENINJAUAN'].includes(i.status)).length;
+      const waitStaf = workflowRecords.filter(i => i.status === 'MENUNGGU_STAF').length;
+      const approvedCount = workflowRecords.filter(i => i.status === 'DISETUJUI').length;
 
       return `
         <div class="space-y-6">
@@ -7917,7 +7919,7 @@
               <p class="font-display text-2xl font-bold text-slate-900 mt-3">${appData.mahasiswaAktif.length} <span class="font-sans text-xs font-normal text-slate-500">terdata aktif</span></p>
             </div>
 
-            <div style="animation-delay: 90ms" onclick="navigate('skripsi-judul')" class="stagger-item interactive-card cursor-pointer bg-white p-5 rounded-2xl border ${currentRole === 'kaprodi' ? 'border-emerald-400 ring-2 ring-emerald-500/15' : 'border-slate-200/90'} shadow-soft">
+            <div style="animation-delay: 90ms" class="stagger-item bg-white p-5 rounded-2xl border ${currentRole === 'kaprodi' ? 'border-emerald-400 ring-2 ring-emerald-500/15' : 'border-slate-200/90'} shadow-soft">
               <div class="flex items-center justify-between">
                 <span class="text-sm font-medium text-slate-600">Sedang Ditinjau</span>
                 <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
@@ -7927,7 +7929,7 @@
               <p class="font-display text-2xl font-bold text-emerald-700 mt-3">${waitKaprodi} <span class="font-sans text-xs font-normal text-slate-500">pengajuan</span></p>
             </div>
 
-            <div style="animation-delay: 140ms" onclick="navigate('ppl')" class="stagger-item interactive-card cursor-pointer bg-white p-5 rounded-2xl border ${currentRole === 'staf' ? 'border-amber-400 ring-2 ring-amber-500/15' : 'border-slate-200/90'} shadow-soft">
+            <div style="animation-delay: 140ms" class="stagger-item bg-white p-5 rounded-2xl border ${currentRole === 'staf' ? 'border-amber-400 ring-2 ring-amber-500/15' : 'border-slate-200/90'} shadow-soft">
               <div class="flex items-center justify-between">
                 <span class="text-sm font-medium text-slate-600">Verifikasi Berkas Staf</span>
                 <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
