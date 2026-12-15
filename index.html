@@ -4634,6 +4634,22 @@
       }) || null;
     }
 
+    function getWorkflowStudentsWithoutExistingRecord(dataKey, students, existingRecords = appData[dataKey] || []) {
+      const existingNims = new Set();
+      const existingNames = new Set();
+      (Array.isArray(existingRecords) ? existingRecords : []).forEach(item => {
+        const nim = normalizeWorkflowIdentity(item.nim);
+        const name = normalizeWorkflowIdentity(item.nama);
+        if (nim) existingNims.add(nim);
+        if (name) existingNames.add(name);
+      });
+      return (Array.isArray(students) ? students : []).filter(student => {
+        const nim = normalizeWorkflowIdentity(student?.nim);
+        const name = normalizeWorkflowIdentity(student?.nama || student?.name);
+        return !(nim && existingNims.has(nim)) && !(name && existingNames.has(name));
+      });
+    }
+
     function rejectDuplicateWorkflowIdentity(dataKey, nim, nama, excludeId = null) {
       const duplicate = findDuplicateWorkflowRecord(dataKey, nim, nama, excludeId);
       if (!duplicate) return false;
@@ -9216,7 +9232,7 @@
       const nama = String(item.nama || '');
       const inputClass = 'mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500';
       if (prefix === 'kkn-add') {
-        const students = getMasterStudentRecords().filter(student => normalizeMahasiswaStatus(student.status) === 'Aktif');
+        const students = getWorkflowStudentsWithoutExistingRecord('kkn', getMasterStudentRecords().filter(student => normalizeMahasiswaStatus(student.status) === 'Aktif'));
         return `${renderStudentSelectField(`${prefix}-student-select`, 'Nama Mahasiswa', nim, students, true, `selectKknAdminStudent('${prefix}', this.value)`)}<input id="${prefix}-nama" type="hidden" value="${htmlEscape(nama)}"><label for="${prefix}-nim" class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim" type="text" value="${htmlEscape(nim)}" readonly required class="${inputClass} bg-slate-50"></label>`;
       }
       const nameReadOnly = readonly || prefix === 'kkn-edit' ? 'readonly' : '';
@@ -10571,7 +10587,9 @@
       if (!record) {
         const studentSearchContainer = document.getElementById(`${prefix}-student-search`)?.parentElement;
         if (studentSearchContainer) {
-          studentSearchContainer.innerHTML = renderStudentSelectField(`${prefix}-student-search`, 'Mahasiswa / NIM', '', getApprovedSidangIjazahStudents(), true, `selectAdminIjazahMahasiswaByNim('${prefix}', this.value)`);
+          const activeYear = normalizeAcademicYearValue(activeAcademicYear?.id || '');
+          const existingIjazahRecords = (appData.ijazah || []).filter(item => !activeYear || !item.academicYearId || normalizeAcademicYearValue(item.academicYearId) === activeYear);
+          studentSearchContainer.innerHTML = renderStudentSelectField(`${prefix}-student-search`, 'Mahasiswa / NIM', '', getWorkflowStudentsWithoutExistingRecord('ijazah', getApprovedSidangIjazahStudents(), existingIjazahRecords), true, `selectAdminIjazahMahasiswaByNim('${prefix}', this.value)`);
         }
       }
       window.requestAnimationFrame(() => {
@@ -10971,7 +10989,9 @@
     }
 
     function renderPrerequisiteStudentField(prefix, dataKey, selected = {}, showNim = false) {
-      const students = dataKey === 'skripsiJudul' ? getJudulSubmissionStudents() : getApprovedJudulStudents();
+      const adminAddMode = prefix === 'judul-add' || prefix === 'sempro-add';
+      const eligibleStudents = dataKey === 'skripsiJudul' ? getJudulSubmissionStudents() : getApprovedJudulStudents();
+      const students = adminAddMode ? getWorkflowStudentsWithoutExistingRecord(dataKey, eligibleStudents) : eligibleStudents;
       if (dataKey === 'skripsiJudul' && selected.nim && !students.some(student => student.nim === String(selected.nim).trim())) {
         students.push({ nim: String(selected.nim).trim(), nama: String(selected.nama || '').trim() });
       }
@@ -10985,7 +11005,6 @@
       const existingStudent = students.find(student => student.nim === String(selected.nim || '').trim());
       const studentLabel = showNim ? 'Nama Mahasiswa' : isJudulSubmission ? 'Mahasiswa Aktif dari Data Mahasiswa' : `Mahasiswa dari ${htmlEscape(prerequisite)} yang Disetujui`;
       const studentContainerClass = `block text-xs font-semibold text-slate-600 ${showNim ? '' : 'sm:col-span-2'}`;
-      const adminAddMode = prefix === 'judul-add' || prefix === 'sempro-add';
       const picker = adminAddMode
         ? `<div class="${showNim ? '' : 'sm:col-span-2'}">${renderStudentSelectField(`${prefix}-student-input`, studentLabel, existingStudent?.nim || '', students, true, `selectPrerequisiteStudent('${prefix}','${dataKey}',this.value)`, studentContainerClass)}<input id="${prefix}-student-nim" type="hidden" value="${htmlEscape(existingStudent?.nim || '')}"><input id="${prefix}-student-name" type="hidden" value="${htmlEscape(existingStudent?.nama || '')}"><p class="mt-1.5 text-[11px] ${students.length ? 'text-emerald-800' : 'text-amber-800'}">${htmlEscape(notice)}</p></div>`
         : `<div class="relative ${showNim ? '' : 'sm:col-span-2'}"><label for="${prefix}-student-input" class="block text-xs font-semibold text-slate-600">${studentLabel}</label><input id="${prefix}-student-input" value="${existingStudent ? `${htmlEscape(existingStudent.nama)} — ${htmlEscape(existingStudent.nim)}` : ''}" oninput="filterPrerequisiteStudent('${prefix}','${dataKey}',this.value)" autocomplete="off" placeholder="Cari nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><input id="${prefix}-student-nim" type="hidden" value="${htmlEscape(existingStudent?.nim || '')}"><input id="${prefix}-student-name" type="hidden" value="${htmlEscape(existingStudent?.nama || '')}"><div id="${prefix}-student-list" role="listbox" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div><p class="mt-1.5 text-[11px] ${students.length ? 'text-emerald-800' : 'text-amber-800'}">${htmlEscape(notice)}</p></div>`;
@@ -12011,7 +12030,7 @@
       const nim = String(draft.nim || '');
       const nama = String(draft.nama || '');
       if (prefix === 'ujikom-add') {
-        return `<div class="sm:col-span-2 grid grid-cols-1 gap-4 sm:grid-cols-2">${renderStudentSelectField(`${prefix}-student-select`, 'Nama Mahasiswa', nim, getActiveMahasiswaList(), true, `selectUjikomAdminStudent('${prefix}', this.value)`, 'block text-xs font-semibold text-slate-600 sm:col-span-2')}<input id="${prefix}-nama" type="hidden" value="${htmlEscape(nama)}"><input id="${prefix}-nim" type="hidden" value="${htmlEscape(nim)}"><label for="${prefix}-nim-display" class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim-display" type="text" value="${htmlEscape(nim)}" readonly required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"></label></div>`;
+        return `<div class="sm:col-span-2 grid grid-cols-1 gap-4 sm:grid-cols-2">${renderStudentSelectField(`${prefix}-student-select`, 'Nama Mahasiswa', nim, getWorkflowStudentsWithoutExistingRecord('ujikom', getActiveMahasiswaList()), true, `selectUjikomAdminStudent('${prefix}', this.value)`, 'block text-xs font-semibold text-slate-600 sm:col-span-2')}<input id="${prefix}-nama" type="hidden" value="${htmlEscape(nama)}"><input id="${prefix}-nim" type="hidden" value="${htmlEscape(nim)}"><label for="${prefix}-nim-display" class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim-display" type="text" value="${htmlEscape(nim)}" readonly required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"></label></div>`;
       }
       return `<div class="sm:col-span-2 grid grid-cols-1 gap-4 sm:grid-cols-2"><div class="relative"><label for="${prefix}-nama" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa</label><input id="${prefix}-nama" type="text" value="${htmlEscape(nama)}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-nama-list" oninput="handleUjikomStudentInput('${prefix}')" onkeydown="handleUjikomStudentKeydown(event, '${prefix}')" onblur="window.setTimeout(() => hideAutocompleteDropdown('${prefix}-nama-list'), 140)" placeholder="Ketik nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><div id="${prefix}-nama-list" class="hidden absolute left-0 right-0 z-[50] mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label for="${prefix}-nim" class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim" type="text" value="${htmlEscape(nim)}" readonly autocomplete="off" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"></label></div>`;
     }
@@ -12929,7 +12948,7 @@
       const residence = draft.tempatTinggalSaatIni || {};
       const statusKerja = normalizeStatusKerja(draft.statusKerja || draft.keteranganKerja || 'Belum Bekerja');
       const studentFields = prefix === 'ppl-add'
-        ? `${renderStudentSelectField(`${prefix}-student-select`, 'Nama Mahasiswa', draft.nim, getActiveMahasiswaList(), true, `selectPplAdminStudent('${prefix}', this.value)`, 'block text-xs font-semibold text-slate-600 sm:col-span-2')}<input id="${prefix}-nim" type="hidden" value="${htmlEscape(draft.nim || '')}"><input id="${prefix}-nama" type="hidden" value="${htmlEscape(draft.nama || '')}"><input id="${prefix}-nama-value" type="hidden" value="${htmlEscape(draft.nama || '')}"><label class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim-display" value="${htmlEscape(draft.nim || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label>`
+        ? `${renderStudentSelectField(`${prefix}-student-select`, 'Nama Mahasiswa', draft.nim, getWorkflowStudentsWithoutExistingRecord('ppl', getActiveMahasiswaList()), true, `selectPplAdminStudent('${prefix}', this.value)`, 'block text-xs font-semibold text-slate-600 sm:col-span-2')}<input id="${prefix}-nim" type="hidden" value="${htmlEscape(draft.nim || '')}"><input id="${prefix}-nama" type="hidden" value="${htmlEscape(draft.nama || '')}"><input id="${prefix}-nama-value" type="hidden" value="${htmlEscape(draft.nama || '')}"><label class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim-display" value="${htmlEscape(draft.nim || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label>`
         : `<div class="relative sm:col-span-2"><label for="${prefix}-nama" class="block text-xs font-semibold text-slate-600">Nama Mahasiswa</label><input id="${prefix}-nama" type="text" value="${htmlEscape(draft.nama || '')}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-nama-list" onfocus="filterPplPortalMahasiswa('${prefix}', this.value)" oninput="filterPplPortalMahasiswa('${prefix}', this.value)" placeholder="Ketik nama atau NIM" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><input id="${prefix}-nim" type="hidden" value="${htmlEscape(draft.nim || '')}"><input id="${prefix}-nama-value" type="hidden" value="${htmlEscape(draft.nama || '')}"><div id="${prefix}-nama-list" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label class="block text-xs font-semibold text-slate-600">NIM<input id="${prefix}-nim-display" value="${htmlEscape(draft.nim || '')}" readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"></label>`;
       const institutionFields = prefix === 'public-ppl' ? '' : `<div class="relative"><label for="${prefix}-instansi" class="block text-xs font-semibold text-slate-600">Instansi PPL</label><input id="${prefix}-instansi" type="text" value="${htmlEscape(draft.instansi || '')}" required autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${prefix}-instansi-list" onfocus="filterPplInstitutionOptions('${prefix}', this.value)" oninput="handlePplInstansiChange('${prefix}')" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('${prefix}-instansi-list')" placeholder="Klik untuk memilih atau ketik nama instansi" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500"><div id="${prefix}-instansi-list" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div><label class="block text-xs font-semibold text-slate-600">Lokasi PPL<input id="${prefix}-lokasi" value="${htmlEscape(draft.lokasi || '')}" required readonly class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600"></label>`;
       return `${studentFields}${institutionFields}<label class="block text-xs font-semibold text-slate-600">Tanggal Mulai<input id="${prefix}-tanggal-mulai" type="date" value="${htmlEscape(draft.tanggalMulai || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Tanggal Akhir<input id="${prefix}-tanggal-akhir" type="date" value="${htmlEscape(draft.tanggalAkhir || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Status Kerja<select id="${prefix}-status-kerja" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih status kerja</option>${['Mahasiswa','Sudah Bekerja','Belum Bekerja'].map(status => `<option value="${htmlEscape(status)}" ${statusKerja === status ? 'selected' : ''}>${htmlEscape(status)}</option>`).join('')}</select></label><div class="sm:col-span-2 grid grid-cols-1 gap-4 sm:grid-cols-2"><p class="sm:col-span-2 text-xs font-bold text-slate-700">Tempat Tinggal Saat Ini</p><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Alamat<textarea id="${prefix}-alamat" rows="2" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${htmlEscape(residence.alamat || draft.alamat || '')}</textarea></label><label class="block text-xs font-semibold text-slate-600">Desa/Kelurahan<input id="${prefix}-desa" value="${htmlEscape(residence.desaKelurahan || draft.desaKelurahan || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600">Kecamatan<input id="${prefix}-kecamatan" value="${htmlEscape(residence.kecamatan || draft.kecamatan || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label><label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Kota/Kabupaten<input id="${prefix}-kota" value="${htmlEscape(residence.kotaKabupaten || draft.kotaKabupaten || '')}" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"></label></div>${renderPplPaymentProofField(prefix, pplPaymentProofDraft || draft.buktiPembayaran || '')}<label class="block text-xs font-semibold text-slate-600 sm:col-span-2">Catatan / Keterangan<textarea id="${prefix}-catatan" rows="3" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">${htmlEscape(draft.catatan || '')}</textarea></label>`;
@@ -14962,7 +14981,7 @@
       sidangAkhirFileReadsByTarget.layanan = {};
       document.getElementById('modal-title').textContent = 'Tambah Pengajuan — Sidang Akhir';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="user-plus" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div id="layanan-mahasiswa-combobox" class="sm:col-span-2">${renderStudentSelectField('layanan-mahasiswa-input', 'Nama Mahasiswa', '', getSidangAkhirEligibleStudents(), true, "selectSidangAkhirMahasiswaByNim('layanan', this.value)")}<input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"></div>${renderSidangAkhirReadonlyFields('layanan')}${renderSidangAkhirAdminExaminerFields('layanan')}${renderSidangAkhirGelombangField('layanan', getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings)[0] || '', true)}${renderSidangAkhirUploadFields('layanan')}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><div id="layanan-mahasiswa-combobox" class="sm:col-span-2">${renderStudentSelectField('layanan-mahasiswa-input', 'Nama Mahasiswa', '', getWorkflowStudentsWithoutExistingRecord('sidangAkhir', getSidangAkhirEligibleStudents()), true, "selectSidangAkhirMahasiswaByNim('layanan', this.value)")}<input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"></div>${renderSidangAkhirReadonlyFields('layanan')}${renderSidangAkhirAdminExaminerFields('layanan')}${renderSidangAkhirGelombangField('layanan', getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings)[0] || '', true)}${renderSidangAkhirUploadFields('layanan')}</div>`;
       document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button type="button" onclick="saveSidangAkhirSubmission('${htmlEscape(source)}')" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Simpan Pengajuan</button>`;
       showModalElement();
       refreshIcons();
@@ -20025,7 +20044,8 @@
 
       layananBuktiPembayaran = null;
       const layananPaymentField = ['ppl', 'kkn', 'ujikom', 'skripsiSempro', 'sidangAkhir'].includes(dataKey) ? renderLayananBuktiPembayaranField() : '';
-      const studentPicker = `<div id="layanan-mahasiswa-combobox" class="${dataKey === 'ujikom' ? '' : 'sm:col-span-2'}">${renderStudentSelectField('layanan-mahasiswa-input', 'Nama Mahasiswa', '', getLayananStudentOptions(dataKey), true, `selectLayananSubmissionStudent('${dataKey}', this.value)`)}<input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"></div>`;
+      const availableStudents = getWorkflowStudentsWithoutExistingRecord(dataKey, getLayananStudentOptions(dataKey));
+      const studentPicker = `<div id="layanan-mahasiswa-combobox" class="${dataKey === 'ujikom' ? '' : 'sm:col-span-2'}">${renderStudentSelectField('layanan-mahasiswa-input', 'Nama Mahasiswa', '', availableStudents, true, `selectLayananSubmissionStudent('${dataKey}', this.value)`)}<input id="layanan-mahasiswa-nim" type="hidden"><input id="layanan-mahasiswa-nama" type="hidden"></div>`;
       document.getElementById('modal-title').textContent = source === 'mandiri' ? `Ajukan Mandiri — ${categoryNames[dataKey]}` : `Tambah Pengajuan — ${categoryNames[dataKey]}`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-plus" class="w-5 h-5"></i>';
       document.getElementById('modal-body').innerHTML = `
