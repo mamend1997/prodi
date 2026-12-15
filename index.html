@@ -2300,6 +2300,7 @@
     let satisfactionSurveySelectedIds = new Set();
     let dpaPortalLecturer = null;
     let dpaPortalRequests = [];
+    let dpaPortalFilters = { name: '', system: 'ALL', status: 'ALL', sort: 'newest', filtersOpen: false };
     let dpaRevisionOpenId = '';
     let dpaDetailRequestId = '';
     let dpaLoginLecturers = [];
@@ -11579,18 +11580,67 @@
       return `<span class="inline-flex rounded-lg border px-2 py-1 text-[10px] font-semibold ${style}">${label}</span>`;
     }
 
+    function formatDpaSubmissionDate(value) {
+      const text = String(value || '').trim();
+      const isoDate = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (isoDate) return `${isoDate[3]}/${isoDate[2]}/${isoDate[1]}`;
+      const date = new Date(text);
+      if (Number.isNaN(date.getTime())) return '-';
+      return new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+    }
+
+    function getDpaRequestSubmissionTime(request) {
+      const value = String(request.tanggalAjuan || '');
+      const time = Date.parse(value);
+      return Number.isNaN(time) ? 0 : time;
+    }
+
+    function getDpaRequestReviewState(request) {
+      const statuses = getDpaProposalStatuses(request);
+      if (statuses.includes('DISETUJUI') || request.dpaStatus === 'DISETUJUI') return 'DISETUJUI';
+      if (!statuses.length || statuses.some(status => status === 'PROSES_PENINJAUAN' || status === 'REVISI')) return 'BELUM_DIPROSES';
+      return 'SELESAI';
+    }
+
+    function updateDpaPortalFilter(key, value) {
+      dpaPortalFilters[key] = value;
+      renderDpaPortalDashboard();
+      if (key === 'name') {
+        const input = document.getElementById('dpa-name-search');
+        input?.focus();
+        input?.setSelectionRange(value.length, value.length);
+      }
+    }
+
+    function toggleDpaPortalFilters() {
+      dpaPortalFilters.filtersOpen = !dpaPortalFilters.filtersOpen;
+      renderDpaPortalDashboard();
+    }
+
     function renderDpaPortalDashboard() {
       const mainContent = document.getElementById('main-content');
-      const rows = dpaPortalRequests.map((request, rowIndex) => {
+      const availableSystems = [...new Set(dpaPortalRequests.map(request => String(request.sistemKuliah || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+      const searchName = dpaPortalFilters.name.trim().toLocaleLowerCase('id-ID');
+      const filteredRequests = dpaPortalRequests
+        .filter(request => !searchName || String(request.nama || '').toLocaleLowerCase('id-ID').includes(searchName))
+        .filter(request => dpaPortalFilters.system === 'ALL' || String(request.sistemKuliah || '') === dpaPortalFilters.system)
+        .filter(request => dpaPortalFilters.status === 'ALL' || getDpaRequestReviewState(request) === dpaPortalFilters.status)
+        .sort((a, b) => dpaPortalFilters.sort === 'oldest'
+          ? getDpaRequestSubmissionTime(a) - getDpaRequestSubmissionTime(b)
+          : getDpaRequestSubmissionTime(b) - getDpaRequestSubmissionTime(a));
+      const rows = filteredRequests.map((request, rowIndex) => {
         const proposals = Array.isArray(request.proposals) ? request.proposals : [];
         const statuses = getDpaProposalStatuses(request);
         const untouched = statuses.length > 0 && statuses.every(status => status === 'PROSES_PENINJAUAN') && request.dpaStatus !== 'REVISI';
         const titleList = proposals.map((proposal, index) => `<li class="flex flex-wrap items-center gap-2 py-1"><span class="break-words text-xs font-medium text-slate-800">${htmlEscape(proposal.judul || proposal || '-')}</span>${renderDpaProposalBadge(statuses[index])}</li>`).join('');
-        return `<tr class="align-top ${untouched ? 'bg-amber-50/70' : ''}"><td class="px-3 py-3.5 text-center text-xs text-slate-500">${rowIndex + 1}</td><td class="px-3 py-3.5 font-mono text-xs text-slate-700">${htmlEscape(request.nim || '-')}</td><td class="px-3 py-3.5"><p class="text-sm font-semibold text-slate-900">${htmlEscape(request.nama || '-')}</p>${untouched ? '<span class="mt-1 inline-flex rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">Belum Ditinjau</span>' : ''}</td><td class="px-3 py-3.5"><ul class="divide-y divide-slate-100">${titleList || '<li class="text-xs text-slate-500">Belum ada usulan.</li>'}</ul></td><td class="px-3 py-3.5 text-right"><button type="button" onclick="openDpaDetail('${htmlEscape(request.id)}')" class="btn-press inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"><i data-lucide="eye" class="h-4 w-4"></i>Detail</button></td></tr>`;
+        return `<tr class="align-top ${untouched ? 'bg-amber-50/70' : ''}"><td class="px-3 py-3.5 text-center text-xs text-slate-500">${rowIndex + 1}</td><td class="whitespace-nowrap px-3 py-3.5 text-xs text-slate-600">${htmlEscape(formatDpaSubmissionDate(request.tanggalAjuan))}</td><td class="px-3 py-3.5 font-mono text-xs text-slate-700">${htmlEscape(request.nim || '-')}</td><td class="px-3 py-3.5"><p class="text-sm font-semibold text-slate-900">${htmlEscape(request.nama || '-')}</p>${untouched ? '<span class="mt-1 inline-flex rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">Belum Ditinjau</span>' : ''}</td><td class="whitespace-nowrap px-3 py-3.5 text-xs text-slate-700">${htmlEscape(request.sistemKuliah || '-')}</td><td class="px-3 py-3.5"><ul class="divide-y divide-slate-100">${titleList || '<li class="text-xs text-slate-500">Belum ada usulan.</li>'}</ul></td><td class="px-3 py-3.5 text-right"><button type="button" onclick="openDpaDetail('${htmlEscape(request.id)}')" class="btn-press inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"><i data-lucide="eye" class="h-4 w-4"></i>Detail</button></td></tr>`;
       }).join('');
       const selectedRequest = dpaPortalRequests.find(request => request.id === dpaDetailRequestId);
       const detailModal = selectedRequest ? renderDpaDetailModal(selectedRequest) : '';
-      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-4 py-5 sm:px-6 sm:py-8"><div class="mx-auto w-full max-w-6xl">${renderDpaPortalHeader()}<section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft"><div class="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"><div><h2 class="text-sm font-bold text-slate-900">Mahasiswa Bimbingan</h2><p class="mt-1 text-xs text-slate-600">${htmlEscape(dpaPortalLecturer?.name || '')} · NIDN ${htmlEscape(dpaPortalLecturer?.nidn || '')}</p></div><button type="button" onclick="openDpaLogoutConfirm()" class="btn-press inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="log-out" class="h-3.5 w-3.5"></i>Keluar</button></div><div class="overflow-x-auto"><table class="w-full min-w-[820px] text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-14 px-3 py-3 text-center">No</th><th class="px-3 py-3">NIM</th><th class="px-3 py-3">Nama Mahasiswa</th><th class="px-3 py-3">Usulan Judul Skripsi</th><th class="w-28 px-3 py-3 text-right">Detail</th></tr></thead><tbody class="divide-y divide-slate-100">${rows || '<tr><td colspan="5" class="px-4 py-12 text-center text-sm text-slate-500">Belum ada pengajuan judul yang ditugaskan kepada Anda.</td></tr>'}</tbody></table></div></section></div>${detailModal}</div>`;
+      const filterPanel = dpaPortalFilters.filtersOpen
+        ? `<div class="mt-3 grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2"><label class="text-xs font-semibold text-slate-600">Sistem Kuliah<select onchange="updateDpaPortalFilter('system',this.value)" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL">Semua Sistem Kuliah</option>${availableSystems.map(system => `<option value="${htmlEscape(system)}" ${dpaPortalFilters.system === system ? 'selected' : ''}>${htmlEscape(system)}</option>`).join('')}</select></label><label class="text-xs font-semibold text-slate-600">Status<select onchange="updateDpaPortalFilter('status',this.value)" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ALL" ${dpaPortalFilters.status === 'ALL' ? 'selected' : ''}>Semua Status</option><option value="DISETUJUI" ${dpaPortalFilters.status === 'DISETUJUI' ? 'selected' : ''}>Disetujui</option><option value="BELUM_DIPROSES" ${dpaPortalFilters.status === 'BELUM_DIPROSES' ? 'selected' : ''}>Belum Diproses</option></select></label></div>`
+        : '';
+      mainContent.innerHTML = `<div class="min-h-screen bg-[#f6faf7] px-5 py-5 sm:py-8"><div class="w-full">${renderDpaPortalHeader()}<section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft"><div class="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"><div><h2 class="text-sm font-bold text-slate-900">Mahasiswa Bimbingan</h2><p class="mt-1 text-xs text-slate-600">${htmlEscape(dpaPortalLecturer?.name || '')} · NIDN ${htmlEscape(dpaPortalLecturer?.nidn || '')}</p></div><button type="button" onclick="openDpaLogoutConfirm()" class="btn-press inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="log-out" class="h-3.5 w-3.5"></i>Keluar</button></div><div class="border-b border-slate-100 px-4 py-4 sm:px-5"><div class="flex flex-col gap-3 lg:flex-row lg:items-end"><label for="dpa-name-search" class="min-w-0 flex-1 text-xs font-semibold text-slate-600">Cari Nama Mahasiswa<input id="dpa-name-search" type="search" value="${htmlEscape(dpaPortalFilters.name)}" oninput="updateDpaPortalFilter('name',this.value)" placeholder="Ketik nama mahasiswa..." class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"></label><button type="button" onclick="toggleDpaPortalFilters()" aria-expanded="${dpaPortalFilters.filtersOpen}" class="btn-press inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><i data-lucide="list-filter" class="h-4 w-4"></i>Filter</button><label class="text-xs font-semibold text-slate-600 lg:w-52">Urutkan<select onchange="updateDpaPortalFilter('sort',this.value)" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="newest" ${dpaPortalFilters.sort === 'newest' ? 'selected' : ''}>Terbaru</option><option value="oldest" ${dpaPortalFilters.sort === 'oldest' ? 'selected' : ''}>Terlama</option></select></label></div>${filterPanel}</div><div class="overflow-x-auto"><table class="w-full min-w-[1040px] text-left"><thead><tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"><th class="w-14 px-3 py-3 text-center">No</th><th class="whitespace-nowrap px-3 py-3">Tanggal Pengajuan</th><th class="px-3 py-3">NIM</th><th class="px-3 py-3">Nama Mahasiswa</th><th class="px-3 py-3">Sistem Kuliah</th><th class="px-3 py-3">Usulan Judul Skripsi</th><th class="w-28 px-3 py-3 text-right">Detail</th></tr></thead><tbody class="divide-y divide-slate-100">${rows || `<tr><td colspan="7" class="px-4 py-12 text-center text-sm text-slate-500">${dpaPortalRequests.length ? 'Tidak ada mahasiswa yang cocok dengan pencarian atau filter.' : 'Belum ada pengajuan judul yang ditugaskan kepada Anda.'}</td></tr>`}</tbody></table></div></section></div>${detailModal}</div>`;
       stylePublicPortalActions(mainContent);
       refreshIcons();
     }

@@ -996,9 +996,18 @@ app.get('/api/public/dpa/requests', async (req, res) => {
   try {
     const state = await get('SELECT value FROM app_state WHERE key = ?', [`academic-workflows:${session.academicYearId}`]);
     const workflows = state ? JSON.parse(state.value) : {};
-    const requests = (Array.isArray(workflows.skripsiJudul) ? workflows.skripsiJudul : [])
-      .filter(item => isDpaRequestAssigned(item, session))
-      .map(publicDpaRequest);
+    const assignedRequests = (Array.isArray(workflows.skripsiJudul) ? workflows.skripsiJudul : [])
+      .filter(item => isDpaRequestAssigned(item, session));
+    const studentRows = await all('SELECT nim, data_json FROM students_by_year WHERE academic_year_id = ?', [session.academicYearId]);
+    const studentSystems = new Map(studentRows.map(row => {
+      let student = {};
+      try { student = JSON.parse(row.data_json || '{}'); } catch {}
+      return [String(row.nim), String(student.sistemKuliah || '').trim()];
+    }));
+    const requests = assignedRequests.map(item => ({
+      ...publicDpaRequest(item),
+      sistemKuliah: studentSystems.get(String(item.nim || '')) || ''
+    }));
     res.json({ lecturer: { name: session.name, nidn: session.nidn }, requests });
   } catch (error) {
     res.status(500).json({ message: 'Gagal memuat pengajuan DPA.', error: error.message });
