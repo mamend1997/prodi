@@ -9683,7 +9683,7 @@
       const approvedProposalIndex = proposalStatuses.indexOf('DISETUJUI');
       const approvedTitle = item.approvedTitle || proposals[approvedProposalIndex]?.judul || item.judul || 'Belum ditentukan';
       const pembimbingFields = canManagePembimbing
-        ? `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${renderSemproLecturerField('skripsi-judul-pembimbing1', 'Dosen Pembimbing 1', item.pembimbing1 || '')}${renderSemproLecturerField('skripsi-judul-pembimbing2', 'Dosen Pembimbing 2', item.pembimbing2 || '')}</div><p class="mt-2 text-[11px] text-slate-500">Admin atau Kaprodi dapat menetapkan atau mengubah nama pembimbing kapan saja.</p>`
+        ? `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${renderSemproLecturerField('skripsi-judul-pembimbing1', 'Dosen Pembimbing 1', item.pembimbing1 || '')}${renderSemproLecturerField('skripsi-judul-pembimbing2', 'Dosen Pembimbing 2', item.pembimbing2 || '')}</div>`
         : `<dl class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div><dt class="text-[11px] font-semibold text-slate-500">Dosen Pembimbing 1</dt><dd class="mt-1 break-words text-sm text-slate-800">${htmlEscape(item.pembimbing1 || 'Belum ditentukan')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Dosen Pembimbing 2</dt><dd class="mt-1 break-words text-sm text-slate-800">${htmlEscape(item.pembimbing2 || 'Belum ditentukan')}</dd></div></dl>`;
       const approvedTitleMarkup = dpaApproved
         ? `<p class="mt-2 text-xs font-semibold text-slate-500">Judul yang disetujui DPA</p><p class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(approvedTitle)}</p>`
@@ -9698,7 +9698,11 @@
           : `<button type="button" disabled title="Verifikasi Valid terlebih dahulu" class="btn-press rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-xs font-semibold text-slate-500 disabled:cursor-not-allowed">Setujui</button>`
         : '';
       const verificationHint = canApproveWorkflow() && !approved
-        ? `<p class="mr-auto basis-full text-left text-[11px] ${verified ? 'text-emerald-800' : 'text-amber-800'}">${verified ? 'Verifikasi Valid selesai. Pilih usulan yang disetujui, lalu tekan Setujui.' : dpaFallbackAvailable ? 'DPA belum menetapkan judul. Operator/Admin atau Kaprodi dapat memilih satu judul untuk disetujui.' : missingVerification.length ? `Lengkapi sebelum verifikasi: ${htmlEscape(missingVerification.join(', '))}.` : 'Lakukan Verifikasi Valid sebelum menyetujui.'}</p>`
+        ? verified
+          ? '<p class="mr-auto basis-full text-left text-[11px] text-emerald-800">Verifikasi Valid selesai. Pilih usulan yang disetujui, lalu tekan Setujui.</p>'
+          : dpaFallbackAvailable ? '' : missingVerification.length
+            ? `<p class="mr-auto basis-full text-left text-[11px] text-amber-800">Lengkapi sebelum verifikasi: ${htmlEscape(missingVerification.join(', '))}.</p>`
+            : '<p class="mr-auto basis-full text-left text-[11px] text-amber-800">Lakukan Verifikasi Valid sebelum menyetujui.</p>'
         : '';
       const pembimbingSaveButton = canManagePembimbing
         ? `<button type="button" onclick="saveSkripsiJudulPembimbing('${htmlEscape(item.id)}')" class="btn-press rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white">Simpan Pembimbing</button>`
@@ -10890,7 +10894,7 @@
       const name = lecturer?.name || item.dpaName || '';
       const nidn = lecturer?.nidn || item.dpaNidn || '';
       const id = lecturer?.id ?? item.dpaId ?? '';
-      return `<div class="relative sm:col-span-2"><label for="${prefix}-dpa-name" class="block text-xs font-semibold text-slate-600">Dosen Pembimbing Akademik (DPA)</label><input id="${prefix}-dpa-name" type="text" value="${htmlEscape(name)}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-dpa-list" oninput="filterDpaLecturers('${prefix}',this.value)" onkeydown="handleDpaLecturerKeydown(event,'${prefix}')" placeholder="Ketik nama, NIDN, atau identitas dosen (min. 3 karakter)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="${prefix}-dpa-id" type="hidden" value="${htmlEscape(id)}"><input id="${prefix}-dpa-selected-name" type="hidden" value="${htmlEscape(name)}"><input id="${prefix}-dpa-nidn" type="hidden" value="${htmlEscape(nidn)}"><div id="${prefix}-dpa-list" role="listbox" class="hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div><p class="mt-1.5 text-[11px] text-slate-500">Daftar dosen muncul setelah mengetik minimal 3 karakter.</p></div>`;
+      return `<div class="relative sm:col-span-2"><label for="${prefix}-dpa-name" class="block text-xs font-semibold text-slate-600">Dosen Pembimbing Akademik (DPA)</label><input id="${prefix}-dpa-name" type="text" value="${htmlEscape(name)}" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="${prefix}-dpa-list" oninput="filterDpaLecturers('${prefix}',this.value)" onkeydown="handleDpaLecturerKeydown(event,'${prefix}')" placeholder="Ketik nama, NIDN, atau identitas dosen (min. 3 karakter)" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"><input id="${prefix}-dpa-id" type="hidden" value="${htmlEscape(id)}"><input id="${prefix}-dpa-selected-name" type="hidden" value="${htmlEscape(name)}"><input id="${prefix}-dpa-nidn" type="hidden" value="${htmlEscape(nidn)}"><div id="${prefix}-dpa-list" role="listbox" class="hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>`;
     }
 
     function filterDpaLecturers(prefix, query) {
@@ -17021,16 +17025,23 @@
     function renderSemproPembimbingFields(prefix, item = {}) {
       const pembimbing = getSemproPembimbingValues(item?.nim, item);
       const available = Boolean(pembimbing.pembimbing1 || pembimbing.pembimbing2);
-      return `<div class="sm:col-span-2"><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${renderSemproPembimbingReadonlyField(`${prefix}-pembimbing1`, 'Dosen Pembimbing 1', pembimbing.pembimbing1)}${renderSemproPembimbingReadonlyField(`${prefix}-pembimbing2`, 'Dosen Pembimbing 2', pembimbing.pembimbing2)}</div><p class="mt-1.5 text-[11px] leading-relaxed ${available ? 'text-slate-500' : 'font-medium text-amber-800'}">${available ? 'Dosen Pembimbing diambil otomatis dari Pengajuan Judul yang Disetujui.' : 'Dosen Pembimbing belum ditetapkan pada Pengajuan Judul. Lengkapi melalui modul Pengajuan Judul.'}</p></div>`;
+      const availableHint = available ? '<p class="mt-1.5 text-[11px] leading-relaxed text-slate-500">Dosen Pembimbing diambil otomatis dari Pengajuan Judul yang Disetujui.</p>' : '';
+      return `<div class="sm:col-span-2"><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${renderSemproPembimbingReadonlyField(`${prefix}-pembimbing1`, 'Dosen Pembimbing 1', pembimbing.pembimbing1)}${renderSemproPembimbingReadonlyField(`${prefix}-pembimbing2`, 'Dosen Pembimbing 2', pembimbing.pembimbing2)}</div>${availableHint}</div>`;
     }
 
     function syncSemproPembimbingFields(prefix, student) {
+      const fieldPrefix = prefix === 'public' ? 'public-sempro' : prefix;
       ['pembimbing1', 'pembimbing2'].forEach(field => {
-        const input = document.getElementById(`${prefix}-${field}`);
-        if (!input || input.dataset.pembimbingSource !== 'judul') return;
+        const input = document.getElementById(`${fieldPrefix}-${field}`);
+        if (!input) return;
         const value = student ? normalizeJudulPembimbing(student[field]) : '';
-        input.value = value || 'Belum ditentukan';
-        input.dataset.pembimbingValue = value;
+        if (input.dataset.pembimbingSource === 'judul') {
+          input.value = value || 'Belum ditentukan';
+          input.dataset.pembimbingValue = value;
+        } else {
+          input.value = value;
+          input.dataset.existingValue = value;
+        }
       });
     }
 
@@ -17194,7 +17205,7 @@
       const details = Array.isArray(proposals) ? proposals.map(normalizeSkripsiJudulProposal).slice(0, 3) : [];
       const count = Math.max(1, Math.min(3, Number(visibleCount) || details.length || 1));
       while (details.length < count) details.push({ judul: '', masalah: '', alasan: '' });
-      return `<div class="sm:col-span-2 space-y-3"><div id="${prefix}-judul-proposals" class="space-y-3">${details.slice(0, count).map((proposal, index) => renderSkripsiJudulProposalBlock(prefix, index + 1, proposal)).join('')}</div><button id="${prefix}-add-judul" type="button" onclick="addSkripsiJudulProposal('${prefix}')" class="${count >= 3 ? 'hidden ' : ''}btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"><i data-lucide="plus" class="h-4 w-4"></i>Tambah Judul</button><p class="text-[11px] text-slate-500">Maksimal 3 usulan. Masalah utama dan alasan wajib diisi setiap kali judul diisi.</p></div>`;
+      return `<div class="sm:col-span-2 space-y-3"><div id="${prefix}-judul-proposals" class="space-y-3">${details.slice(0, count).map((proposal, index) => renderSkripsiJudulProposalBlock(prefix, index + 1, proposal)).join('')}</div><button id="${prefix}-add-judul" type="button" onclick="addSkripsiJudulProposal('${prefix}')" class="${count >= 3 ? 'hidden ' : ''}btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"><i data-lucide="plus" class="h-4 w-4"></i>Tambah Judul</button></div>`;
     }
 
     function updateSkripsiJudulProposalRequirements(prefix) {
@@ -19479,7 +19490,7 @@
         specificFields = `
           ${renderSemproApprovedTitleField('layanan')}
           ${renderSemproGelombangField('layanan-sempro', getNearestOpenPublicGelombang(getSemproGelombangNumbers(), semproGelombangSettings)[0] || '')}
-          ${renderSemproPembimbingFields('layanan-sempro')}`;
+          ${renderSemproPembimbingFields('layanan')}`;
       } else if (dataKey === 'sidangAkhir') {
         specificFields = `${renderSidangAkhirReadonlyFields('layanan')}${renderSidangAkhirGelombangField('layanan-sidang', getNearestOpenPublicGelombang(getSidangAkhirGelombangNumbers(), sidangAkhirGelombangSettings)[0] || '', true)}${renderSidangAkhirUploadFields('layanan')}`;
       } else {
