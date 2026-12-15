@@ -14502,7 +14502,7 @@
     function renderSidangAkhirReadonlyFields(target, item = {}) {
       const prefix = getSidangAkhirTargetPrefix(target);
       const nimId = target === 'edit' ? 'sidang-akhir-edit-nim' : target === 'public' ? 'public-nim-display' : 'layanan-mahasiswa-nim-display';
-      return `<div><label for="${nimId}" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="${nimId}" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"></div><div class="sm:col-span-2"><label for="${prefix}-judul" class="block text-xs font-semibold text-slate-600 mb-1.5">Judul</label><textarea id="${prefix}-judul" rows="3" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></textarea>${renderSidangAkhirTitleRevisionField(prefix, item.judulRevisi || '')}</div><div><label for="${prefix}-pembimbing1" class="block text-xs font-semibold text-slate-600 mb-1.5">Penguji 1</label><input id="${prefix}-pembimbing1" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></div><div><label for="${prefix}-pembimbing2" class="block text-xs font-semibold text-slate-600 mb-1.5">Penguji 2</label><input id="${prefix}-pembimbing2" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></div><p id="${prefix}-eligibility" role="status" class="hidden sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800"></p>`;
+      return `<div><label for="${nimId}" class="block text-xs font-semibold text-slate-600 mb-1.5">NIM</label><input id="${nimId}" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"></div><div class="sm:col-span-2"><label for="${prefix}-judul" class="block text-xs font-semibold text-slate-600 mb-1.5">Judul</label><textarea id="${prefix}-judul" rows="3" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></textarea>${renderSidangAkhirTitleRevisionField(prefix, item.judulRevisi || '')}</div><div><label for="${prefix}-pembimbing1" class="block text-xs font-semibold text-slate-600 mb-1.5">Pembimbing 1</label><input id="${prefix}-pembimbing1" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></div><div><label for="${prefix}-pembimbing2" class="block text-xs font-semibold text-slate-600 mb-1.5">Pembimbing 2</label><input id="${prefix}-pembimbing2" readonly aria-readonly="true" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 read-only:cursor-not-allowed"></div><p id="${prefix}-eligibility" role="status" class="hidden sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800"></p>`;
     }
 
     function getSidangAkhirImageDetails(file) {
@@ -14791,61 +14791,20 @@
         ...(lecturers || []).map(lecturer => lecturer.name || lecturer.nama),
         ...(daftarDosen || []).map(lecturer => lecturer.nama),
         item.penguji1,
-        item.penguji2
+        item.penguji2,
+        item.ketuaPenguji,
+        item.anggotaPenguji
       ].map(value => String(value || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
     }
 
-    const sidangAkhirExaminerOptions = new Map();
-
-    function filterSidangAkhirExaminerOptions(id, itemId) {
-      const input = document.getElementById(id);
-      const list = document.getElementById(`${id}-list`);
-      if (!input || !list) return;
-      const query = String(input.value || '').trim().toLocaleLowerCase('id-ID');
-      const names = sidangAkhirExaminerOptions.get(id) || [];
-      if (query.length < 3) {
-        list.replaceChildren();
-        hideAutocompleteDropdown(list);
-        return;
-      }
-      const matches = names.filter(name => name.toLocaleLowerCase('id-ID').includes(query)).slice(0, 8);
-      list.replaceChildren();
-      matches.forEach(name => {
-        const option = document.createElement('button');
-        option.type = 'button';
-        option.setAttribute('role', 'option');
-        option.className = 'block w-full px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-emerald-50';
-        option.textContent = name;
-        option.onmousedown = event => {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          input.value = name;
-          hideAutocompleteDropdown(list);
-          refreshSidangAkhirVerificationControls(itemId);
-        };
-        list.append(option);
-      });
-      if (!matches.length) {
-        const empty = document.createElement('div');
-        empty.className = 'px-3.5 py-3 text-xs font-medium text-amber-800';
-        empty.textContent = 'Penguji tidak ditemukan.';
-        list.append(empty);
-      }
-      list.classList.toggle('hidden', !matches.length);
-      input.setAttribute('aria-expanded', matches.length ? 'true' : 'false');
-    }
-
-    function renderSidangAkhirExaminerField(id, label, value, itemId, names) {
-      const listId = `${id}-list`;
-      sidangAkhirExaminerOptions.set(id, names);
-      return `<div class="relative"><label for="${id}" class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}</label><input id="${id}" type="text" value="${htmlEscape(value || '')}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${listId}" onfocus="hideAutocompleteDropdown('${listId}')" oninput="filterSidangAkhirExaminerOptions('${id}', '${htmlEscape(itemId)}')" onkeydown="if(event.key==='Escape')hideAutocompleteDropdown('${listId}')" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500" placeholder="Ketik minimal 3 huruf"><div id="${listId}" class="absolute left-0 right-0 z-[50] mt-1 hidden max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevated"></div></div>`;
+    function renderSidangAkhirExaminerField(id, label, value, names, onChange = '') {
+      return renderLecturerSelectField(id, label, value || '', names, false, onChange);
     }
 
     function renderSidangAkhirAdminExaminerFields(target, item = {}) {
       const prefix = target === 'edit' ? 'sidang-akhir-edit' : 'layanan';
       const names = getSidangAkhirExaminerNames(item);
-      const itemId = String(item.id || '');
-      return `${renderSidangAkhirExaminerField(`${prefix}-penguji1`, 'Penguji 1', item.penguji1 || '', itemId, names)}${renderSidangAkhirExaminerField(`${prefix}-penguji2`, 'Penguji 2', item.penguji2 || '', itemId, names)}`;
+      return `${renderSidangAkhirExaminerField(`${prefix}-penguji1`, 'Penguji 1', item.penguji1 || item.ketuaPenguji || '', names)}${renderSidangAkhirExaminerField(`${prefix}-penguji2`, 'Penguji 2', item.penguji2 || item.anggotaPenguji || '', names)}`;
     }
 
     function getSidangAkhirVerificationMissingFields(item) {
@@ -14884,7 +14843,7 @@
       const historyMarkup = getPortalStatusHistory(item, 'sidangAkhir').slice().reverse().map(entry => `<li class="border-l-2 border-emerald-200 pl-3"><p class="text-xs font-semibold text-slate-800">${htmlEscape(entry.label || getPortalStatusLabel(entry.status))} <span class="font-normal text-slate-500">· ${htmlEscape(entry.actor || 'Sistem')}</span></p>${entry.note ? `<p class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-600">${htmlEscape(entry.note)}</p>` : ''}<p class="mt-1 text-[11px] text-slate-400">${htmlEscape(entry.timestamp ? formatPortalStatusTime(entry.timestamp) : '')}</p></li>`).join('');
       document.getElementById('modal-title').textContent = `Detail / Verifikasi Sidang Akhir — ${item.nama || item.nim || ''}`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="clipboard-check" class="h-5 w-5"></i>';
-      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(status)}</div></div>${verified ? '<span class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">Verifikasi valid</span>' : ''}</div><dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><div><dt class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 text-sm font-semibold text-slate-900">${htmlEscape(item.nama || '-')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm text-slate-900">${htmlEscape(item.nim || '-')}</dd></div><div class="sm:col-span-2"><dt class="text-[11px] font-semibold text-slate-500">Judul</dt><dd class="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900">${htmlEscape(item.judul || 'Belum Diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Gelombang</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.gelombang ? getSidangAkhirGelombangLabel(item.gelombang) : 'Belum Ditentukan')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Penguji 1</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.penguji1 || item.pembimbing1 || 'Belum Ditentukan')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Penguji 2</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.penguji2 || item.pembimbing2 || 'Belum Ditentukan')}</dd></div></dl></section><section class="space-y-3"><h3 class="font-display text-xs font-bold text-slate-900">BERKAS SIDANG AKHIR</h3>${uploadCards}</section><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="font-display text-xs font-bold text-slate-900">PENGUJI &amp; VERIFIKASI</h3><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">${renderSidangAkhirExaminerField('sidang-akhir-detail-penguji1', 'Penguji 1', item.penguji1, item.id, examinerNames)}${renderSidangAkhirExaminerField('sidang-akhir-detail-penguji2', 'Penguji 2', item.penguji2, item.id, examinerNames)}</div><p id="sidang-akhir-verification-hint" class="mt-3 rounded-lg border px-3 py-2 text-[11px]"></p></section>${historyMarkup ? `<section class="rounded-xl border border-slate-200 p-4"><h3 class="text-xs font-bold text-slate-800">Riwayat Status</h3><ol class="mt-3 space-y-3">${historyMarkup}</ol></section>` : ''}</div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(status)}</div></div>${verified ? '<span class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">Verifikasi valid</span>' : ''}</div><dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><div><dt class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 text-sm font-semibold text-slate-900">${htmlEscape(item.nama || '-')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm text-slate-900">${htmlEscape(item.nim || '-')}</dd></div><div class="sm:col-span-2"><dt class="text-[11px] font-semibold text-slate-500">Judul</dt><dd class="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900">${htmlEscape(item.judul || 'Belum Diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Gelombang</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.gelombang ? getSidangAkhirGelombangLabel(item.gelombang) : 'Belum Ditentukan')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Pembimbing 1</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.pembimbing1 || 'Belum Ditentukan')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Pembimbing 2</dt><dd class="mt-1 text-sm text-slate-900">${htmlEscape(item.pembimbing2 || 'Belum Ditentukan')}</dd></div></dl></section><section class="space-y-3"><h3 class="font-display text-xs font-bold text-slate-900">BERKAS SIDANG AKHIR</h3>${uploadCards}</section><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="font-display text-xs font-bold text-slate-900">PENGUJI &amp; VERIFIKASI</h3><div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">${renderSidangAkhirExaminerField('sidang-akhir-detail-penguji1', 'Penguji 1', item.penguji1, examinerNames, `handleSidangAkhirDetailInput('${htmlEscape(item.id)}')`)}${renderSidangAkhirExaminerField('sidang-akhir-detail-penguji2', 'Penguji 2', item.penguji2, examinerNames, `handleSidangAkhirDetailInput('${htmlEscape(item.id)}')`)}</div><p id="sidang-akhir-verification-hint" class="mt-3 rounded-lg border px-3 py-2 text-[11px]"></p></section>${historyMarkup ? `<section class="rounded-xl border border-slate-200 p-4"><h3 class="text-xs font-bold text-slate-800">Riwayat Status</h3><ol class="mt-3 space-y-3">${historyMarkup}</ol></section>` : ''}</div>`;
       const canVerify = currentRole === 'kaprodi' || currentRole === 'staf';
       const editable = canVerify && !finalized;
       const titleRow = [...document.querySelectorAll('#modal-body dl > div')].find(row => row.querySelector('dt')?.textContent.trim() === 'Judul');
