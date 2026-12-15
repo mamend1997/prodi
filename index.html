@@ -12612,8 +12612,7 @@
       }
       if (normalizedQuery.length < 3) hideAutocompleteDropdown(list);
       else {
-        list.classList.remove('hidden');
-        input.setAttribute('aria-expanded', 'true');
+        openAutocompleteDropdown(input, list);
         [...list.querySelectorAll('button')].forEach((option, index) => {
           option.onmousedown = event => {
             event.preventDefault();
@@ -13290,6 +13289,7 @@
     const publicDatePickerMaxYear = 2100;
     const publicDatePickerYears = Array.from({ length: publicDatePickerMaxYear - publicDatePickerMinYear + 1 }, (_, index) => publicDatePickerMinYear + index);
     const publicDatePickerState = new Map();
+    const publicDatePickerPortals = new Map();
 
     function formatPublicDatePickerValue(value) {
       const normalized = normalizeStudentBirthDate(value);
@@ -13311,7 +13311,7 @@
       const statusAttribute = options.statusBirthInput ? 'data-public-status-birth-input="true"' : '';
       const wrapperClass = options.fullWidth ? 'sm:col-span-2' : '';
       const requiredAttribute = options.required === false ? '' : 'required';
-      return `<div class="relative ${wrapperClass}" data-public-date-picker="${escapedId}"><label for="${displayId}" class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}</label><input id="${escapedId}" ${statusAttribute} type="hidden" value="${htmlEscape(normalizeStudentBirthDate(value))}"><div class="relative mt-1.5"><input id="${displayId}" type="text" value="${htmlEscape(formatPublicDatePickerValue(value))}" placeholder="dd/mm/yyyy" ${requiredAttribute} autocomplete="off" inputmode="numeric" aria-haspopup="dialog" aria-expanded="false" aria-controls="${escapedId}-calendar" onclick="togglePublicDatePicker('${escapedId}', event)" oninput="handlePublicDatePickerTextInput(event, '${escapedId}')" onkeydown="handlePublicDatePickerTriggerKeydown(event, '${escapedId}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pr-11 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"><button type="button" aria-label="Pilih ${htmlEscape(label.toLowerCase())}" title="Pilih tanggal" onclick="togglePublicDatePicker('${escapedId}', event)" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-emerald-600"><i data-lucide="calendar-days" class="h-4 w-4"></i></button></div><div id="${escapedId}-calendar" class="public-date-picker-panel hidden absolute left-0 top-[calc(100%+8px)] z-[80] rounded-[20px] border border-emerald-200 bg-white p-4 shadow-elevated" role="dialog" aria-label="Pilih ${htmlEscape(label.toLowerCase())}"></div></div>`;
+      return `<div class="relative ${wrapperClass}" data-public-date-picker="${escapedId}"><label for="${displayId}" class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}</label><input id="${escapedId}" ${statusAttribute} type="hidden" value="${htmlEscape(normalizeStudentBirthDate(value))}"><div class="relative mt-1.5"><input id="${displayId}" type="text" value="${htmlEscape(formatPublicDatePickerValue(value))}" placeholder="dd/mm/yyyy" ${requiredAttribute} autocomplete="off" inputmode="numeric" aria-haspopup="dialog" aria-expanded="false" aria-controls="${escapedId}-calendar" onclick="togglePublicDatePicker('${escapedId}', event)" oninput="handlePublicDatePickerTextInput(event, '${escapedId}')" onkeydown="handlePublicDatePickerTriggerKeydown(event, '${escapedId}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pr-11 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"><button type="button" aria-label="Pilih ${htmlEscape(label.toLowerCase())}" title="Pilih tanggal" onclick="togglePublicDatePicker('${escapedId}', event)" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-emerald-600"><i data-lucide="calendar-days" class="h-4 w-4"></i></button></div><div id="${escapedId}-calendar" data-public-date-calendar="${escapedId}" class="public-date-picker-panel hidden absolute left-0 top-[calc(100%+8px)] z-[80] rounded-[20px] border border-emerald-200 bg-white p-4 shadow-elevated" role="dialog" aria-label="Pilih ${htmlEscape(label.toLowerCase())}"></div></div>`;
     }
 
     function getPublicDatePickerState(inputId) {
@@ -13354,6 +13354,41 @@
       panel.innerHTML = `<div class="flex items-center justify-between gap-2"><button type="button" aria-label="Bulan sebelumnya" onclick="movePublicDatePickerMonth('${htmlEscape(inputId)}', -1)" ${previousDisabled ? 'disabled' : ''} class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition-colors hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700 disabled:cursor-not-allowed disabled:opacity-40"><i data-lucide="chevron-left" class="h-4 w-4"></i></button><div class="flex min-w-0 flex-1 items-center justify-center gap-2"><div class="relative min-w-0 flex-1"><button type="button" aria-haspopup="listbox" aria-expanded="${state.openMenu === 'month'}" onclick="togglePublicDatePickerMenu('${htmlEscape(inputId)}', 'month', event)" class="flex w-full min-w-0 items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-sm font-semibold text-slate-700 hover:border-orange-200"><span class="truncate">${publicDatePickerMonths[state.month]}</span><i data-lucide="chevron-down" class="h-4 w-4"></i></button>${monthOptions}</div><div class="relative min-w-0 flex-1"><button type="button" aria-haspopup="listbox" aria-expanded="${state.openMenu === 'year'}" onclick="togglePublicDatePickerMenu('${htmlEscape(inputId)}', 'year', event)" class="flex w-full min-w-0 items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-sm font-semibold text-slate-700 hover:border-orange-200"><span>${state.year}</span><i data-lucide="chevron-down" class="h-4 w-4"></i></button>${yearOptions}</div></div><button type="button" aria-label="Bulan berikutnya" onclick="movePublicDatePickerMonth('${htmlEscape(inputId)}', 1)" ${nextDisabled ? 'disabled' : ''} class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition-colors hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700 disabled:cursor-not-allowed disabled:opacity-40"><i data-lucide="chevron-right" class="h-4 w-4"></i></button></div><div class="mt-4 grid grid-cols-7 text-center text-xs font-semibold text-slate-400">${['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map(day => `<span class="py-2">${day}</span>`).join('')}</div><div class="mt-1 grid grid-cols-7 gap-y-1 text-center">${blanks}${days}</div>`;
       refreshIcons();
       if (state.openMenu === 'year') panel.querySelector('[data-calendar-year][aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+      positionPublicDatePickerPanel(inputId);
+    }
+
+    function positionPublicDatePickerPanel(inputId) {
+      const portal = publicDatePickerPortals.get(inputId);
+      const display = document.getElementById(`${inputId}-display`);
+      if (!portal || !display) return;
+      const rect = display.getBoundingClientRect();
+      const margin = 8;
+      const width = Math.min(Math.max(rect.width, 320), window.innerWidth - margin * 2);
+      portal.panel.style.width = `${width}px`;
+      portal.panel.style.maxHeight = `${Math.max(0, window.innerHeight - margin * 2)}px`;
+      portal.panel.style.overflowY = 'auto';
+      const height = portal.panel.offsetHeight;
+      const spaceBelow = window.innerHeight - rect.bottom - margin;
+      const spaceAbove = rect.top - margin;
+      const openAbove = spaceBelow < height + 8 && spaceAbove > spaceBelow;
+      const top = openAbove ? rect.top - height - 8 : rect.bottom + 8;
+      portal.panel.style.left = `${Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin))}px`;
+      portal.panel.style.top = `${Math.max(margin, Math.min(top, window.innerHeight - height - margin))}px`;
+    }
+
+    function portalPublicDatePickerPanel(inputId, panel) {
+      let portal = publicDatePickerPortals.get(inputId);
+      if (!portal) {
+        const placeholder = document.createElement('span');
+        placeholder.hidden = true;
+        panel.parentNode?.insertBefore(placeholder, panel);
+        portal = { panel, placeholder };
+        publicDatePickerPortals.set(inputId, portal);
+      }
+      document.body.appendChild(panel);
+      panel.style.position = 'fixed';
+      panel.style.zIndex = '12020';
+      positionPublicDatePickerPanel(inputId);
     }
 
     function togglePublicDatePicker(inputId, event) {
@@ -13364,8 +13399,9 @@
       closeAllPublicDatePickers();
       if (!shouldOpen) return;
       getPublicDatePickerState(inputId).openMenu = '';
-      renderPublicDatePickerCalendar(inputId);
       panel.classList.remove('hidden');
+      portalPublicDatePickerPanel(inputId, panel);
+      renderPublicDatePickerCalendar(inputId);
       document.getElementById(`${inputId}-display`)?.setAttribute('aria-expanded', 'true');
     }
 
@@ -13428,17 +13464,41 @@
       const input = document.getElementById(inputId);
       const display = event.currentTarget;
       if (!input || !display) return;
-      const rawValue = display.value.trim();
-      const normalized = normalizeStudentBirthDate(rawValue);
-      if (rawValue && (!normalized || !isPublicDatePickerDateWithinBounds(inputId, normalized))) {
-        input.value = '';
-        display.setCustomValidity('Masukkan tanggal valid dalam format dd/mm/yyyy.');
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        return;
+      const caret = display.selectionStart ?? display.value.length;
+      const digitsBeforeCaret = display.value.slice(0, caret).replace(/\D/g, '').length;
+      const digits = display.value.replace(/\D/g, '').slice(0, 8);
+      const formatted = digits.length > 4
+        ? `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+        : digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+      display.value = formatted;
+      const nextCaret = digitsBeforeCaret + (digitsBeforeCaret >= 2 && digits.length >= 2 ? 1 : 0) + (digitsBeforeCaret >= 4 && digits.length >= 4 ? 1 : 0);
+      display.setSelectionRange(Math.min(nextCaret, formatted.length), Math.min(nextCaret, formatted.length));
+
+      let validationError = '';
+      if (digits.length >= 4) {
+        const month = Number(digits.slice(2, 4));
+        if (month < 1 || month > 12) validationError = 'Bulan harus diisi dengan angka 01 sampai 12.';
       }
-      input.value = normalized;
-      display.setCustomValidity('');
+      if (!validationError && digits.length >= 2) {
+        const day = Number(digits.slice(0, 2));
+        if (day < 1 || day > 31) validationError = 'Tanggal harus diisi dengan angka 01 sampai 31.';
+      }
+
+      let normalized = '';
+      if (!validationError && digits.length === 8) {
+        normalized = normalizeStudentBirthDate(`${digits.slice(4)}-${digits.slice(2, 4)}-${digits.slice(0, 2)}`);
+        if (!normalized) validationError = 'Tanggal tidak valid. Periksa kembali hari, bulan, dan tahun.';
+        else if (!isPublicDatePickerDateWithinBounds(inputId, normalized)) validationError = 'Tanggal berada di luar rentang yang diizinkan.';
+      }
+      input.value = validationError ? '' : normalized;
+      display.setCustomValidity(validationError || (digits.length > 0 && digits.length < 8 ? 'Masukkan tanggal lengkap dengan format dd/mm/yyyy.' : ''));
+      if (validationError) {
+        const warningKey = validationError.startsWith('Bulan') ? `month:${digits.slice(2, 4)}` : validationError.startsWith('Tanggal') ? `day:${digits.slice(0, 2)}` : `date:${digits}`;
+        if (display.dataset.dateWarning !== warningKey) showToast(validationError, 'warning');
+        display.dataset.dateWarning = warningKey;
+      } else {
+        delete display.dataset.dateWarning;
+      }
       if (normalized) {
         const selected = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
         const state = publicDatePickerState.get(inputId);
@@ -13450,6 +13510,7 @@
       }
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
+      if (!document.getElementById(`${inputId}-calendar`)?.classList.contains('hidden')) renderPublicDatePickerCalendar(inputId);
     }
 
     function clearPublicDatePickerValue(inputId) {
@@ -13467,14 +13528,30 @@
     }
 
     function closeAllPublicDatePickers() {
+      for (const [inputId, portal] of publicDatePickerPortals) {
+        portal.panel.classList.add('hidden');
+        if (portal.placeholder.parentNode) portal.placeholder.parentNode.insertBefore(portal.panel, portal.placeholder);
+        else portal.panel.remove();
+        portal.placeholder.remove();
+        portal.panel.removeAttribute('style');
+        document.getElementById(`${inputId}-display`)?.setAttribute('aria-expanded', 'false');
+        const state = publicDatePickerState.get(inputId);
+        if (state) state.openMenu = '';
+      }
+      publicDatePickerPortals.clear();
       document.querySelectorAll('[data-public-date-picker]').forEach(picker => {
         const inputId = picker.getAttribute('data-public-date-picker');
         picker.querySelector(`#${inputId}-calendar`)?.classList.add('hidden');
         picker.querySelector(`#${inputId}-display`)?.setAttribute('aria-expanded', 'false');
-        const state = publicDatePickerState.get(inputId);
-        if (state) state.openMenu = '';
       });
     }
+
+    function updatePublicDatePickerPositions() {
+      publicDatePickerPortals.forEach((_, inputId) => positionPublicDatePickerPanel(inputId));
+    }
+
+    document.addEventListener('scroll', updatePublicDatePickerPositions, true);
+    window.addEventListener('resize', updatePublicDatePickerPositions);
 
     function handlePublicDatePickerTriggerKeydown(event, inputId) {
       if (event.key === 'Enter' || event.key === ' ') {
@@ -13526,6 +13603,7 @@
       }
       display.addEventListener('input', event => handlePublicDatePickerTextInput(event, inputId));
       display.addEventListener('keydown', event => handlePublicDatePickerTriggerKeydown(event, inputId));
+      display.addEventListener('click', event => togglePublicDatePicker(inputId, event));
 
       const button = document.createElement('button');
       button.type = 'button';
@@ -13537,6 +13615,7 @@
 
       const panel = document.createElement('div');
       panel.id = `${inputId}-calendar`;
+      panel.dataset.publicDateCalendar = inputId;
       panel.className = 'public-date-picker-panel hidden absolute left-0 top-[calc(100%+8px)] z-[80] rounded-[20px] border border-emerald-200 bg-white p-4 shadow-elevated';
       panel.setAttribute('role', 'dialog');
       panel.setAttribute('aria-label', `Pilih ${labelText || 'tanggal'}`);
@@ -13563,7 +13642,7 @@
     if (document.body) customDatePickerObserver.observe(document.body, { childList: true, subtree: true });
 
     document.addEventListener('pointerdown', event => {
-      if (!(event.target instanceof Element) || !event.target.closest('[data-public-date-picker]')) closeAllPublicDatePickers();
+      if (!(event.target instanceof Element) || (!event.target.closest('[data-public-date-picker]') && !event.target.closest('[data-public-date-calendar]'))) closeAllPublicDatePickers();
     });
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape') closeAllPublicDatePickers();
