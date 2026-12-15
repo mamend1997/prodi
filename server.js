@@ -1049,7 +1049,8 @@ app.post('/api/public/dpa/requests/:id/decision', async (req, res) => {
       const selectedProposal = proposals[proposalIndex];
       item.approvedTitle = String(selectedProposal?.judul || selectedProposal || '').trim();
       item.judul = item.approvedTitle;
-      item.status = 'DISETUJUI';
+      item.status = 'MENUNGGU_PEMBIMBING';
+      delete item.finalJudulApproved;
       item.proposalNotes = item.proposalNotes.map((value, index) => index === proposalIndex ? '' : value || 'Judul lain ditolak karena judul ini disetujui.');
     } else {
       statuses.fill('DITOLAK');
