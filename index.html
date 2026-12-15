@@ -414,6 +414,7 @@
 
     .public-date-picker-panel {
       width: min(380px, calc(100vw - 2rem));
+      max-width: calc(100vw - 2rem);
     }
 
     .public-portal-progress-fill {
@@ -5697,12 +5698,17 @@
     }
 
     function openWorkflowNoteModal(dataKey, itemId, status) {
-      const item = (appData[dataKey] || []).find(record => record.id === itemId);
+      const item = (appData[dataKey] || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
       const isRevision = normalizePortalStatus(status) === 'REVISI';
+      const proposalIndex = dataKey === 'skripsiJudul' ? getSkripsiJudulDecisionProposalIndex(item) : -1;
+      const proposal = proposalIndex >= 0 ? getSkripsiJudulProposalDetails(item)[proposalIndex] : null;
+      const proposalContext = proposal
+        ? `<p class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs font-semibold text-slate-700">Usulan Judul ${proposalIndex + 1}: ${htmlEscape(proposal.judul)}</p>`
+        : '';
       document.getElementById('modal-title').textContent = isRevision ? 'Catatan Perlu Revisi' : 'Alasan Penolakan';
       document.getElementById('modal-icon-box').innerHTML = `<i data-lucide="${isRevision ? 'message-square-warning' : 'message-square-x'}" class="w-5 h-5"></i>`;
-      document.getElementById('modal-body').innerHTML = `<div class="space-y-3"><p class="text-sm text-slate-600">${isRevision ? `Jelaskan bagian yang harus diperbaiki oleh ${htmlEscape(item.nama)}.` : `Tuliskan alasan penolakan pengajuan ${htmlEscape(item.nama)}.`}</p><label for="workflow-note-input" class="block text-xs font-semibold text-slate-600">Catatan untuk mahasiswa</label><textarea id="workflow-note-input" rows="4" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Tulis alasan yang jelas dan dapat ditindaklanjuti..."></textarea></div>`;
+      document.getElementById('modal-body').innerHTML = `<div class="space-y-3"><p class="text-sm text-slate-600">${isRevision ? `Jelaskan bagian yang harus diperbaiki oleh ${htmlEscape(item.nama)}.` : `Tuliskan alasan penolakan pengajuan ${htmlEscape(item.nama)}.`}</p>${proposalContext}<label for="workflow-note-input" class="block text-xs font-semibold text-slate-600">Catatan untuk mahasiswa</label><textarea id="workflow-note-input" ${proposalIndex >= 0 ? `data-proposal-index="${proposalIndex}"` : ''} rows="4" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Tulis alasan yang jelas dan dapat ditindaklanjuti..."></textarea></div>`;
       document.getElementById('modal-footer').innerHTML = `<button onclick="cancelWorkflowNoteModal('${dataKey}','${itemId}')" class="btn-press px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button><button onclick="confirmWorkflowNote('${dataKey}','${itemId}','${status}')" class="btn-press px-4 py-2.5 rounded-xl text-xs font-semibold ${isRevision ? 'bg-amber-600' : 'bg-rose-700'} text-white">${isRevision ? 'Simpan Catatan & Revisi' : 'Simpan Alasan & Tolak'}</button>`;
       showModalElement();
       refreshIcons();
@@ -5721,6 +5727,12 @@
       }
       if (dataKey === 'skripsiSempro') { processSemproWorkflowAction(itemId, status, note); return; }
       if (dataKey === 'sidangAkhir') { processSidangAkhirWorkflowAction(itemId, status, note); return; }
+      if (dataKey === 'ppl') { processPplWorkflowAction(itemId, status, note); return; }
+      if (dataKey === 'skripsiJudul') {
+        const proposalIndex = Number.parseInt(document.getElementById('workflow-note-input')?.dataset.proposalIndex || '', 10);
+        processSkripsiJudulNoteDecision(itemId, status, note, proposalIndex);
+        return;
+      }
       processItemAction(dataKey, itemId, status, note);
     }
 
@@ -9323,8 +9335,10 @@
       document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><div class="mt-1">${renderStatusBadge(status)}</div></div><span id="ppl-detail-verified-badge" class="${verified ? '' : 'hidden'} rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">Verifikasi valid</span></div><dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">${field('Nama Mahasiswa', item.nama)}${field('NIM', item.nim)}<div id="ppl-detail-period-field"><p class="text-[11px] font-semibold text-slate-500">Periode Pelaksanaan</p><p id="ppl-detail-period" class="mt-1 break-words text-sm text-slate-800">${htmlEscape(getPplDetailPeriod(item))}</p></div></dl></section><section class="rounded-xl border border-slate-200 p-4"><h3 class="mb-3 text-xs font-bold text-slate-800">Data Pelaksanaan</h3>${placementFields}</section><section class="rounded-xl border border-slate-200 p-4"><h3 class="mb-3 text-xs font-bold text-slate-800">Status Kerja &amp; Tempat Tinggal Saat Ini</h3><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${field('Status Kerja', statusKerja)}${field('Tempat Bekerja', statusKerja === 'Sudah Bekerja' ? item.tempatBekerja : '')}${field('Alamat', residence.alamat || item.alamat)}${field('Desa/Kelurahan', residence.desaKelurahan || item.desaKelurahan)}${field('Kecamatan', residence.kecamatan || item.kecamatan)}${field('Kota/Kabupaten', residence.kotaKabupaten || item.kotaKabupaten)}</div></section>${item.catatan && String(item.catatan).trim().length ? `<section class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-amber-950">${htmlEscape(String(item.catatan).trim())}</p></section>` : ''}<section class="rounded-xl border border-slate-200 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-xs font-bold text-slate-800">BUKTI PEMBAYARAN</h3>${proof ? `<div class="flex flex-wrap gap-2"><button type="button" onclick="openPaymentProofViewer('${proofId}')" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><i data-lucide="eye" class="h-3.5 w-3.5"></i>Lihat Bukti</button><a href="${htmlEscape(proof)}" download="bukti-pembayaran-ppl.jpg" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><i data-lucide="download" class="h-3.5 w-3.5"></i>Unduh</a></div>` : '<span class="text-xs text-rose-700">Belum ada bukti JPG valid (maks. 500 KB).</span>'}</div>${proof ? `<img src="${htmlEscape(proof)}" alt="Pratinjau bukti pembayaran PPL" class="mt-3 h-28 w-28 rounded-lg border border-slate-200 bg-white object-contain">` : ''}</section><section id="ppl-detail-verification-hint" class="rounded-xl border ${missing.length ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'} p-3 text-xs font-semibold">${htmlEscape(hintText)}</section>${historyMarkup ? `<section class="rounded-xl border border-slate-200 p-3"><h4 class="text-xs font-bold text-slate-800">Riwayat Status</h4><ol class="mt-3 space-y-3">${historyMarkup}</ol></section>` : ''}</div>`;
       const verifyButton = canVerify && !finalized ? `<button id="ppl-detail-verify-button" type="button" onclick="processPplWorkflowAction('${htmlEscape(itemId)}','MENUNGGU_KAPRODI')" ${missing.length || verified ? 'disabled' : ''} class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Verifikasi Valid</button>` : '';
       const approvalButton = canVerify && !finalized ? `<button type="button" onclick="processPplWorkflowAction('${htmlEscape(itemId)}','DISETUJUI')" ${verified ? '' : 'disabled'} class="btn-press rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Setujui</button>` : '';
-      const saveButton = editable ? `<button type="button" onclick="savePplDetailEdits('${htmlEscape(itemId)}')" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Simpan Perubahan</button>` : '';
-      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${saveButton}${verifyButton}${approvalButton}`;
+      const decisionButtons = canVerify && !finalized
+        ? `<button type="button" onclick="openWorkflowNoteModal('ppl','${htmlEscape(itemId)}','REVISI')" class="btn-press rounded-xl border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900">Minta Revisi</button><button type="button" onclick="openWorkflowNoteModal('ppl','${htmlEscape(itemId)}','DITOLAK')" class="btn-press rounded-xl border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">Tolak</button>`
+        : '';
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${verifyButton}${approvalButton}${decisionButtons}`;
       showModalElement();
       refreshPplDetailVerificationState(itemId);
       refreshIcons();
@@ -9420,7 +9434,7 @@
         status: item.status, verificationValid: item.verificationValid, verificationValidAt: item.verificationValidAt,
         catatan: item.catatan, statusHistory: Array.isArray(item.statusHistory) ? item.statusHistory.slice() : null
       };
-      syncPplDetailFields(item);
+      if (document.getElementById('ppl-detail-instansi')) syncPplDetailFields(item);
       const status = normalizeWorkflowStatus(nextStatus);
       if (status === 'MENUNGGU_KAPRODI') {
         const missing = getPplVerificationMissingFields(item);
@@ -9445,7 +9459,7 @@
         await saveAcademicWorkflows();
         closeModal();
         renderCurrentView(false);
-        showToast(`Status PPL diperbarui: ${getPortalStatusLabel(status)}.`, 'success');
+        showToast(`Status PPL diperbarui: ${getPortalStatusLabel(status)}.`, ['REVISI', 'DITOLAK'].includes(status) ? 'warning' : 'success');
       } catch (error) {
         item.status = previous.status;
         item.verificationValid = previous.verificationValid;
@@ -9669,6 +9683,35 @@
       });
     }
 
+    function getSkripsiJudulDecisionProposalIndex(item) {
+      const statuses = getSkripsiJudulStatuses(item);
+      const dpaApprovedIndex = statuses.indexOf('DISETUJUI');
+      if (item.dpaStatus === 'DISETUJUI' && dpaApprovedIndex >= 0) return dpaApprovedIndex;
+      const selectedValue = document.getElementById('skripsi-judul-approval-proposal')?.value;
+      const selectedIndex = Number.parseInt(selectedValue ?? String(item.approvedProposalIndex ?? 0), 10);
+      return Number.isInteger(selectedIndex) ? selectedIndex : -1;
+    }
+
+    async function processSkripsiJudulNoteDecision(itemId, status, note, proposalIndex) {
+      const item = (appData.skripsiJudul || []).find(record => String(record.id) === String(itemId));
+      if (!item) return;
+      if (!canApproveWorkflow()) {
+        showToast('Akun ini tidak memiliki hak persetujuan.', 'error');
+        return;
+      }
+      if (!String(note || '').trim()) {
+        showToast('Catatan wajib diisi sebelum status Revisi atau Ditolak disimpan.', 'warning');
+        return;
+      }
+      const selectedIndex = Number.isInteger(proposalIndex) ? proposalIndex : getSkripsiJudulDecisionProposalIndex(item);
+      const statuses = getSkripsiJudulStatuses(item);
+      if (selectedIndex < 0 || selectedIndex >= statuses.length) {
+        showToast('Usulan judul yang akan diproses tidak tersedia.', 'warning');
+        return;
+      }
+      await commitSkripsiJudulProposalStatus(itemId, selectedIndex, normalizePortalStatus(status), String(note).trim());
+    }
+
     function openSkripsiJudulDetailModal(itemId) {
       const item = (appData.skripsiJudul || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
@@ -9691,11 +9734,11 @@
       document.getElementById('modal-title').textContent = `Detail Pengajuan Judul — ${item.nama || item.nim || ''}`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="file-search" class="h-5 w-5"></i>';
       document.getElementById('modal-body').innerHTML = `<div class="space-y-4"><section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-500">Status Pengajuan</p><p class="mt-1 text-sm font-bold text-slate-900">${htmlEscape(getPortalStatusLabel(currentStatus))}</p></div>${renderSkripsiJudulDetailStatusBadge(currentStatus)}</div><dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><div><dt class="text-[11px] font-semibold text-slate-500">Nama Mahasiswa</dt><dd class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(item.nama || 'Belum diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">NIM</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-900">${htmlEscape(item.nim || 'Belum diisi')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Dosen Pembimbing Akademik (DPA)</dt><dd class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(item.dpaName || 'Belum ditentukan')}</dd><dd class="mt-0.5 font-mono text-xs text-slate-600">NIDN ${htmlEscape(item.dpaNidn || '-')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Status Persetujuan DPA</dt><dd class="mt-1">${renderDpaStatusBadge(item.dpaStatus)}</dd>${item.dpaNote ? `<dd class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-amber-900">${htmlEscape(item.dpaNote)}</dd>` : ''}</div>${supportingMarkup}</dl></section><section><h4 class="mb-2 font-display text-sm font-bold text-slate-900">Seluruh Usulan Judul</h4><div class="space-y-3">${proposalMarkup || '<p class="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500">Belum ada usulan judul.</p>'}</div></section>${item.abstrak ? `<section class="rounded-xl border border-slate-200 p-4"><h4 class="text-xs font-bold text-slate-700">Ringkasan Penelitian</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">${htmlEscape(item.abstrak)}</p></section>` : ''}${item.catatan ? `<section class="rounded-xl border border-amber-200 bg-amber-50 p-3"><h4 class="text-xs font-bold text-amber-900">Catatan / Keterangan</h4><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-amber-950">${htmlEscape(item.catatan)}</p></section>` : ''}${renderWorkflowStatusHistory(item, 'skripsiJudul')}</div>`;
-      const approved = overallStatus.value === 'DISETUJUI';
+      const finalized = ['DISETUJUI', 'DITOLAK'].includes(normalizePortalStatus(currentStatus));
       const dpaApproved = item.dpaStatus === 'DISETUJUI';
       const approvedProposalIndex = proposalStatuses.indexOf('DISETUJUI');
       const approvedTitle = item.approvedTitle || proposals[approvedProposalIndex]?.judul || item.judul || 'Belum ditentukan';
-      if (canApproveWorkflow() && !approved && proposals.length) {
+      if (canApproveWorkflow() && !finalized && proposals.length) {
         const proposalOptions = proposals.map((proposal, index) => `<option value="${index}">Usulan Judul ${index + 1} — ${htmlEscape(proposal.judul)}</option>`).join('');
         const approvalTitleField = dpaApproved
           ? `<p class="mt-3 text-xs font-semibold text-slate-600">Usulan yang disetujui DPA</p><p class="mt-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-800">${htmlEscape(approvedTitle)}</p>`
@@ -9703,17 +9746,20 @@
         document.getElementById('modal-body').innerHTML += `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h4 class="text-xs font-bold text-slate-800">Penetapan Persetujuan</h4>${approvalTitleField}</section>`;
       }
       const canManagePembimbing = canApproveWorkflow();
-      const pembimbingFields = canManagePembimbing && !approved
+      const pembimbingFields = canManagePembimbing && !finalized
         ? `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">${renderSemproLecturerField('skripsi-judul-pembimbing1', 'Dosen Pembimbing 1', item.pembimbing1 || '')}${renderSemproLecturerField('skripsi-judul-pembimbing2', 'Dosen Pembimbing 2', item.pembimbing2 || '')}</div>`
         : `<dl class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div><dt class="text-[11px] font-semibold text-slate-500">Dosen Pembimbing 1</dt><dd class="mt-1 break-words text-sm text-slate-800">${htmlEscape(item.pembimbing1 || 'Belum ditentukan')}</dd></div><div><dt class="text-[11px] font-semibold text-slate-500">Dosen Pembimbing 2</dt><dd class="mt-1 break-words text-sm text-slate-800">${htmlEscape(item.pembimbing2 || 'Belum ditentukan')}</dd></div></dl>`;
       const approvedTitleMarkup = dpaApproved
         ? `<p class="mt-2 text-xs font-semibold text-slate-500">Judul yang disetujui DPA</p><p class="mt-1 break-words text-sm font-semibold text-slate-900">${htmlEscape(approvedTitle)}</p>`
         : '';
       document.getElementById('modal-body').innerHTML += `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4">${approvedTitleMarkup}<h4 class="${dpaApproved ? 'mt-4 border-t border-emerald-100 pt-4' : ''} mb-3 text-xs font-bold text-slate-800">Penetapan Pembimbing</h4>${pembimbingFields}</section>`;
-      const approvalButton = canApproveWorkflow() && !approved
+      const approvalButton = canApproveWorkflow() && !finalized
         ? `<button id="skripsi-judul-approval-button" type="button" onclick="processSkripsiJudulApproval('${htmlEscape(item.id)}')" disabled title="Isi Dosen Pembimbing 1 dan 2 terlebih dahulu" class="btn-press rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><i data-lucide="stamp" class="mr-1 inline h-4 w-4"></i>Setujui</button>`
         : '';
-      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${approvalButton}`;
+      const decisionButtons = canApproveWorkflow() && !finalized && proposals.length
+        ? `<button type="button" onclick="openWorkflowNoteModal('skripsiJudul','${htmlEscape(item.id)}','REVISI')" class="btn-press rounded-xl border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900">Minta Revisi</button><button type="button" onclick="openWorkflowNoteModal('skripsiJudul','${htmlEscape(item.id)}','DITOLAK')" class="btn-press rounded-xl border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">Tolak</button>`
+        : '';
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${approvalButton}${decisionButtons}`;
       if (approvalButton) {
         const updateApprovalButton = () => {
           const button = document.getElementById('skripsi-judul-approval-button');
@@ -9839,22 +9885,6 @@
       }, 450));
     }
 
-    async function saveSemproDetailEdits(itemId) {
-      const item = (appData.skripsiSempro || []).find(record => String(record.id) === String(itemId));
-      if (!item) return;
-      const timer = semproDetailSaveTimers.get(String(itemId));
-      if (timer) window.clearTimeout(timer);
-      semproDetailSaveTimers.delete(String(itemId));
-      syncSemproDetailFields(item);
-      refreshSemproVerificationControls(itemId);
-      try {
-        await saveAcademicWorkflows();
-        renderCurrentView(false);
-        await openSemproDetailModal(itemId);
-        showToast('Perubahan Sempro berhasil disimpan.', 'success');
-      } catch (error) { showToast(error.message, 'error'); }
-    }
-
     async function openSemproDetailModal(itemId) {
       const item = (appData.skripsiSempro || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
@@ -9902,8 +9932,7 @@
       const verifyButton = canVerify && !finalized ? `<button id="sempro-verification-button" type="button" onclick="verifySemproValid('${htmlEscape(item.id)}')" ${missing.length || verified ? 'disabled' : ''} class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Verifikasi Valid</button>` : '';
       const approvalButton = canVerify && !finalized ? verified ? `<button type="button" onclick="processSemproWorkflowAction('${htmlEscape(item.id)}','DISETUJUI')" class="btn-press rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white">Setujui</button>` : '<button type="button" disabled title="Lakukan Verifikasi Valid terlebih dahulu" class="btn-press rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-xs font-semibold text-slate-500 disabled:cursor-not-allowed">Setujui</button>' : '';
       const decisionButtons = canVerify && !finalized ? `<button type="button" onclick="openWorkflowNoteModal('skripsiSempro','${htmlEscape(item.id)}','REVISI')" class="btn-press rounded-xl border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900">Minta Revisi</button><button type="button" onclick="openWorkflowNoteModal('skripsiSempro','${htmlEscape(item.id)}','DITOLAK')" class="btn-press rounded-xl border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">Tolak</button>` : '';
-      const saveButton = editable ? `<button type="button" onclick="saveSemproDetailEdits('${htmlEscape(item.id)}')" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Simpan Perubahan</button>` : '';
-      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${saveButton}${verifyButton}${approvalButton}${decisionButtons}`;
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${verifyButton}${approvalButton}${decisionButtons}`;
       const verifyControl = [...document.getElementById('modal-footer').querySelectorAll('button')].find(button => button.textContent.trim() === 'Verifikasi Valid');
       if (verifyControl) verifyControl.id = 'sempro-verification-button';
       const completenessHint = [...document.getElementById('modal-body').querySelectorAll('p')].find(paragraph => paragraph.textContent.includes('Lengkapi sebelum verifikasi:') || paragraph.textContent.includes('Data lengkap.'));
@@ -9970,6 +9999,9 @@
         showToast('Catatan wajib diisi sebelum status Revisi atau Ditolak disimpan.', 'warning');
         return;
       }
+      const timer = semproDetailSaveTimers.get(String(itemId));
+      if (timer) window.clearTimeout(timer);
+      semproDetailSaveTimers.delete(String(itemId));
       item.status = nextStatus;
       if (nextStatus === 'REVISI' || nextStatus === 'DITOLAK') {
         item.catatan = String(note).trim();
@@ -9981,7 +10013,7 @@
         await saveAcademicWorkflows();
         closeModal();
         renderCurrentView(false);
-        showToast(`Status Sempro diperbarui: ${getPortalStatusLabel(nextStatus)}.`, 'success');
+        showToast(`Status Sempro diperbarui: ${getPortalStatusLabel(nextStatus)}.`, ['REVISI', 'DITOLAK'].includes(nextStatus) ? 'warning' : 'success');
       } catch (error) {
         item.status = previous.status;
         item.verificationValid = previous.verificationValid;
@@ -10781,7 +10813,10 @@
           : `<span onclick="showToast('Lakukan Verifikasi Valid terlebih dahulu sebelum menyetujui.','warning')" class="inline-flex"><button type="button" disabled class="btn-press rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-xs font-semibold text-slate-500">Setujui</button></span>`
         : '';
       const helper = `<p id="ujikom-detail-verification-hint" class="mr-auto basis-full text-left text-[11px] ${missing.length ? 'text-amber-800' : verified ? 'text-emerald-800' : 'text-emerald-800'}">${missing.length ? `Lengkapi sebelum verifikasi: ${missing.join(', ')}.` : verified ? 'Data lengkap dan telah diverifikasi valid.' : 'Data lengkap. Pengajuan siap diverifikasi.'}</p>`;
-      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${verifyButton}${approvalButton}${helper}`;
+      const decisionButtons = canVerify && !finalized
+        ? `<button type="button" onclick="openWorkflowNoteModal('ujikom','${htmlEscape(itemId)}','REVISI')" class="btn-press rounded-xl border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900">Minta Revisi</button><button type="button" onclick="openWorkflowNoteModal('ujikom','${htmlEscape(itemId)}','DITOLAK')" class="btn-press rounded-xl border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">Tolak</button>`
+        : '';
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${verifyButton}${approvalButton}${decisionButtons}${helper}`;
       showModalElement();
       refreshIcons();
       setTimeout(refreshUjikomDetailVerificationState, 0);
@@ -13201,7 +13236,9 @@
     }
 
     const publicDatePickerMonths = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-    const publicDatePickerYears = Array.from({ length: 57 }, (_, index) => 1970 + index);
+    const publicDatePickerMinYear = 1900;
+    const publicDatePickerMaxYear = 2100;
+    const publicDatePickerYears = Array.from({ length: publicDatePickerMaxYear - publicDatePickerMinYear + 1 }, (_, index) => publicDatePickerMinYear + index);
     const publicDatePickerState = new Map();
 
     function formatPublicDatePickerValue(value) {
@@ -13211,13 +13248,20 @@
       return day ? `${day}/${month}/${year}` : '';
     }
 
+    function isPublicDatePickerDateWithinBounds(inputId, value) {
+      const input = document.getElementById(inputId);
+      const min = normalizeStudentBirthDate(input?.min || input?.getAttribute('min') || '');
+      const max = normalizeStudentBirthDate(input?.max || input?.getAttribute('max') || '');
+      return (!min || value >= min) && (!max || value <= max);
+    }
+
     function renderPublicCustomDatePicker(inputId, label, value = '', options = {}) {
       const escapedId = htmlEscape(inputId);
       const displayId = `${escapedId}-display`;
       const statusAttribute = options.statusBirthInput ? 'data-public-status-birth-input="true"' : '';
       const wrapperClass = options.fullWidth ? 'sm:col-span-2' : '';
       const requiredAttribute = options.required === false ? '' : 'required';
-      return `<div class="relative ${wrapperClass}" data-public-date-picker="${escapedId}"><label for="${displayId}" class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}</label><input id="${escapedId}" ${statusAttribute} type="hidden" value="${htmlEscape(normalizeStudentBirthDate(value))}"><div class="relative mt-1.5"><input id="${displayId}" type="text" value="${htmlEscape(formatPublicDatePickerValue(value))}" placeholder="dd/mm/yyyy" readonly ${requiredAttribute} autocomplete="off" aria-haspopup="dialog" aria-expanded="false" aria-controls="${escapedId}-calendar" onclick="togglePublicDatePicker('${escapedId}', event)" onkeydown="handlePublicDatePickerTriggerKeydown(event, '${escapedId}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pr-11 text-sm focus:border-orange-400 focus:outline-none focus:ring-2 focus:ring-orange-100"><button type="button" aria-label="Pilih ${htmlEscape(label.toLowerCase())}" title="Pilih tanggal" onclick="togglePublicDatePicker('${escapedId}', event)" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-orange-600"><i data-lucide="calendar-days" class="h-4 w-4"></i></button></div><div id="${escapedId}-calendar" class="public-date-picker-panel hidden absolute left-0 top-[calc(100%+8px)] z-[80] rounded-[20px] border border-orange-200 bg-white p-4 shadow-elevated" role="dialog" aria-label="Pilih ${htmlEscape(label.toLowerCase())}"></div></div>`;
+      return `<div class="relative ${wrapperClass}" data-public-date-picker="${escapedId}"><label for="${displayId}" class="block text-xs font-semibold text-slate-600">${htmlEscape(label)}</label><input id="${escapedId}" ${statusAttribute} type="hidden" value="${htmlEscape(normalizeStudentBirthDate(value))}"><div class="relative mt-1.5"><input id="${displayId}" type="text" value="${htmlEscape(formatPublicDatePickerValue(value))}" placeholder="dd/mm/yyyy" ${requiredAttribute} autocomplete="off" inputmode="numeric" aria-haspopup="dialog" aria-expanded="false" aria-controls="${escapedId}-calendar" onclick="togglePublicDatePicker('${escapedId}', event)" oninput="handlePublicDatePickerTextInput(event, '${escapedId}')" onkeydown="handlePublicDatePickerTriggerKeydown(event, '${escapedId}')" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pr-11 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"><button type="button" aria-label="Pilih ${htmlEscape(label.toLowerCase())}" title="Pilih tanggal" onclick="togglePublicDatePicker('${escapedId}', event)" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-emerald-600"><i data-lucide="calendar-days" class="h-4 w-4"></i></button></div><div id="${escapedId}-calendar" class="public-date-picker-panel hidden absolute left-0 top-[calc(100%+8px)] z-[80] rounded-[20px] border border-emerald-200 bg-white p-4 shadow-elevated" role="dialog" aria-label="Pilih ${htmlEscape(label.toLowerCase())}"></div></div>`;
     }
 
     function getPublicDatePickerState(inputId) {
@@ -13225,10 +13269,10 @@
       if (state) return state;
       const selectedDate = normalizeStudentBirthDate(document.getElementById(inputId)?.value || '');
       const selected = selectedDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      const currentYear = Math.min(2026, Math.max(1970, new Date().getFullYear()));
+      const currentYear = Math.min(publicDatePickerMaxYear, Math.max(publicDatePickerMinYear, new Date().getFullYear()));
       const year = selected ? Number(selected[1]) : currentYear;
       const month = selected ? Number(selected[2]) - 1 : new Date().getMonth();
-      state = { year: Math.min(2026, Math.max(1970, year)), month, openMenu: '' };
+      state = { year: Math.min(publicDatePickerMaxYear, Math.max(publicDatePickerMinYear, year)), month, openMenu: '' };
       publicDatePickerState.set(inputId, state);
       return state;
     }
@@ -13239,7 +13283,8 @@
       if (!panel) return;
       const firstWeekday = new Date(state.year, state.month, 1).getDay();
       const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
-      const selectedDate = normalizeStudentBirthDate(document.getElementById(inputId)?.value || '');
+      const input = document.getElementById(inputId);
+      const selectedDate = normalizeStudentBirthDate(input?.value || '');
       const monthOptions = state.openMenu === 'month'
         ? `<div class="absolute left-0 top-[calc(100%+6px)] z-[90] max-h-60 w-40 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-elevated" role="listbox" aria-label="Pilih bulan">${publicDatePickerMonths.map((month, index) => `<button type="button" role="option" aria-selected="${index === state.month}" onclick="selectPublicDatePickerMonth('${htmlEscape(inputId)}', ${index})" class="block w-full rounded-lg px-3 py-2 text-left text-xs font-semibold ${index === state.month ? 'bg-orange-50 text-orange-700' : 'text-slate-700 hover:bg-slate-50'}">${month}</button>`).join('')}</div>`
         : '';
@@ -13251,10 +13296,11 @@
         const day = index + 1;
         const dateValue = `${state.year}-${String(state.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         const selected = selectedDate === dateValue;
-        return `<button type="button" aria-label="${day} ${publicDatePickerMonths[state.month]} ${state.year}" aria-pressed="${selected}" onclick="selectPublicDatePickerDate('${htmlEscape(inputId)}', ${day})" class="mx-auto flex h-9 w-9 items-center justify-center rounded-xl text-sm transition-colors ${selected ? 'bg-orange-600 font-bold text-white shadow-sm' : 'text-slate-600 hover:bg-orange-50 hover:text-orange-700'}">${day}</button>`;
+        const disabled = !isPublicDatePickerDateWithinBounds(inputId, dateValue);
+        return `<button type="button" aria-label="${day} ${publicDatePickerMonths[state.month]} ${state.year}" aria-pressed="${selected}" onclick="selectPublicDatePickerDate('${htmlEscape(inputId)}', ${day})" ${disabled ? 'disabled aria-disabled="true"' : ''} class="mx-auto flex h-9 w-9 items-center justify-center rounded-xl text-sm transition-colors ${disabled ? 'cursor-not-allowed text-slate-300' : selected ? 'bg-orange-600 font-bold text-white shadow-sm' : 'text-slate-600 hover:bg-orange-50 hover:text-orange-700'}">${day}</button>`;
       }).join('');
-      const previousDisabled = state.year === 1970 && state.month === 0;
-      const nextDisabled = state.year === 2026 && state.month === 11;
+      const previousDisabled = state.year === publicDatePickerMinYear && state.month === 0;
+      const nextDisabled = state.year === publicDatePickerMaxYear && state.month === 11;
       panel.innerHTML = `<div class="flex items-center justify-between gap-2"><button type="button" aria-label="Bulan sebelumnya" onclick="movePublicDatePickerMonth('${htmlEscape(inputId)}', -1)" ${previousDisabled ? 'disabled' : ''} class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition-colors hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700 disabled:cursor-not-allowed disabled:opacity-40"><i data-lucide="chevron-left" class="h-4 w-4"></i></button><div class="flex min-w-0 flex-1 items-center justify-center gap-2"><div class="relative min-w-0 flex-1"><button type="button" aria-haspopup="listbox" aria-expanded="${state.openMenu === 'month'}" onclick="togglePublicDatePickerMenu('${htmlEscape(inputId)}', 'month', event)" class="flex w-full min-w-0 items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-sm font-semibold text-slate-700 hover:border-orange-200"><span class="truncate">${publicDatePickerMonths[state.month]}</span><i data-lucide="chevron-down" class="h-4 w-4"></i></button>${monthOptions}</div><div class="relative min-w-0 flex-1"><button type="button" aria-haspopup="listbox" aria-expanded="${state.openMenu === 'year'}" onclick="togglePublicDatePickerMenu('${htmlEscape(inputId)}', 'year', event)" class="flex w-full min-w-0 items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-sm font-semibold text-slate-700 hover:border-orange-200"><span>${state.year}</span><i data-lucide="chevron-down" class="h-4 w-4"></i></button>${yearOptions}</div></div><button type="button" aria-label="Bulan berikutnya" onclick="movePublicDatePickerMonth('${htmlEscape(inputId)}', 1)" ${nextDisabled ? 'disabled' : ''} class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition-colors hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700 disabled:cursor-not-allowed disabled:opacity-40"><i data-lucide="chevron-right" class="h-4 w-4"></i></button></div><div class="mt-4 grid grid-cols-7 text-center text-xs font-semibold text-slate-400">${['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map(day => `<span class="py-2">${day}</span>`).join('')}</div><div class="mt-1 grid grid-cols-7 gap-y-1 text-center">${blanks}${days}</div>`;
       refreshIcons();
       if (state.openMenu === 'year') panel.querySelector('[data-calendar-year][aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -13297,7 +13343,7 @@
     function movePublicDatePickerMonth(inputId, offset) {
       const state = getPublicDatePickerState(inputId);
       const date = new Date(state.year, state.month + offset, 1);
-      if (date.getFullYear() < 1970 || date.getFullYear() > 2026) return;
+      if (date.getFullYear() < publicDatePickerMinYear || date.getFullYear() > publicDatePickerMaxYear) return;
       state.year = date.getFullYear();
       state.month = date.getMonth();
       state.openMenu = '';
@@ -13308,17 +13354,52 @@
       const input = document.getElementById(inputId);
       if (!input) return;
       const normalized = normalizeStudentBirthDate(value);
+      if (normalized && !isPublicDatePickerDateWithinBounds(inputId, normalized)) return;
       input.value = normalized;
       const selected = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
       const state = publicDatePickerState.get(inputId);
       if (selected && state) {
-        state.year = Math.min(2026, Math.max(1970, Number(selected[1])));
+        state.year = Math.min(publicDatePickerMaxYear, Math.max(publicDatePickerMinYear, Number(selected[1])));
         state.month = Number(selected[2]) - 1;
         state.openMenu = '';
       }
       const display = document.getElementById(`${inputId}-display`);
-      if (display) display.value = formatPublicDatePickerValue(normalized);
-      if (dispatchInput) input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (display) {
+        display.value = formatPublicDatePickerValue(normalized);
+        display.setCustomValidity('');
+      }
+      if (dispatchInput) {
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+
+    function handlePublicDatePickerTextInput(event, inputId) {
+      const input = document.getElementById(inputId);
+      const display = event.currentTarget;
+      if (!input || !display) return;
+      const rawValue = display.value.trim();
+      const normalized = normalizeStudentBirthDate(rawValue);
+      if (rawValue && (!normalized || !isPublicDatePickerDateWithinBounds(inputId, normalized))) {
+        input.value = '';
+        display.setCustomValidity('Masukkan tanggal valid dalam format dd/mm/yyyy.');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
+      input.value = normalized;
+      display.setCustomValidity('');
+      if (normalized) {
+        const selected = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        const state = publicDatePickerState.get(inputId);
+        if (selected && state) {
+          state.year = Number(selected[1]);
+          state.month = Number(selected[2]) - 1;
+          state.openMenu = '';
+        }
+      }
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
     function clearPublicDatePickerValue(inputId) {
@@ -13329,6 +13410,7 @@
     function selectPublicDatePickerDate(inputId, day) {
       const state = getPublicDatePickerState(inputId);
       const dateValue = `${state.year}-${String(state.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      if (!isPublicDatePickerDateWithinBounds(inputId, dateValue)) return;
       setPublicDatePickerValue(inputId, dateValue);
       closeAllPublicDatePickers();
       document.getElementById(`${inputId}-display`)?.focus();
@@ -13352,6 +13434,83 @@
         closeAllPublicDatePickers();
       }
     }
+
+    function enhanceNativeDatePicker(input) {
+      if (!(input instanceof HTMLInputElement) || input.type !== 'date' || input.dataset.customDatePicker === 'true') return;
+      if (!input.id) input.id = `custom-date-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const inputId = input.id;
+      const value = normalizeStudentBirthDate(input.value);
+      const labels = Array.from(input.labels || []);
+      const labelText = labels.map(label => label.textContent.trim()).filter(Boolean).join(' ');
+      const inputClass = input.className;
+      const required = input.required;
+
+      input.value = value;
+      input.type = 'hidden';
+      input.required = false;
+      input.removeAttribute('required');
+      input.dataset.customDatePicker = 'true';
+
+      const control = document.createElement('div');
+      control.className = 'relative';
+      control.dataset.publicDatePicker = inputId;
+
+      const display = document.createElement('input');
+      display.id = `${inputId}-display`;
+      display.type = 'text';
+      display.value = formatPublicDatePickerValue(value);
+      display.placeholder = 'dd/mm/yyyy';
+      display.autocomplete = 'off';
+      display.inputMode = 'numeric';
+      display.required = required;
+      display.disabled = input.disabled;
+      display.readOnly = input.readOnly;
+      display.className = inputClass || 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500';
+      display.classList.add('pr-11');
+      display.setAttribute('aria-haspopup', 'dialog');
+      display.setAttribute('aria-expanded', 'false');
+      display.setAttribute('aria-controls', `${inputId}-calendar`);
+      display.setAttribute('aria-label', input.getAttribute('aria-label') || labelText || 'Tanggal');
+      for (const attribute of ['aria-describedby', 'aria-required']) {
+        if (input.hasAttribute(attribute)) display.setAttribute(attribute, input.getAttribute(attribute));
+      }
+      display.addEventListener('input', event => handlePublicDatePickerTextInput(event, inputId));
+      display.addEventListener('keydown', event => handlePublicDatePickerTriggerKeydown(event, inputId));
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-label', `Pilih ${labelText || 'tanggal'}`);
+      button.title = 'Pilih tanggal';
+      button.className = 'absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-emerald-600';
+      button.innerHTML = '<i data-lucide="calendar-days" class="h-4 w-4"></i>';
+      button.addEventListener('click', event => togglePublicDatePicker(inputId, event));
+
+      const panel = document.createElement('div');
+      panel.id = `${inputId}-calendar`;
+      panel.className = 'public-date-picker-panel hidden absolute left-0 top-[calc(100%+8px)] z-[80] rounded-[20px] border border-emerald-200 bg-white p-4 shadow-elevated';
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-label', `Pilih ${labelText || 'tanggal'}`);
+
+      control.append(display, button, panel);
+      input.insertAdjacentElement('afterend', control);
+      labels.forEach(label => {
+        if (label.htmlFor === inputId) label.htmlFor = display.id;
+      });
+      refreshIcons();
+    }
+
+    function enhanceNativeDatePickers(root = document) {
+      const inputs = [];
+      if (root instanceof HTMLInputElement && root.type === 'date') inputs.push(root);
+      if (root.querySelectorAll) inputs.push(...root.querySelectorAll('input[type="date"]'));
+      inputs.forEach(enhanceNativeDatePicker);
+    }
+
+    enhanceNativeDatePickers();
+    const customDatePickerObserver = new MutationObserver(records => {
+      records.forEach(record => record.addedNodes.forEach(node => enhanceNativeDatePickers(node)));
+    });
+    if (document.body) customDatePickerObserver.observe(document.body, { childList: true, subtree: true });
 
     document.addEventListener('pointerdown', event => {
       if (!(event.target instanceof Element) || !event.target.closest('[data-public-date-picker]')) closeAllPublicDatePickers();
@@ -13396,7 +13555,7 @@
       input.dataset.nim = String(student.nim || '');
       input.dataset.nama = String(student.nama || '');
       const birthInput = document.querySelector('[data-public-status-birth-input="true"]');
-      if (birthInput) birthInput.value = '';
+      if (birthInput) clearPublicDatePickerValue(birthInput.id);
       clearPublicStatusResults(dataKey);
       hideAutocompleteDropdown(list);
     }
@@ -14397,8 +14556,7 @@
       const verifyButton = canVerify && !verified && !finalized ? `<button id="sidang-akhir-verification-button" type="button" onclick="verifySidangAkhirValid('${htmlEscape(item.id)}')" ${missing.length ? 'disabled' : ''} class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Verifikasi Valid</button>` : '';
       const approvalButton = canVerify && !finalized ? verified ? `<button type="button" onclick="processSidangAkhirWorkflowAction('${htmlEscape(item.id)}','DISETUJUI')" class="btn-press rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white">Setujui</button>` : '<button type="button" disabled title="Lakukan Verifikasi Valid terlebih dahulu" class="btn-press rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-xs font-semibold text-slate-500 disabled:cursor-not-allowed">Setujui</button>' : '';
       const decisionButtons = canVerify && !finalized ? `<button type="button" onclick="openWorkflowNoteModal('sidangAkhir','${htmlEscape(item.id)}','REVISI')" class="btn-press rounded-xl border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900">Minta Revisi</button><button type="button" onclick="openWorkflowNoteModal('sidangAkhir','${htmlEscape(item.id)}','DITOLAK')" class="btn-press rounded-xl border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">Tolak</button>` : '';
-      const saveButton = editable ? `<button type="button" onclick="saveSidangAkhirDetailEdits('${htmlEscape(item.id)}')" class="btn-press rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Simpan Perubahan</button>` : '';
-      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${saveButton}${verifyButton}${approvalButton}${decisionButtons}`;
+      document.getElementById('modal-footer').innerHTML = `<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>${verifyButton}${approvalButton}${decisionButtons}`;
       showModalElement();
       refreshSidangAkhirVerificationControls(item.id);
       refreshIcons();
@@ -14422,23 +14580,20 @@
       return changed;
     }
 
+    const sidangAkhirDetailSaveTimers = new Map();
+
     function handleSidangAkhirDetailInput(itemId) {
       const item = (appData.sidangAkhir || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
       syncSidangAkhirDetailFields(item);
       refreshSidangAkhirVerificationControls(itemId);
-    }
-
-    async function saveSidangAkhirDetailEdits(itemId) {
-      const item = (appData.sidangAkhir || []).find(record => String(record.id) === String(itemId));
-      if (!item) return;
-      syncSidangAkhirDetailFields(item);
-      try {
-        await saveAcademicWorkflows();
-        renderCurrentView(false);
-        await openSidangAkhirDetailModal(itemId);
-        showToast('Perubahan Sidang Akhir berhasil disimpan.', 'success');
-      } catch (error) { showToast(error.message, 'error'); }
+      const previousTimer = sidangAkhirDetailSaveTimers.get(String(itemId));
+      if (previousTimer) window.clearTimeout(previousTimer);
+      sidangAkhirDetailSaveTimers.set(String(itemId), window.setTimeout(async () => {
+        sidangAkhirDetailSaveTimers.delete(String(itemId));
+        try { await saveAcademicWorkflows(); }
+        catch (error) { showToast(error.message, 'error'); }
+      }, 450));
     }
 
     function refreshSidangAkhirVerificationControls(itemId) {
@@ -14479,6 +14634,9 @@
         showToast('Catatan wajib diisi sebelum status Revisi atau Ditolak disimpan.', 'warning');
         return;
       }
+      const timer = sidangAkhirDetailSaveTimers.get(String(itemId));
+      if (timer) window.clearTimeout(timer);
+      sidangAkhirDetailSaveTimers.delete(String(itemId));
       if (nextStatus === 'REVISI' || nextStatus === 'DITOLAK') {
         item.isVerifiedValid = false;
         delete item.verifiedAt;
@@ -14490,7 +14648,7 @@
         await saveAcademicWorkflows();
         closeModal();
         renderCurrentView(false);
-        showToast(`Status Sidang Akhir diperbarui: ${getPortalStatusLabel(nextStatus)}.`, 'success');
+        showToast(`Status Sidang Akhir diperbarui: ${getPortalStatusLabel(nextStatus)}.`, ['REVISI', 'DITOLAK'].includes(nextStatus) ? 'warning' : 'success');
       } catch (error) {
         item.status = previous.status;
         item.penguji1 = previous.penguji1;
@@ -17147,7 +17305,7 @@
     }
 
     async function commitSkripsiJudulProposalStatus(itemId, index, newStatus, note = '', options = {}) {
-      const item = (appData.skripsiJudul || []).find(record => record.id === itemId);
+      const item = (appData.skripsiJudul || []).find(record => String(record.id) === String(itemId));
       if (!item) return;
       if (newStatus === 'DISETUJUI') {
         const pembimbing1 = normalizeJudulPembimbing(options.pembimbing?.pembimbing1);
@@ -17214,7 +17372,7 @@
         if (!options.closeModalOnSuccess) await openDetailModal('skripsiJudul', itemId);
         showToast(options.closeModalOnSuccess
           ? 'Pengajuan judul dan penetapan pembimbing berhasil disetujui.'
-          : `Status Usulan Judul ${index + 1} berhasil diperbarui.`, 'success');
+          : `Status Usulan Judul ${index + 1} berhasil diperbarui.`, ['REVISI', 'DITOLAK'].includes(newStatus) ? 'warning' : 'success');
       } catch (error) {
         if (previousStatuses) item.statusJudul = previousStatuses;
         else delete item.statusJudul;
