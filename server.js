@@ -364,11 +364,15 @@ const titleAnalysisRequestsByIp = new Map();
 app.post('/api/skripsi-judul/analyze', async (req, res) => {
   const vpsAiKey = String(process.env.VPS_AI_KEY || '').trim();
   const geminiApiKey = String(process.env.GEMINI_API_KEY || '').trim();
-  const useVpsAi = Boolean(vpsAiKey);
+  const configuredProvider = String(process.env.AI_PROVIDER || 'gemini').trim().toLowerCase();
+  if (!['gemini', 'vps'].includes(configuredProvider)) {
+    return res.status(500).json({ message: 'AI_PROVIDER harus diisi dengan "gemini" atau "vps".' });
+  }
+  const useVpsAi = configuredProvider === 'vps';
   const apiKey = useVpsAi ? vpsAiKey : geminiApiKey;
   const providerName = useVpsAi ? 'VPS AI' : 'Gemini AI';
   if (!apiKey) {
-    return res.status(503).json({ message: 'API key belum dikonfigurasi. Isi VPS_AI_KEY atau GEMINI_API_KEY pada environment server.' });
+    return res.status(503).json({ message: `API key ${providerName} belum dikonfigurasi. Isi ${useVpsAi ? 'VPS_AI_KEY' : 'GEMINI_API_KEY'} pada environment server.` });
   }
 
   const students = req.body?.students;
@@ -460,7 +464,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 240000);
   try {
-    const model = useVpsAi ? String(process.env.VPS_AI_MODEL || 'sonnet-5').trim() : 'gemini-3.8-flash';
+    const model = useVpsAi ? String(process.env.VPS_AI_MODEL || 'sonnet-5').trim() : String(process.env.GEMINI_MODEL || 'gemini-4-hydrogen').trim();
     let requestUrl;
     if (useVpsAi) {
       const baseUrl = String(process.env.VPS_AI_BASE_URL || 'https://my.hostingmurah.co.id/api/v1').trim().replace(/\/+$/, '');
@@ -474,15 +478,62 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
         return res.status(500).json({ message: 'VPS_AI_BASE_URL bukan URL yang valid.' });
       }
     } else {
-      requestUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+      requestUrl = 'https://generativelanguage.googleapis.com/v1beta/interactions';
     }
     const requestHeaders = { 'Content-Type': 'application/json' };
     if (useVpsAi) requestHeaders.Authorization = `Bearer ${vpsAiKey}`;
+    else requestHeaders['x-goog-api-key'] = geminiApiKey;
     const requestBodyForPrompt = prompt => useVpsAi
       ? JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: 8000, reasoning_effort: 'low', stream: false })
       : JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
+        model,
+        input: prompt,
+        store: false,
+        generation_config: { thinking_level: 'high', max_output_tokens: 65536 },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              findings: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    type: { type: 'string', enum: ['IDENTIK', 'SEARAH'] },
+                    similarityPercent: { type: 'integer' },
+                    titles: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: { nim: { type: 'string' }, opsi: { type: 'integer' } },
+                        required: ['nim', 'opsi']
+                      }
+                    },
+                    reason: { type: 'string' },
+                    recommendation: { type: 'string' }
+                  },
+                  required: ['type', 'similarityPercent', 'titles', 'reason', 'recommendation']
+                }
+              },
+              studentReviews: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    nim: { type: 'string' },
+                    issues: { type: 'array', items: { type: 'string' } },
+                    preferredOption: { type: 'integer' },
+                    recommendation: { type: 'string' }
+                  },
+                  required: ['nim', 'issues', 'preferredOption', 'recommendation']
+                }
+              }
+            },
+            required: ['findings', 'studentReviews']
+          }
+        }
       });
     const requestProvider = async prompt => {
       let response;
@@ -506,20 +557,25 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
       const openAiText = typeof openAiContent === 'string' ? openAiContent
         : Array.isArray(openAiContent) ? openAiContent.map(part => typeof part === 'string' ? part : part?.text || part?.content || '').join('')
           : openAiContent && typeof openAiContent === 'object' ? String(openAiContent.text || openAiContent.content || '') : '';
+      const interaction = result.interaction || result;
+      const interactionText = interaction.output_text || interaction.outputText
+        || interaction.steps?.filter(step => step.type === 'model_output')
+          .flatMap(step => step.content || []).map(part => part.text || '').join('');
       const responseText = useVpsAi
         ? openAiText.trim()
-        : result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
+        : (interactionText || result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('') || '').trim();
+      const outputWasTruncated = firstChoice?.finish_reason === 'length' || interaction.status === 'incomplete';
       const responseMetadata = {
         task: taskIndex + 1,
         responseKeys: Object.keys(result || {}),
         choiceCount: Array.isArray(result.choices) ? result.choices.length : 0,
         messageKeys: firstChoice?.message && typeof firstChoice.message === 'object' ? Object.keys(firstChoice.message) : [],
-        finishReason: String(firstChoice?.finish_reason || '').slice(0, 60),
-        completionTokens: Number(result.usage?.completion_tokens) || 0
+        finishReason: String(firstChoice?.finish_reason || interaction.status || '').slice(0, 60),
+        completionTokens: Number(result.usage?.completion_tokens || interaction.usage?.total_output_tokens) || 0
       };
       if (!responseText) {
         console.error(`[${providerName} title analysis] Empty response metadata`, responseMetadata);
-        return { error: firstChoice?.finish_reason === 'length' ? 'length' : 'empty', metadata: responseMetadata };
+        return { error: outputWasTruncated ? 'length' : 'empty', metadata: responseMetadata };
       }
 
       const unfencedResponseText = responseText.replace(/^\uFEFF/, '').replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
@@ -539,7 +595,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
       }
       if (!analysis) {
         console.error(`[${providerName} title analysis] Invalid JSON response`, responseMetadata);
-        return { error: firstChoice?.finish_reason === 'length' ? 'length' : 'invalid-json', metadata: responseMetadata };
+        return { error: outputWasTruncated ? 'length' : 'invalid-json', metadata: responseMetadata };
       }
       return { analysis };
     };
@@ -581,7 +637,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
         const taskIndex = offset + index;
         const parsed = parseProviderAnalysis(result, taskIndex);
         if (parsed.error === 'length') {
-          return res.status(502).json({ message: `VPS AI kehabisan batas token output pada bagian ${taskIndex + 1} dari ${analysisTasks.length}. Analisis dibagi per kelompok; coba lagi atau kurangi jumlah data.` });
+          return res.status(502).json({ message: `${providerName} kehabisan batas token output pada bagian ${taskIndex + 1} dari ${analysisTasks.length}. Coba lagi atau kurangi jumlah data.` });
         }
         if (parsed.error === 'empty') {
           return res.status(502).json({ message: `${providerName} tidak mengembalikan teks pada bagian ${taskIndex + 1} dari ${analysisTasks.length}. Periksa respons provider di log Railway.` });
