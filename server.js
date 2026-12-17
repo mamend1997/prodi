@@ -416,20 +416,29 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(geminiApiKey)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
-      }),
-      signal: controller.signal
+    const requestUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+    const requestBody = JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
     });
-    const result = await response.json().catch(() => ({}));
+    let response;
+    let result = {};
+    for (let attempt = 0; attempt < 3; attempt++) {
+      response = await fetch(requestUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+        signal: controller.signal
+      });
+      result = await response.json().catch(() => ({}));
+      if (response.status !== 503 || attempt === 2) break;
+      await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+    }
     if (!response.ok) {
       const upstreamMessage = String(result.error?.message || '').trim();
       console.error('[Gemini title analysis]', response.status, upstreamMessage || 'Gemini API request failed');
       if (response.status === 429) return res.status(429).json({ message: 'Kuota atau batas permintaan Gemini tercapai. Periksa kuota API atau coba lagi nanti.' });
+      if (response.status === 503) return res.status(503).json({ message: 'Gemini sedang mengalami lonjakan permintaan. Server sudah mencoba ulang otomatis; tunggu sebentar lalu tekan Analisis Ulang.' });
       if (response.status === 401 || response.status === 403) return res.status(502).json({ message: 'Gemini menolak API Key atau akses model. Pastikan key berasal dari Google AI Studio dan tidak dibatasi untuk API yang salah.' });
       if (response.status === 400 && /api.?key|key.*invalid|key.*not valid/i.test(upstreamMessage)) {
         return res.status(502).json({ message: 'API Key Gemini tidak valid atau tidak memiliki akses. Buat/periksa key di Google AI Studio, lalu perbarui GEMINI_API_KEY di Railway.' });
