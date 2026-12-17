@@ -29,7 +29,7 @@ Secara lokal database dibuat di `data/pundakprodi.db`. Pada Railway:
    - `SQLITE_PATH=/data/pundakprodi.db`
 3. Deploy aplikasi. Server membuat tabel dan membersihkan fixture demo versi lama satu kali. Akun bootstrap hanya dibuat saat database benar-benar baru.
 
-Fitur **Analisis Judul** mendukung Gemini dan endpoint OpenAI-compatible. Jika `VPS_AI_KEY` diisi, aplikasi menggunakan provider VPS AI dengan default `VPS_AI_BASE_URL=https://my.hostingmurah.co.id/api/v1` dan `VPS_AI_MODEL=sonnet-5`; konfigurasi VPS AI akan diprioritaskan daripada Gemini. Jika `VPS_AI_KEY` kosong, aplikasi menggunakan Gemini `gemini-3.8-flash` dan `GEMINI_API_KEY`. Atur variabel yang dipakai melalui `.env` lokal atau tab Variables di Railway. Jangan menaruh token/API key di kode frontend atau membagikannya.
+Fitur **Analisis Judul** mendukung Gemini dan endpoint OpenAI-compatible. Jika `VPS_AI_KEY` diisi, aplikasi menggunakan provider VPS AI dengan default `VPS_AI_BASE_URL=https://my.hostingmurah.co.id/api/v1` dan `VPS_AI_MODEL=sonnet-5`; konfigurasi VPS AI akan diprioritaskan daripada Gemini. VPS AI menganalisis kelompok maksimal 6 mahasiswa serta pasangan antar-kelompok agar hasil tidak terpotong; satu analisis dapat memakai beberapa panggilan dan kredit, dengan batas 12 panggilan. Jika `VPS_AI_KEY` kosong, aplikasi menggunakan Gemini `gemini-3.8-flash` dan `GEMINI_API_KEY`. Atur variabel yang dipakai melalui `.env` lokal atau tab Variables di Railway. Jangan menaruh token/API key di kode frontend atau membagikannya.
 
 Sesi aplikasi disimpan di `sessionStorage` browser dan divalidasi ulang dari status akun SQLite saat refresh. Logout mengubah status sesi database dan menghapus sesi browser.
 
