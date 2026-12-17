@@ -416,7 +416,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiApiKey)}`, {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(geminiApiKey)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -437,7 +437,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
       if (response.status === 400) {
         return res.status(502).json({ message: `Gemini menolak permintaan (HTTP 400): ${upstreamMessage.slice(0, 300) || 'Periksa format data dan konfigurasi model.'}` });
       }
-      if (response.status === 404) return res.status(502).json({ message: 'Model Gemini tidak ditemukan. Pastikan layanan menggunakan model gemini-2.5-flash.' });
+      if (response.status === 404) return res.status(502).json({ message: 'Model Gemini tidak ditemukan atau belum tersedia untuk API Key ini. Periksa akses gemini-3.8-flash pada Google AI Studio.' });
       return res.status(502).json({ message: 'Gemini gagal memproses analisis. Coba lagi nanti.' });
     }
 

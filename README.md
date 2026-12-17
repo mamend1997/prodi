@@ -29,7 +29,7 @@ Secara lokal database dibuat di `data/pundakprodi.db`. Pada Railway:
    - `SQLITE_PATH=/data/pundakprodi.db`
 3. Deploy aplikasi. Server membuat tabel dan membersihkan fixture demo versi lama satu kali. Akun bootstrap hanya dibuat saat database benar-benar baru.
 
-Fitur **Analisis Judul** memakai Gemini `gemini-2.5-flash` melalui endpoint server. Untuk lokal, isi `GEMINI_API_KEY` pada file `.env` (buat file tersebut jika belum ada) dengan API key Google AI Studio. Jangan menaruh API key di kode frontend atau membagikan file `.env`. Untuk Railway, atur `GEMINI_API_KEY` sebagai environment variable layanan.
+Fitur **Analisis Judul** memakai Gemini `gemini-3.8-flash` melalui endpoint server. Untuk lokal, isi `GEMINI_API_KEY` pada file `.env` (buat file tersebut jika belum ada) dengan API key Google AI Studio. Jangan menaruh API key di kode frontend atau membagikan file `.env`. Untuk Railway, atur `GEMINI_API_KEY` sebagai environment variable layanan.
 
 Sesi aplikasi disimpan di `sessionStorage` browser dan divalidasi ulang dari status akun SQLite saat refresh. Logout mengubah status sesi database dan menghapus sesi browser.
 
