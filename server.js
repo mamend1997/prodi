@@ -360,11 +360,15 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true, database: 'sqlite', path: dbPath });
 });
 
-const geminiRequestsByIp = new Map();
+const titleAnalysisRequestsByIp = new Map();
 app.post('/api/skripsi-judul/analyze', async (req, res) => {
+  const vpsAiKey = String(process.env.VPS_AI_KEY || '').trim();
   const geminiApiKey = String(process.env.GEMINI_API_KEY || '').trim();
-  if (!geminiApiKey) {
-    return res.status(503).json({ message: 'API Key Gemini belum dikonfigurasi. Isi GEMINI_API_KEY pada file .env server lalu mulai ulang aplikasi.' });
+  const useVpsAi = Boolean(vpsAiKey);
+  const apiKey = useVpsAi ? vpsAiKey : geminiApiKey;
+  const providerName = useVpsAi ? 'VPS AI' : 'Gemini AI';
+  if (!apiKey) {
+    return res.status(503).json({ message: 'API key belum dikonfigurasi. Isi VPS_AI_KEY atau GEMINI_API_KEY pada environment server.' });
   }
 
   const students = req.body?.students;
@@ -390,16 +394,16 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
 
   const now = Date.now();
   const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-  const recentRequests = (geminiRequestsByIp.get(clientIp) || []).filter(timestamp => now - timestamp < 60000);
+  const recentRequests = (titleAnalysisRequestsByIp.get(clientIp) || []).filter(timestamp => now - timestamp < 60000);
   if (recentRequests.length >= 10) {
-    geminiRequestsByIp.set(clientIp, recentRequests);
+    titleAnalysisRequestsByIp.set(clientIp, recentRequests);
     return res.status(429).json({ message: 'Batas analisis sementara tercapai. Coba lagi satu menit kemudian.' });
   }
   recentRequests.push(now);
-  geminiRequestsByIp.set(clientIp, recentRequests);
-  if (geminiRequestsByIp.size > 2000) {
-    for (const [ip, timestamps] of geminiRequestsByIp) {
-      if (!timestamps.some(timestamp => now - timestamp < 60000)) geminiRequestsByIp.delete(ip);
+  titleAnalysisRequestsByIp.set(clientIp, recentRequests);
+  if (titleAnalysisRequestsByIp.size > 2000) {
+    for (const [ip, timestamps] of titleAnalysisRequestsByIp) {
+      if (!timestamps.some(timestamp => now - timestamp < 60000)) titleAnalysisRequestsByIp.delete(ip);
     }
   }
 
@@ -416,17 +420,36 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
   try {
-    const requestUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
-    const requestBody = JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
-    });
+    const model = useVpsAi ? String(process.env.VPS_AI_MODEL || 'sonnet-5').trim() : 'gemini-3.8-flash';
+    let requestUrl;
+    if (useVpsAi) {
+      const baseUrl = String(process.env.VPS_AI_BASE_URL || 'https://my.hostingmurah.co.id/api/v1').trim().replace(/\/+$/, '');
+      try {
+        const parsedBaseUrl = new URL(`${baseUrl}/chat/completions`);
+        if (parsedBaseUrl.protocol !== 'https:') {
+          return res.status(500).json({ message: 'VPS_AI_BASE_URL harus menggunakan HTTPS agar token aman.' });
+        }
+        requestUrl = parsedBaseUrl.toString();
+      } catch {
+        return res.status(500).json({ message: 'VPS_AI_BASE_URL bukan URL yang valid.' });
+      }
+    } else {
+      requestUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+    }
+    const requestHeaders = { 'Content-Type': 'application/json' };
+    const requestBody = useVpsAi
+      ? JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2 })
+      : JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
+      });
+    if (useVpsAi) requestHeaders.Authorization = `Bearer ${vpsAiKey}`;
     let response;
     let result = {};
     for (let attempt = 0; attempt < 3; attempt++) {
       response = await fetch(requestUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: requestHeaders,
         body: requestBody,
         signal: controller.signal
       });
@@ -436,28 +459,43 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
     }
     if (!response.ok) {
       const upstreamMessage = String(result.error?.message || '').trim();
-      console.error('[Gemini title analysis]', response.status, upstreamMessage || 'Gemini API request failed');
-      if (response.status === 429) return res.status(429).json({ message: 'Kuota atau batas permintaan Gemini tercapai. Periksa kuota API atau coba lagi nanti.' });
-      if (response.status === 503) return res.status(503).json({ message: 'Gemini sedang mengalami lonjakan permintaan. Server sudah mencoba ulang otomatis; tunggu sebentar lalu tekan Analisis Ulang.' });
-      if (response.status === 401 || response.status === 403) return res.status(502).json({ message: 'Gemini menolak API Key atau akses model. Pastikan key berasal dari Google AI Studio dan tidak dibatasi untuk API yang salah.' });
+      console.error(`[${providerName} title analysis]`, response.status, upstreamMessage || `${providerName} request failed`);
+      if (response.status === 429) return res.status(429).json({ message: `Kuota atau batas permintaan ${providerName} tercapai. Periksa kuota provider atau coba lagi nanti.` });
+      if (response.status === 503) return res.status(503).json({ message: `${providerName} sedang mengalami lonjakan permintaan. Server sudah mencoba ulang otomatis; tunggu sebentar lalu tekan Analisis Ulang.` });
+      if (useVpsAi && (response.status === 401 || response.status === 403)) {
+        return res.status(502).json({ message: 'VPS AI menolak token. Periksa VPS_AI_KEY dan pastikan token aktif serta memiliki kuota.' });
+      }
+      if (!useVpsAi && (response.status === 401 || response.status === 403)) {
+        return res.status(502).json({ message: 'Gemini menolak API Key atau akses model. Pastikan key berasal dari Google AI Studio dan tidak dibatasi untuk API yang salah.' });
+      }
+      if (useVpsAi && response.status === 400) {
+        return res.status(502).json({ message: `VPS AI menolak permintaan (HTTP 400): ${upstreamMessage.slice(0, 300) || 'Periksa nama model dan format endpoint.'}` });
+      }
       if (response.status === 400 && /api.?key|key.*invalid|key.*not valid/i.test(upstreamMessage)) {
         return res.status(502).json({ message: 'API Key Gemini tidak valid atau tidak memiliki akses. Buat/periksa key di Google AI Studio, lalu perbarui GEMINI_API_KEY di Railway.' });
       }
       if (response.status === 400) {
         return res.status(502).json({ message: `Gemini menolak permintaan (HTTP 400): ${upstreamMessage.slice(0, 300) || 'Periksa format data dan konfigurasi model.'}` });
       }
-      if (response.status === 404) return res.status(502).json({ message: 'Model Gemini tidak ditemukan atau belum tersedia untuk API Key ini. Periksa akses gemini-3.8-flash pada Google AI Studio.' });
-      return res.status(502).json({ message: 'Gemini gagal memproses analisis. Coba lagi nanti.' });
+      if (response.status === 404) {
+        return res.status(502).json({ message: useVpsAi
+          ? `Endpoint atau model VPS AI tidak ditemukan. Periksa VPS_AI_BASE_URL dan VPS_AI_MODEL (${model}).`
+          : `Model Gemini tidak ditemukan atau belum tersedia untuk API Key ini. Periksa akses ${model} pada Google AI Studio.` });
+      }
+      return res.status(502).json({ message: `${providerName} gagal memproses analisis. Coba lagi nanti.` });
     }
 
-    const responseText = result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
-    if (!responseText) return res.status(502).json({ message: 'Gemini tidak mengembalikan hasil analisis. Silakan coba ulang.' });
+    const openAiContent = result.choices?.[0]?.message?.content;
+    const responseText = useVpsAi
+      ? (typeof openAiContent === 'string' ? openAiContent : Array.isArray(openAiContent) ? openAiContent.map(part => part.text || '').join('') : '').trim()
+      : result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
+    if (!responseText) return res.status(502).json({ message: `${providerName} tidak mengembalikan hasil analisis. Silakan coba ulang.` });
     let analysis;
     try {
       analysis = JSON.parse(responseText.replace(/^```(?:json)?\s*|\s*```$/gi, ''));
     } catch {
-      console.error('[Gemini title analysis] Invalid JSON response');
-      return res.status(502).json({ message: 'Format hasil dari Gemini tidak valid. Silakan coba analisis ulang.' });
+      console.error(`[${providerName} title analysis] Invalid JSON response`);
+      return res.status(502).json({ message: `Format hasil dari ${providerName} tidak valid. Silakan coba analisis ulang.` });
     }
 
     const findings = Array.isArray(analysis.findings) ? analysis.findings.slice(0, 300).map(finding => ({
@@ -480,11 +518,11 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
       recommendation: String(review?.recommendation || '').trim().slice(0, 1000)
     })).filter(review => review.nim) : [];
 
-    return res.json({ findings, studentReviews });
+    return res.json({ provider: providerName, model, findings, studentReviews });
   } catch (error) {
-    if (error.name === 'AbortError') return res.status(504).json({ message: 'Gemini terlalu lama merespons. Periksa koneksi lalu coba lagi.' });
-    console.error('[Gemini title analysis] Request failed:', error.message);
-    return res.status(502).json({ message: 'Tidak dapat terhubung ke Gemini. Periksa koneksi server lalu coba lagi.' });
+    if (error.name === 'AbortError') return res.status(504).json({ message: `${providerName} terlalu lama merespons. Periksa koneksi lalu coba lagi.` });
+    console.error(`[${providerName} title analysis] Request failed:`, error.message);
+    return res.status(502).json({ message: `Tidak dapat terhubung ke ${providerName}. Periksa koneksi server lalu coba lagi.` });
   } finally {
     clearTimeout(timeout);
   }

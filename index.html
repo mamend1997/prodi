@@ -14994,7 +14994,7 @@
     let skripsiJudulAnalysisLatest = null;
 
     function renderSkripsiJudulAnalysisLoading(studentCount, titleCount) {
-      document.getElementById('modal-title').textContent = 'Analisis Judul (Gemini AI)';
+      document.getElementById('modal-title').textContent = 'Analisis Judul (AI)';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="sparkles" class="h-5 w-5"></i>';
       document.getElementById('modal-body').innerHTML = `<div id="judul-analysis-content" class="space-y-5 py-5 text-center"><div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"><i data-lucide="loader-circle" class="h-8 w-8 animate-spin"></i></div><div><h4 class="text-base font-bold text-slate-900">Gemini sedang menganalisis judul</h4><p class="mt-2 text-sm text-slate-600">Membandingkan ${titleCount} usulan dari ${studentCount} mahasiswa, termasuk opsi judul alternatif.</p></div><div class="mx-auto h-2 max-w-sm overflow-hidden rounded-full bg-emerald-100"><div class="h-full w-1/2 animate-pulse rounded-full bg-gradient-to-r from-emerald-600 to-teal-400"></div></div><p class="text-xs text-slate-500">Proses ini dapat memerlukan beberapa saat.</p></div>`;
       document.getElementById('modal-footer').innerHTML = '<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>';
@@ -15002,7 +15002,7 @@
     }
 
     function renderSkripsiJudulAnalysisError(message) {
-      document.getElementById('modal-title').textContent = 'Analisis Judul (Gemini AI)';
+      document.getElementById('modal-title').textContent = 'Analisis Judul (AI)';
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="circle-alert" class="h-5 w-5"></i>';
       document.getElementById('modal-body').innerHTML = `<div id="judul-analysis-content" class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950">${htmlEscape(message)}</div>`;
       document.getElementById('modal-footer').innerHTML = '<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button><button type="button" onclick="startSkripsiJudulAnalysis()" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="rotate-cw" class="h-4 w-4"></i>Analisis Ulang</button>';
@@ -15038,6 +15038,7 @@
         safeCount,
         similarCount: findings.filter(finding => finding.type === 'SEARAH').length,
         duplicateCount: findings.filter(finding => finding.type === 'IDENTIK').length,
+        provider: String(analysis.provider || 'AI'),
         titleCount: submittedTitles.size
       };
 
@@ -15053,7 +15054,7 @@
         return `<article class="rounded-xl border border-slate-200 bg-white p-4"><h5 class="text-sm font-bold text-slate-900">${htmlEscape(review.student.nama)} <span class="font-mono text-xs font-medium text-slate-500">(${htmlEscape(review.student.nim)})</span></h5>${issues.length ? `<ul class="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-700">${issues.map(issue => `<li>${htmlEscape(issue)}</li>`).join('')}</ul>` : '<p class="mt-2 text-xs text-slate-600">Tidak ada masalah redaksi khusus yang terdeteksi.</p>'}${preferred ? `<p class="mt-2 text-xs font-semibold text-emerald-900">Opsi terkuat yang disarankan: Opsi ${Number(review.preferredOption)} — ${htmlEscape(preferred)}</p>` : ''}<p class="mt-2 text-xs leading-relaxed text-slate-700">${htmlEscape(review.recommendation || '')}</p></article>`;
       }).join('')}</div></section>` : '';
 
-      document.getElementById('modal-title').textContent = 'Hasil Analisis Judul (Gemini AI)';
+      document.getElementById('modal-title').textContent = `Hasil Analisis Judul (${htmlEscape(skripsiJudulAnalysisLatest.provider)})`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="sparkles" class="h-5 w-5"></i>';
       document.getElementById('modal-body').innerHTML = `<div id="judul-analysis-content" class="space-y-5"><section class="grid grid-cols-1 gap-3 sm:grid-cols-3"><article class="rounded-xl border border-emerald-200 bg-emerald-50 p-4"><p class="text-xs font-semibold text-emerald-800">Judul aman</p><p class="mt-1 text-2xl font-bold text-emerald-950">${safeCount}</p></article><article class="rounded-xl border border-amber-200 bg-amber-50 p-4"><p class="text-xs font-semibold text-amber-800">Indikasi mirip arah</p><p class="mt-1 text-2xl font-bold text-amber-950">${skripsiJudulAnalysisLatest.similarCount}</p></article><article class="rounded-xl border border-rose-200 bg-rose-50 p-4"><p class="text-xs font-semibold text-rose-800">Indikasi identik / duplikat</p><p class="mt-1 text-2xl font-bold text-rose-950">${skripsiJudulAnalysisLatest.duplicateCount}</p></article></section><p class="text-xs text-slate-500">Jumlah indikasi dihitung per pasangan/kelompok; jumlah judul aman dihitung dari judul (opsi) unik yang tidak terindikasi. Penilaian kemiripan AI perlu dikonfirmasi secara akademik.</p><section><h4 class="mb-3 text-sm font-bold text-slate-900">Pasangan atau kelompok yang perlu ditinjau</h4><div class="space-y-3">${findingMarkup}</div></section>${reviewMarkup}</div>`;
       document.getElementById('modal-footer').innerHTML = '<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button><button type="button" onclick="copySkripsiJudulAnalysisReport()" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="copy" class="h-4 w-4"></i>Salin Laporan</button><button type="button" onclick="startSkripsiJudulAnalysis()" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="rotate-cw" class="h-4 w-4"></i>Analisis Ulang</button>';
@@ -15089,7 +15090,7 @@
       if (!skripsiJudulAnalysisLatest) return;
       const report = skripsiJudulAnalysisLatest;
       const lines = [
-        'HASIL ANALISIS JUDUL (GEMINI AI)',
+        `HASIL ANALISIS JUDUL (${report.provider.toUpperCase()})`,
         `Judul aman: ${report.safeCount}`,
         `Indikasi mirip arah: ${report.similarCount}`,
         `Indikasi identik/duplikat: ${report.duplicateCount}`,
