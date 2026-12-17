@@ -438,7 +438,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
     }
     const requestHeaders = { 'Content-Type': 'application/json' };
     const requestBody = useVpsAi
-      ? JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2 })
+      ? JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, stream: false })
       : JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
@@ -485,11 +485,26 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
       return res.status(502).json({ message: `${providerName} gagal memproses analisis. Coba lagi nanti.` });
     }
 
-    const openAiContent = result.choices?.[0]?.message?.content;
+    const firstChoice = result.choices?.[0];
+    const openAiContent = firstChoice?.message?.content ?? result.output_text ?? result.content ?? firstChoice?.text;
+    const openAiText = typeof openAiContent === 'string' ? openAiContent
+      : Array.isArray(openAiContent) ? openAiContent.map(part => typeof part === 'string' ? part : part?.text || part?.content || '').join('')
+        : openAiContent && typeof openAiContent === 'object' ? String(openAiContent.text || openAiContent.content || '') : '';
     const responseText = useVpsAi
-      ? (typeof openAiContent === 'string' ? openAiContent : Array.isArray(openAiContent) ? openAiContent.map(part => part.text || '').join('') : '').trim()
+      ? openAiText.trim()
       : result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
-    if (!responseText) return res.status(502).json({ message: `${providerName} tidak mengembalikan hasil analisis. Silakan coba ulang.` });
+    if (!responseText) {
+      const responseMetadata = {
+        responseKeys: Object.keys(result || {}),
+        choiceCount: Array.isArray(result.choices) ? result.choices.length : 0,
+        messageKeys: firstChoice?.message && typeof firstChoice.message === 'object' ? Object.keys(firstChoice.message) : [],
+        finishReason: String(firstChoice?.finish_reason || '').slice(0, 60)
+      };
+      console.error(`[${providerName} title analysis] Empty response metadata`, responseMetadata);
+      return res.status(502).json({ message: useVpsAi
+        ? 'VPS AI merespons tanpa teks hasil. Periksa format respons model dan batas token di log Railway, lalu coba lagi.'
+        : 'Gemini tidak mengembalikan hasil analisis. Silakan coba ulang.' });
+    }
     let analysis;
     try {
       analysis = JSON.parse(responseText.replace(/^```(?:json)?\s*|\s*```$/gi, ''));
