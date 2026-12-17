@@ -31,6 +31,8 @@ Secara lokal database dibuat di `data/pundakprodi.db`. Pada Railway:
 
 Fitur **Analisis Judul** menggunakan Gemini secara default. Isi `GEMINI_API_KEY` dan gunakan `AI_PROVIDER=gemini`; model default adalah `gemini-4-hydrogen` (dapat diubah melalui `GEMINI_MODEL`). Gemini dipanggil melalui Interactions API dengan reasoning `high`, structured JSON, batas output 65.536 token, dan `store=false`. Tier gratis dapat memiliki batas kuota lebih rendah; retry membantu saat gangguan sementara, tetapi tidak dapat menjamin layanan selalu bebas error. Untuk memilih provider VPS secara sengaja, atur `AI_PROVIDER=vps` bersama `VPS_AI_KEY`; provider ini memakai default `VPS_AI_BASE_URL=https://my.hostingmurah.co.id/api/v1` dan `VPS_AI_MODEL=sonnet-5`. VPS AI menganalisis kelompok maksimal 6 mahasiswa serta pasangan antar-kelompok; satu analisis dapat memakai beberapa panggilan dan kredit, dengan batas 12 panggilan. Atur variabel melalui `.env` lokal atau tab Variables di Railway. Jangan menaruh token/API key di kode frontend atau membagikannya.
 
+Riwayat **Analisis Judul** disimpan di database SQLite server, dapat dibuka dan dihapus oleh pengguna yang masuk ke aplikasi, serta dibatasi hingga 100 analisis terbaru. Setelah pembaruan yang menambahkan token sesi server, pengguna dengan sesi browser lama perlu masuk kembali satu kali.
+
 Sesi aplikasi disimpan di `sessionStorage` browser dan divalidasi ulang dari status akun SQLite saat refresh. Logout mengubah status sesi database dan menghapus sesi browser.
 
 Variabel Railway `ADMIN_USERNAME` dan `ADMIN_PASSWORD` dipakai untuk sinkronisasi akun Operator/Staf saat server mulai. Jika variabel belum ada, gunakan username `operator` dan password `123456`.

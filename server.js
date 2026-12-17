@@ -61,6 +61,25 @@ function all(sql, params = []) {
   });
 }
 
+function getAppBearerTokenHash(req) {
+  const token = String(req.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  return token ? crypto.createHash('sha256').update(token).digest('hex') : '';
+}
+
+async function getAppAccountSession(req) {
+  const tokenHash = getAppBearerTokenHash(req);
+  if (!tokenHash) return null;
+  const session = await get(`SELECT s.account_id AS accountId, s.expires_at AS expiresAt,
+      a.name, a.username, a.role, a.status
+    FROM app_sessions s JOIN accounts a ON a.id = s.account_id
+    WHERE s.token_hash = ?`, [tokenHash]);
+  if (!session || Number(session.expiresAt) <= Date.now() || session.status !== 'Sesi aktif') {
+    await run('DELETE FROM app_sessions WHERE token_hash = ?', [tokenHash]);
+    return null;
+  }
+  return { ...session, tokenHash };
+}
+
 function publicAccount(row) {
   return {
     id: row.id,
@@ -90,6 +109,34 @@ async function initializeDatabase() {
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
+
+  await run(`CREATE TABLE IF NOT EXISTS app_sessions (
+    token_hash TEXT PRIMARY KEY,
+    account_id INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+  )`);
+
+  await run(`CREATE TABLE IF NOT EXISTS skripsi_judul_analysis_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_by_account_id INTEGER,
+    created_by_name TEXT NOT NULL,
+    created_by_username TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    student_count INTEGER NOT NULL,
+    title_count INTEGER NOT NULL,
+    safe_count INTEGER NOT NULL,
+    similar_count INTEGER NOT NULL,
+    duplicate_count INTEGER NOT NULL,
+    students_json TEXT NOT NULL,
+    analysis_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (created_by_account_id) REFERENCES accounts(id) ON DELETE SET NULL
+  )`);
+
+  await run('CREATE INDEX IF NOT EXISTS idx_skripsi_judul_analysis_history_created_at ON skripsi_judul_analysis_history(created_at DESC, id DESC)');
 
   await run(`CREATE TABLE IF NOT EXISTS app_state (
     key TEXT PRIMARY KEY,
@@ -362,6 +409,8 @@ app.get('/api/health', (req, res) => {
 
 const titleAnalysisRequestsByIp = new Map();
 app.post('/api/skripsi-judul/analyze', async (req, res) => {
+  const accountSession = await getAppAccountSession(req);
+  if (!accountSession) return res.status(401).json({ message: 'Sesi login tidak valid. Keluar lalu masuk kembali sebelum menganalisis judul.' });
   const vpsAiKey = String(process.env.VPS_AI_KEY || '').trim();
   const geminiApiKey = String(process.env.GEMINI_API_KEY || '').trim();
   const configuredProvider = String(process.env.AI_PROVIDER || 'gemini').trim().toLowerCase();
@@ -678,13 +727,109 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
       recommendation: String(review?.recommendation || '').trim().slice(0, 1000)
     })).filter(review => review.nim && review.nama) : [];
 
-    return res.json({ provider: providerName, model, findings, studentReviews });
+    const analysisResult = { provider: providerName, model, findings, studentReviews };
+    const savedStudents = cleanStudents.map(student => ({
+      nim: student.nim,
+      nama: student.nama,
+      judul: student.judul.map(proposal => proposal.judul)
+    }));
+    const titleCount = savedStudents.reduce((total, student) => total + student.judul.length, 0);
+    const flaggedTitles = new Set(findings.flatMap(finding => finding.titles.map(title => `${title.nim}\u0000${title.opsi}`)));
+    let historySaved = true;
+    let historyId = null;
+    try {
+      const saved = await run(`INSERT INTO skripsi_judul_analysis_history (
+        created_by_account_id, created_by_name, created_by_username, provider, model,
+        student_count, title_count, safe_count, similar_count, duplicate_count, students_json, analysis_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+        accountSession.accountId,
+        accountSession.name,
+        accountSession.username,
+        providerName,
+        model,
+        savedStudents.length,
+        titleCount,
+        Math.max(0, titleCount - flaggedTitles.size),
+        findings.filter(finding => finding.type === 'SEARAH').length,
+        findings.filter(finding => finding.type === 'IDENTIK').length,
+        JSON.stringify(savedStudents),
+        JSON.stringify(analysisResult)
+      ]);
+      historyId = saved.id;
+      try {
+        await run(`DELETE FROM skripsi_judul_analysis_history
+          WHERE id NOT IN (SELECT id FROM skripsi_judul_analysis_history ORDER BY id DESC LIMIT 100)`);
+      } catch (error) {
+        console.error('[Title analysis history] Failed to prune old records:', error.message);
+      }
+    } catch (error) {
+      historySaved = false;
+      console.error('[Title analysis history] Failed to save report:', error.message);
+    }
+    return res.json({ ...analysisResult, historySaved, historyId });
   } catch (error) {
     if (error.name === 'AbortError') return res.status(504).json({ message: `${providerName} terlalu lama merespons. Periksa koneksi lalu coba lagi.` });
     console.error(`[${providerName} title analysis] Request failed:`, error.message);
     return res.status(502).json({ message: `Tidak dapat terhubung ke ${providerName}. Periksa koneksi server lalu coba lagi.` });
   } finally {
     clearTimeout(timeout);
+  }
+});
+
+app.get('/api/skripsi-judul/history', async (req, res) => {
+  try {
+    const accountSession = await getAppAccountSession(req);
+    if (!accountSession) return res.status(401).json({ message: 'Sesi login tidak valid. Masuk kembali untuk membuka riwayat analisis.' });
+    const records = await all(`SELECT id, created_by_name AS createdByName, created_by_username AS createdByUsername,
+        provider, model, student_count AS studentCount, title_count AS titleCount,
+        safe_count AS safeCount, similar_count AS similarCount, duplicate_count AS duplicateCount,
+        created_at AS createdAt
+      FROM skripsi_judul_analysis_history ORDER BY id DESC LIMIT 100`);
+    res.json(records);
+  } catch (error) {
+    console.error('[Title analysis history] Failed to list reports:', error.message);
+    res.status(500).json({ message: 'Riwayat analisis gagal dimuat dari database.' });
+  }
+});
+
+app.get('/api/skripsi-judul/history/:id', async (req, res) => {
+  try {
+    const accountSession = await getAppAccountSession(req);
+    if (!accountSession) return res.status(401).json({ message: 'Sesi login tidak valid. Masuk kembali untuk membuka riwayat analisis.' });
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ message: 'ID riwayat tidak valid.' });
+    const record = await get(`SELECT id, created_by_name AS createdByName, created_by_username AS createdByUsername,
+        provider, model, student_count AS studentCount, title_count AS titleCount,
+        safe_count AS safeCount, similar_count AS similarCount, duplicate_count AS duplicateCount,
+        students_json AS studentsJson, analysis_json AS analysisJson, created_at AS createdAt
+      FROM skripsi_judul_analysis_history WHERE id = ?`, [id]);
+    if (!record) return res.status(404).json({ message: 'Riwayat analisis tidak ditemukan atau sudah dihapus.' });
+    const students = JSON.parse(record.studentsJson);
+    const analysis = JSON.parse(record.analysisJson);
+    const { studentsJson, analysisJson, ...metadata } = record;
+    res.json({
+      ...metadata,
+      students,
+      analysis
+    });
+  } catch (error) {
+    console.error('[Title analysis history] Failed to read report:', error.message);
+    res.status(500).json({ message: 'Detail riwayat analisis gagal dibaca.' });
+  }
+});
+
+app.delete('/api/skripsi-judul/history/:id', async (req, res) => {
+  try {
+    const accountSession = await getAppAccountSession(req);
+    if (!accountSession) return res.status(401).json({ message: 'Sesi login tidak valid. Masuk kembali untuk menghapus riwayat.' });
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ message: 'ID riwayat tidak valid.' });
+    const result = await run('DELETE FROM skripsi_judul_analysis_history WHERE id = ?', [id]);
+    if (!result.changes) return res.status(404).json({ message: 'Riwayat analisis tidak ditemukan atau sudah dihapus.' });
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('[Title analysis history] Failed to delete report:', error.message);
+    res.status(500).json({ message: 'Riwayat analisis gagal dihapus.' });
   }
 });
 
@@ -702,7 +847,13 @@ app.post('/api/auth/login', async (req, res) => {
     await run("UPDATE accounts SET status = CASE WHEN status = 'Sesi aktif' AND id != ? THEN 'Aktif' ELSE status END, updated_at = CURRENT_TIMESTAMP", [account.id]);
     await run("UPDATE accounts SET status = 'Sesi aktif', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [account.id]);
     const active = await get('SELECT * FROM accounts WHERE id = ?', [account.id]);
-    res.json(publicAccount(active));
+    const token = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const expiresAt = Date.now() + (30 * 24 * 60 * 60 * 1000);
+    await run(`DELETE FROM app_sessions WHERE account_id = ? OR expires_at <= ?
+      OR account_id NOT IN (SELECT id FROM accounts WHERE status = 'Sesi aktif')`, [account.id, Date.now()]);
+    await run('INSERT INTO app_sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)', [tokenHash, account.id, expiresAt]);
+    res.json({ ...publicAccount(active), authToken: token, expiresAt });
   } catch (error) {
     res.status(500).json({ message: 'Gagal masuk.', error: error.message });
   }
@@ -712,6 +863,8 @@ app.post('/api/auth/logout', async (req, res) => {
   const id = Number(req.body.id);
   if (!id) return res.status(400).json({ message: 'ID sesi wajib diisi.' });
   try {
+    const tokenHash = getAppBearerTokenHash(req);
+    if (tokenHash) await run('DELETE FROM app_sessions WHERE token_hash = ?', [tokenHash]);
     await run("UPDATE accounts SET status = 'Aktif', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Sesi aktif'", [id]);
     res.json({ ok: true });
   } catch (error) {
