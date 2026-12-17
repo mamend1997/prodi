@@ -391,6 +391,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
   if (JSON.stringify(cleanStudents).length > 250000) {
     return res.status(413).json({ message: 'Data judul terlalu besar untuk dianalisis dalam satu permintaan.' });
   }
+  const submittedStudentsByNim = new Map(cleanStudents.map(student => [student.nim, student]));
 
   const now = Date.now();
   const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
@@ -412,8 +413,8 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
     'Bandingkan SEMUA judul antar mahasiswa dan juga beberapa opsi milik mahasiswa yang sama.',
     'Deteksi: (1) judul identik/persis, (2) topik yang benar-benar searah berdasarkan objek, lokasi, metode, atau variabel meski redaksinya berbeda, (3) typo/ejaan kecil, kejelasan, dan opsi terkuat yang cukup berbeda untuk tiap mahasiswa.',
     'Jangan menyimpulkan kemiripan hanya karena kata umum. Jelaskan alasan ringkas, rekomendasikan ACC, revisi redaksi, atau perubahan lokasi/variabel bila sesuai. Beri similarityPercent 0-100 sebagai perkiraan kualitatif, bukan skor statistik.',
-    'Buat respons seringkas mungkin agar muat dalam batas token: alasan dan rekomendasi maksimal satu kalimat, maksimal 3 catatan per mahasiswa, satu objek studentReviews per mahasiswa, dan jangan mengulang seluruh daftar judul dalam narasi.',
-    'Kembalikan hanya JSON valid dengan bentuk: {"findings":[{"type":"IDENTIK"|"SEARAH","similarityPercent":0,"titles":[{"nim":"...","nama":"...","opsi":1,"judul":"..."}],"reason":"...","recommendation":"..."}],"studentReviews":[{"nim":"...","nama":"...","issues":["..."],"preferredOption":1,"recommendation":"..."}]}.',
+    'Buat respons sesingkat mungkin. Kelompokkan judul searah dalam satu temuan; jangan keluarkan temuan pasangan berulang-ulang. Maksimal 40 temuan, 2 catatan per mahasiswa, dan satu objek studentReviews per mahasiswa. Setiap judul dalam temuan cukup direferensikan dengan NIM dan nomor opsi; JANGAN menyalin nama atau teks judul ke output. Reason dan recommendation masing-masing maksimal satu kalimat.',
+    'Kembalikan JSON dengan bentuk: {"findings":[{"type":"IDENTIK"|"SEARAH","similarityPercent":0,"titles":[{"nim":"...","opsi":1}],"reason":"...","recommendation":"..."}],"studentReviews":[{"nim":"...","issues":["..."],"preferredOption":1,"recommendation":"..."}]}.',
     'Gunakan type IDENTIK hanya untuk judul yang identik setelah mengabaikan kapitalisasi/spasi/pungtuasi yang tidak bermakna. Untuk pemeriksaan redaksi dalam judul yang sama, masukkan temuan ke studentReviews, bukan temuan antar mahasiswa.',
     `Data mahasiswa dan opsi judul:\n${JSON.stringify(cleanStudents)}`
   ].join('\n\n');
@@ -439,7 +440,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
     }
     const requestHeaders = { 'Content-Type': 'application/json' };
     const requestBody = useVpsAi
-      ? JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: 8192, stream: false })
+      ? JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: 8000, stream: false })
       : JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
@@ -511,32 +512,52 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
         : 'Gemini tidak mengembalikan hasil analisis. Silakan coba ulang.' });
     }
     let analysis;
+    const unfencedResponseText = responseText.replace(/^\uFEFF/, '').replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
     try {
-      analysis = JSON.parse(responseText.replace(/^```(?:json)?\s*|\s*```$/gi, ''));
+      analysis = JSON.parse(unfencedResponseText);
     } catch {
-      console.error(`[${providerName} title analysis] Invalid JSON response`);
-      return res.status(502).json({ message: `Format hasil dari ${providerName} tidak valid. Silakan coba analisis ulang.` });
+      const jsonStart = unfencedResponseText.indexOf('{');
+      const jsonEnd = unfencedResponseText.lastIndexOf('}');
+      if (jsonStart >= 0 && jsonEnd > jsonStart) {
+        try {
+          analysis = JSON.parse(unfencedResponseText.slice(jsonStart, jsonEnd + 1));
+        } catch {
+          analysis = null;
+        }
+      }
+      if (!analysis) {
+        console.error(`[${providerName} title analysis] Invalid JSON response`, {
+          finishReason: String(firstChoice?.finish_reason || '').slice(0, 60),
+          completionTokens: Number(result.usage?.completion_tokens) || 0
+        });
+        if (useVpsAi && firstChoice?.finish_reason === 'length') {
+          return res.status(502).json({ message: 'VPS AI memotong JSON karena batas token output. Format respons sudah dipersingkat; kurangi jumlah judul atau cek batas token model di provider.' });
+        }
+        return res.status(502).json({ message: `Format hasil dari ${providerName} tidak valid. Silakan coba analisis ulang.` });
+      }
     }
 
-    const findings = Array.isArray(analysis.findings) ? analysis.findings.slice(0, 300).map(finding => ({
+    const findings = Array.isArray(analysis.findings) ? analysis.findings.slice(0, 100).map(finding => ({
       type: String(finding?.type || '').toUpperCase() === 'IDENTIK' ? 'IDENTIK' : 'SEARAH',
       similarityPercent: Math.max(0, Math.min(100, Math.round(Number(finding?.similarityPercent) || 0))),
       titles: Array.isArray(finding?.titles) ? finding.titles.slice(0, 20).map(title => ({
         nim: String(title?.nim || '').trim().slice(0, 40),
-        nama: String(title?.nama || '').trim().slice(0, 160),
-        opsi: Math.max(1, Math.min(3, Math.round(Number(title?.opsi) || 1))),
-        judul: String(title?.judul || '').trim().slice(0, 1000)
-      })) : [],
+        opsi: Math.max(1, Math.min(3, Math.round(Number(title?.opsi) || 1)))
+      })).map(title => {
+        const student = submittedStudentsByNim.get(title.nim);
+        const proposal = student?.judul.find(item => item.opsi === title.opsi);
+        return proposal ? { ...title, nama: student.nama, judul: proposal.judul } : null;
+      }).filter(Boolean) : [],
       reason: String(finding?.reason || '').trim().slice(0, 1000),
       recommendation: String(finding?.recommendation || '').trim().slice(0, 1000)
     })).filter(finding => finding.titles.length > 0) : [];
     const studentReviews = Array.isArray(analysis.studentReviews) ? analysis.studentReviews.slice(0, 500).map(review => ({
       nim: String(review?.nim || '').trim().slice(0, 40),
-      nama: String(review?.nama || '').trim().slice(0, 160),
+      nama: submittedStudentsByNim.get(String(review?.nim || '').trim())?.nama || '',
       issues: Array.isArray(review?.issues) ? review.issues.slice(0, 10).map(issue => String(issue || '').trim().slice(0, 500)).filter(Boolean) : [],
       preferredOption: Math.max(0, Math.min(3, Math.round(Number(review?.preferredOption) || 0))),
       recommendation: String(review?.recommendation || '').trim().slice(0, 1000)
-    })).filter(review => review.nim) : [];
+    })).filter(review => review.nim && review.nama) : [];
 
     return res.json({ provider: providerName, model, findings, studentReviews });
   } catch (error) {
