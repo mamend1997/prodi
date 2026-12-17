@@ -412,6 +412,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
     'Bandingkan SEMUA judul antar mahasiswa dan juga beberapa opsi milik mahasiswa yang sama.',
     'Deteksi: (1) judul identik/persis, (2) topik yang benar-benar searah berdasarkan objek, lokasi, metode, atau variabel meski redaksinya berbeda, (3) typo/ejaan kecil, kejelasan, dan opsi terkuat yang cukup berbeda untuk tiap mahasiswa.',
     'Jangan menyimpulkan kemiripan hanya karena kata umum. Jelaskan alasan ringkas, rekomendasikan ACC, revisi redaksi, atau perubahan lokasi/variabel bila sesuai. Beri similarityPercent 0-100 sebagai perkiraan kualitatif, bukan skor statistik.',
+    'Buat respons seringkas mungkin agar muat dalam batas token: alasan dan rekomendasi maksimal satu kalimat, maksimal 3 catatan per mahasiswa, satu objek studentReviews per mahasiswa, dan jangan mengulang seluruh daftar judul dalam narasi.',
     'Kembalikan hanya JSON valid dengan bentuk: {"findings":[{"type":"IDENTIK"|"SEARAH","similarityPercent":0,"titles":[{"nim":"...","nama":"...","opsi":1,"judul":"..."}],"reason":"...","recommendation":"..."}],"studentReviews":[{"nim":"...","nama":"...","issues":["..."],"preferredOption":1,"recommendation":"..."}]}.',
     'Gunakan type IDENTIK hanya untuk judul yang identik setelah mengabaikan kapitalisasi/spasi/pungtuasi yang tidak bermakna. Untuk pemeriksaan redaksi dalam judul yang sama, masukkan temuan ke studentReviews, bukan temuan antar mahasiswa.',
     `Data mahasiswa dan opsi judul:\n${JSON.stringify(cleanStudents)}`
@@ -438,7 +439,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
     }
     const requestHeaders = { 'Content-Type': 'application/json' };
     const requestBody = useVpsAi
-      ? JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, stream: false })
+      ? JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: 8192, stream: false })
       : JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
@@ -498,9 +499,13 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
         responseKeys: Object.keys(result || {}),
         choiceCount: Array.isArray(result.choices) ? result.choices.length : 0,
         messageKeys: firstChoice?.message && typeof firstChoice.message === 'object' ? Object.keys(firstChoice.message) : [],
-        finishReason: String(firstChoice?.finish_reason || '').slice(0, 60)
+        finishReason: String(firstChoice?.finish_reason || '').slice(0, 60),
+        completionTokens: Number(result.usage?.completion_tokens) || 0
       };
       console.error(`[${providerName} title analysis] Empty response metadata`, responseMetadata);
+      if (useVpsAi && firstChoice?.finish_reason === 'length') {
+        return res.status(502).json({ message: 'VPS AI kehabisan batas token output sebelum hasil selesai. Backend sudah meminta hingga 8.192 token; kurangi jumlah judul atau cek batas output model di provider.' });
+      }
       return res.status(502).json({ message: useVpsAi
         ? 'VPS AI merespons tanpa teks hasil. Periksa format respons model dan batas token di log Railway, lalu coba lagi.'
         : 'Gemini tidak mengembalikan hasil analisis. Silakan coba ulang.' });
