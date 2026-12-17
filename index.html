@@ -15078,6 +15078,7 @@
       skripsiJudulAnalysisLatest = {
         findings,
         reviews,
+        students: students.map(student => ({ nim: student.nim, nama: student.nama, judul: [...student.judul] })),
         safeCount,
         similarCount: findings.filter(finding => finding.type === 'SEARAH').length,
         duplicateCount: findings.filter(finding => finding.type === 'IDENTIK').length,
@@ -15100,7 +15101,7 @@
       document.getElementById('modal-title').textContent = `Hasil Analisis Judul (${htmlEscape(skripsiJudulAnalysisLatest.provider)})`;
       document.getElementById('modal-icon-box').innerHTML = '<i data-lucide="sparkles" class="h-5 w-5"></i>';
       document.getElementById('modal-body').innerHTML = `<div id="judul-analysis-content" class="space-y-5"><section class="grid grid-cols-1 gap-3 sm:grid-cols-3"><article class="rounded-xl border border-emerald-200 bg-emerald-50 p-4"><p class="text-xs font-semibold text-emerald-800">Judul aman</p><p class="mt-1 text-2xl font-bold text-emerald-950">${safeCount}</p></article><article class="rounded-xl border border-amber-200 bg-amber-50 p-4"><p class="text-xs font-semibold text-amber-800">Indikasi mirip arah</p><p class="mt-1 text-2xl font-bold text-amber-950">${skripsiJudulAnalysisLatest.similarCount}</p></article><article class="rounded-xl border border-rose-200 bg-rose-50 p-4"><p class="text-xs font-semibold text-rose-800">Indikasi identik / duplikat</p><p class="mt-1 text-2xl font-bold text-rose-950">${skripsiJudulAnalysisLatest.duplicateCount}</p></article></section><p class="text-xs text-slate-500">Jumlah indikasi dihitung per pasangan/kelompok; jumlah judul aman dihitung dari judul (opsi) unik yang tidak terindikasi. Penilaian kemiripan AI perlu dikonfirmasi secara akademik.</p><section><h4 class="mb-3 text-sm font-bold text-slate-900">Pasangan atau kelompok yang perlu ditinjau</h4><div class="space-y-3">${findingMarkup}</div></section>${reviewMarkup}</div>`;
-      document.getElementById('modal-footer').innerHTML = '<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button><button type="button" onclick="exportSkripsiJudulAnalysisPdf()" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-down" class="h-4 w-4"></i>Export PDF</button><button type="button" onclick="copySkripsiJudulAnalysisReport()" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="copy" class="h-4 w-4"></i>Salin Laporan</button><button type="button" onclick="startSkripsiJudulAnalysis()" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="rotate-cw" class="h-4 w-4"></i>Analisis Ulang</button>';
+      document.getElementById('modal-footer').innerHTML = '<button type="button" onclick="closeModal()" class="btn-press rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button><button type="button" onclick="exportSkripsiJudulAnalysisPdf()" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-down" class="h-4 w-4"></i>Export PDF</button><button type="button" onclick="exportSkripsiJudulAnalysisExcel()" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-spreadsheet" class="h-4 w-4"></i>Export Excel</button><button type="button" onclick="copySkripsiJudulAnalysisReport()" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="copy" class="h-4 w-4"></i>Salin Laporan</button><button type="button" onclick="startSkripsiJudulAnalysis()" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="rotate-cw" class="h-4 w-4"></i>Analisis Ulang</button>';
       refreshIcons();
     }
 
@@ -15149,6 +15150,94 @@
         printWindow.close();
         console.error('Gagal menyiapkan PDF analisis judul', error);
         showToast(`PDF hasil analisis gagal disiapkan: ${error.message}`, 'error');
+      }
+    }
+
+    function exportSkripsiJudulAnalysisExcel() {
+      const report = skripsiJudulAnalysisLatest;
+      if (!report) {
+        showToast('Belum ada hasil analisis untuk diekspor.', 'warning');
+        return;
+      }
+      if (!window.XLSX) {
+        showToast('Generator Excel belum tersedia. Periksa koneksi internet lalu coba lagi.', 'error');
+        return;
+      }
+
+      try {
+        const workbook = XLSX.utils.book_new();
+        const generatedAt = new Date().toLocaleString('id-ID');
+        const summarySheet = XLSX.utils.aoa_to_sheet([
+          ['Laporan Analisis Judul Skripsi'],
+          ['Provider', report.provider],
+          ['Waktu ekspor', generatedAt],
+          [],
+          ['Ringkasan', 'Jumlah'],
+          ['Judul aman', report.safeCount],
+          ['Indikasi mirip arah', report.similarCount],
+          ['Indikasi identik / duplikat', report.duplicateCount]
+        ]);
+        summarySheet['!cols'] = [{ wch: 32 }, { wch: 28 }];
+        XLSX.utils.book_append_sheet(workbook, summarySheet, 'Ringkasan');
+
+        const findingRows = report.findings.flatMap((finding, index) => finding.titles.map(title => [
+          index + 1,
+          finding.type === 'IDENTIK' ? 'Identik / duplikat persis' : 'Searah / berpotensi mirip',
+          finding.similarityPercent,
+          title.nim,
+          title.nama,
+          `Opsi ${title.opsi}`,
+          title.judul,
+          finding.reason || '-',
+          finding.recommendation || '-'
+        ]));
+        const findingsSheet = XLSX.utils.aoa_to_sheet([
+          ['No. Temuan', 'Kategori', 'Kemiripan (%)', 'NIM', 'Nama Mahasiswa', 'Opsi', 'Judul', 'Alasan', 'Rekomendasi'],
+          ...(findingRows.length ? findingRows : [['-', 'Tidak ada temuan', '-', '-', '-', '-', '-', '-', '-']])
+        ]);
+        findingsSheet['!cols'] = [{ wch: 12 }, { wch: 28 }, { wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 12 }, { wch: 55 }, { wch: 50 }, { wch: 50 }];
+        XLSX.utils.book_append_sheet(workbook, findingsSheet, 'Temuan');
+
+        const reviewRows = report.reviews.map(review => {
+          const preferredOption = Number(review.preferredOption) || 0;
+          return [
+            review.student.nim,
+            review.student.nama,
+            (review.issues || []).join('; ') || 'Tidak ada masalah redaksi khusus',
+            preferredOption ? `Opsi ${preferredOption}` : '-',
+            review.student.judul[preferredOption - 1] || '-',
+            review.recommendation || '-'
+          ];
+        });
+        const reviewsSheet = XLSX.utils.aoa_to_sheet([
+          ['NIM', 'Nama Mahasiswa', 'Catatan / Masalah', 'Opsi Terkuat', 'Judul Opsi Terkuat', 'Rekomendasi'],
+          ...(reviewRows.length ? reviewRows : [['-', 'Tidak ada catatan', '-', '-', '-', '-']])
+        ]);
+        reviewsSheet['!cols'] = [{ wch: 18 }, { wch: 28 }, { wch: 50 }, { wch: 16 }, { wch: 55 }, { wch: 50 }];
+        XLSX.utils.book_append_sheet(workbook, reviewsSheet, 'Catatan Mahasiswa');
+
+        const findingTypeByTitle = new Map();
+        report.findings.forEach(finding => finding.titles.forEach(title => {
+          const key = `${title.nim}\u0000${title.opsi}`;
+          if (finding.type === 'IDENTIK' || !findingTypeByTitle.has(key)) findingTypeByTitle.set(key, finding.type);
+        }));
+        const proposalRows = report.students.flatMap(student => student.judul.map((judul, index) => {
+          const type = findingTypeByTitle.get(`${student.nim}\u0000${index + 1}`);
+          return [student.nim, student.nama, `Opsi ${index + 1}`, judul, type === 'IDENTIK' ? 'Indikasi identik' : type === 'SEARAH' ? 'Indikasi searah' : 'Belum terindikasi'];
+        }));
+        const proposalsSheet = XLSX.utils.aoa_to_sheet([
+          ['NIM', 'Nama Mahasiswa', 'Opsi', 'Judul', 'Status Analisis'],
+          ...proposalRows
+        ]);
+        proposalsSheet['!cols'] = [{ wch: 18 }, { wch: 28 }, { wch: 12 }, { wch: 65 }, { wch: 24 }];
+        XLSX.utils.book_append_sheet(workbook, proposalsSheet, 'Daftar Judul');
+
+        const dateSuffix = new Date().toISOString().slice(0, 10);
+        XLSX.writeFile(workbook, `Laporan_Analisis_Judul_${dateSuffix}.xlsx`);
+        showToast('Laporan analisis berhasil diekspor ke Excel.', 'success');
+      } catch (error) {
+        console.error('Gagal mengekspor analisis judul ke Excel', error);
+        showToast(`Excel hasil analisis gagal dibuat: ${error.message}`, 'error');
       }
     }
 
