@@ -427,9 +427,17 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-      console.error('[Gemini title analysis]', response.status, result.error?.message || 'Gemini API request failed');
+      const upstreamMessage = String(result.error?.message || '').trim();
+      console.error('[Gemini title analysis]', response.status, upstreamMessage || 'Gemini API request failed');
       if (response.status === 429) return res.status(429).json({ message: 'Kuota atau batas permintaan Gemini tercapai. Periksa kuota API atau coba lagi nanti.' });
-      if (response.status === 401 || response.status === 403) return res.status(502).json({ message: 'Gemini menolak API Key. Periksa GEMINI_API_KEY dan akses model pada Google AI Studio.' });
+      if (response.status === 401 || response.status === 403) return res.status(502).json({ message: 'Gemini menolak API Key atau akses model. Pastikan key berasal dari Google AI Studio dan tidak dibatasi untuk API yang salah.' });
+      if (response.status === 400 && /api.?key|key.*invalid|key.*not valid/i.test(upstreamMessage)) {
+        return res.status(502).json({ message: 'API Key Gemini tidak valid atau tidak memiliki akses. Buat/periksa key di Google AI Studio, lalu perbarui GEMINI_API_KEY di Railway.' });
+      }
+      if (response.status === 400) {
+        return res.status(502).json({ message: `Gemini menolak permintaan (HTTP 400): ${upstreamMessage.slice(0, 300) || 'Periksa format data dan konfigurasi model.'}` });
+      }
+      if (response.status === 404) return res.status(502).json({ message: 'Model Gemini tidak ditemukan. Pastikan layanan menggunakan model gemini-2.5-flash.' });
       return res.status(502).json({ message: 'Gemini gagal memproses analisis. Coba lagi nanti.' });
     }
 
