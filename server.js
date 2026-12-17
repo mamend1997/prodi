@@ -505,7 +505,14 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
     if (useVpsAi) requestHeaders.Authorization = `Bearer ${vpsAiKey}`;
     else requestHeaders['x-goog-api-key'] = geminiApiKey;
     const requestBodyForPrompt = prompt => useVpsAi
-      ? JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: 8000, reasoning_effort: 'low', stream: false })
+      ? JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.2,
+        max_tokens: 8000,
+        response_format: { type: 'json_object' },
+        stream: false
+      })
       : JSON.stringify({
         model,
         input: prompt,
