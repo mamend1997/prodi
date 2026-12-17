@@ -440,7 +440,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
     }
     const requestHeaders = { 'Content-Type': 'application/json' };
     const requestBody = useVpsAi
-      ? JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: 8000, stream: false })
+      ? JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: 8000, reasoning_effort: 'low', stream: false })
       : JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
@@ -505,7 +505,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
       };
       console.error(`[${providerName} title analysis] Empty response metadata`, responseMetadata);
       if (useVpsAi && firstChoice?.finish_reason === 'length') {
-        return res.status(502).json({ message: 'VPS AI kehabisan batas token output sebelum hasil selesai. Backend sudah meminta hingga 8.192 token; kurangi jumlah judul atau cek batas output model di provider.' });
+        return res.status(502).json({ message: 'VPS AI kehabisan batas token output sebelum hasil selesai. Backend meminta hingga 8.000 token dengan reasoning rendah; cek batas output model di provider.' });
       }
       return res.status(502).json({ message: useVpsAi
         ? 'VPS AI merespons tanpa teks hasil. Periksa format respons model dan batas token di log Railway, lalu coba lagi.'
@@ -531,7 +531,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
           completionTokens: Number(result.usage?.completion_tokens) || 0
         });
         if (useVpsAi && firstChoice?.finish_reason === 'length') {
-          return res.status(502).json({ message: 'VPS AI memotong JSON karena batas token output. Format respons sudah dipersingkat; kurangi jumlah judul atau cek batas token model di provider.' });
+          return res.status(502).json({ message: 'VPS AI memotong JSON karena batas token output. Backend meminta hingga 8.000 token dengan reasoning rendah; cek batas token model di provider.' });
         }
         return res.status(502).json({ message: `Format hasil dari ${providerName} tidak valid. Silakan coba analisis ulang.` });
       }
