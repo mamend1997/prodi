@@ -473,7 +473,7 @@ app.post('/api/skripsi-judul/analyze', async (req, res) => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 240000);
   try {
-    const model = useVpsAi ? String(process.env.VPS_AI_MODEL || 'sonnet-5').trim() : String(process.env.GEMINI_MODEL || 'gemini-4-hydrogen').trim();
+    const model = useVpsAi ? String(process.env.VPS_AI_MODEL || 'gemini-35').trim() : String(process.env.GEMINI_MODEL || 'gemini-4-hydrogen').trim();
     let requestUrl;
     if (useVpsAi) {
       const baseUrl = String(process.env.VPS_AI_BASE_URL || 'https://my.hostingmurah.co.id/api/v1').trim().replace(/\/+$/, '');
