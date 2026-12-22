@@ -7913,7 +7913,38 @@
     // -------------------------------------------------------------------------
     // VIEW 1: DASHBOARD
     // -------------------------------------------------------------------------
+    function getDashboardPortalActivities() {
+      const services = [
+        ['ppl', appData.ppl],
+        ['kkn', appData.kkn],
+        ['ujikom', appData.ujikom],
+        ['skripsiJudul', appData.skripsiJudul],
+        ['skripsiSempro', appData.skripsiSempro],
+        ['sidangAkhir', appData.sidangAkhir]
+      ];
+
+      return services.flatMap(([dataKey, items]) => (items || []).flatMap(item => {
+        const history = Array.isArray(item.statusHistory) ? item.statusHistory : [];
+        const portalEntries = history.filter(entry =>
+          entry?.actor === 'Mahasiswa' && /Portal Publik/i.test(String(entry.source || ''))
+        );
+        if (item.sumberPengajuan !== 'mandiri-publik' && !portalEntries.length) return [];
+
+        const latestSubmission = portalEntries[portalEntries.length - 1];
+        const timestamp = latestSubmission?.timestamp || item.createdAt || item.tanggalAjuan || '';
+        const parsedTimestamp = Date.parse(timestamp);
+        return [{
+          time: timestamp ? formatActivityTimestamp(timestamp) : 'Waktu tidak tersedia',
+          timestamp: Number.isNaN(parsedTimestamp) ? 0 : parsedTimestamp,
+          actor: 'Mahasiswa',
+          text: `Mengajukan ${publicServiceNames[dataKey] || 'layanan akademik'} melalui portal atas nama ${item.nama || item.nim || 'mahasiswa'}`,
+          type: 'success'
+        }];
+      })).sort((a, b) => b.timestamp - a.timestamp);
+    }
+
     function renderDashboardView() {
+      const dashboardActivities = getDashboardPortalActivities();
       const workflowRecords = [
         ['ppl', appData.ppl],
         ['kkn', appData.kkn],
@@ -8017,19 +8048,19 @@
                 </span>
               </div>
               <div class="space-y-4 flex-1 overflow-y-auto pr-1">
-                ${activityLog.slice(0, 3).map(log => `
+                ${dashboardActivities.length ? dashboardActivities.slice(0, 3).map(log => `
                   <div class="flex gap-3 text-xs border-b border-slate-100 pb-3 last:border-0 last:pb-0">
                     <div class="mt-1 w-2 h-2 rounded-full shrink-0 ${log.type === 'success' ? 'bg-emerald-600' : log.type === 'warning' ? 'bg-amber-500' : 'bg-teal-600'}"></div>
                     <div class="space-y-1">
-                      <p class="text-slate-700 leading-snug">${log.text}</p>
+                      <p class="text-slate-700 leading-snug">${htmlEscape(log.text)}</p>
                       <div class="flex items-center gap-2 text-[11px] text-slate-400">
-                        <span class="font-semibold text-slate-600">${log.actor}</span>
+                        <span class="font-semibold text-slate-600">${htmlEscape(log.actor)}</span>
                         <span>•</span>
-                        <span>${log.time}</span>
+                        <span>${htmlEscape(log.time)}</span>
                       </div>
                     </div>
                   </div>
-                `).join('')}
+                `).join('') : '<p class="py-4 text-center text-xs text-slate-500">Belum ada pengajuan mahasiswa melalui portal.</p>'}
               </div>
             </div>
 
@@ -8039,9 +8070,10 @@
     }
 
     function renderServiceQuickCard(route, title, icon, items) {
-      const waitStaf = items.filter(i => i.status === 'MENUNGGU_STAF').length;
-      const waitKaprodi = items.filter(i => i.status === 'MENUNGGU_KAPRODI').length;
-      const done = items.filter(i => i.status === 'DISETUJUI').length;
+      const statuses = items.map(item => normalizeWorkflowStatus(item.status));
+      const waitStaf = statuses.filter(status => status === 'MENUNGGU_STAF').length;
+      const revision = statuses.filter(status => status === 'REVISI').length;
+      const done = statuses.filter(status => status === 'DISETUJUI').length;
       const total = items.length;
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
@@ -8057,9 +8089,9 @@
             <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all"></i>
           </div>
           
-          <div class="flex items-center justify-between text-xs text-slate-600 mb-2">
-            <span>Staf: <strong class="text-slate-800">${waitStaf}</strong> • ACC: <strong class="text-slate-800">${waitKaprodi}</strong></span>
-            <span class="font-semibold text-emerald-700">${done}/${total}</span>
+          <div class="flex items-center justify-between gap-1.5 whitespace-nowrap text-[10px] leading-tight text-slate-600 mb-2">
+            <span>Ditinjau: <strong class="text-slate-800">${waitStaf}</strong> • Revisi: <strong class="text-slate-800">${revision}</strong> • Disetujui: <strong class="text-slate-800">${done}</strong></span>
+            <span class="shrink-0 font-semibold text-emerald-700">${done}/${total}</span>
           </div>
 
           <div class="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
