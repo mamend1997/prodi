@@ -2230,6 +2230,7 @@
     let currentPersuratanMode = 'monitoring';
     let persuratanActiveCategory = 'all';
     let persuratanTemplates = {};
+    let persuratanEditorSource = '';
     let persuratanFormatSettings = {};
     let activePersuratanEditorRange = null;
     let suratMonitoring = [];
@@ -2668,10 +2669,9 @@
     const persuratanSlugs = {
       'sk-sempro': { title: 'SK Seminar Proposal', description: 'Submit dan monitoring SK Seminar Proposal mahasiswa.', nomor: '046/UN.TI/SK/XII/2026', icon: 'stamp' },
       'sk-semhas': { title: 'SK Seminar Hasil', description: 'Submit dan monitoring SK Seminar Hasil mahasiswa.', nomor: '047/UN.TI/SK/XII/2026', icon: 'stamp' },
-      'sk-pergantian': { title: 'SK Pergantian Pembimbing', description: 'Submit dan monitoring SK pergantian dosen pembimbing.', nomor: '048/UN.TI/SK/XII/2026', icon: 'contact-round' },
       'jadwal-sempro': { title: 'Jadwal Seminar Proposal', description: 'Submit dan monitoring jadwal Seminar Proposal.', nomor: '049/UN.TI/JD/XII/2026', icon: 'calendar-days' },
       'sk-sidang': { title: 'SK Sidang Akhir', description: 'Submit dan monitoring SK Sidang Akhir mahasiswa.', nomor: '050/UN.TI/SK/XII/2026', icon: 'stamp' },
-      'sk-perpanjangan': { title: 'SK Perpanjangan Studi', description: 'Submit dan monitoring SK perpanjangan masa studi.', nomor: '051/UN.TI/SK/XII/2026', icon: 'file-clock' },
+      'sk-penetapan-pembimbing': { title: 'SK Penetapan Dosen Pembimbing Skripsi dan Tugas Akhir', description: 'Buat SK Dekan dan lampiran daftar mahasiswa beserta dosen pembimbing skripsi dan tugas akhir.', nomor: '163/SK/FT1.VI/IAIT/II/2026', icon: 'stamp' },
       'jadwal-semhas': { title: 'Jadwal Seminar Hasil', description: 'Submit dan monitoring jadwal Seminar Hasil.', nomor: '052/UN.TI/JD/XII/2026', icon: 'calendar-days' },
       'jadwal-sidang': { title: 'Jadwal Sidang Akhir', description: 'Submit dan monitoring jadwal Sidang Akhir.', nomor: '053/UN.TI/JD/XII/2026', icon: 'calendar-days' },
       'surat-aktif': { title: 'Surat Keterangan Aktif Kuliah', description: 'Submit dan monitoring Surat Keterangan Aktif Kuliah.', nomor: '041/UN.TI/KM/XII/2026', icon: 'file-check-2' },
@@ -2687,7 +2687,7 @@
       { id: 'ppl', title: 'PPL' },
       { id: 'kkn', title: 'KKN' },
       { id: 'ujikom', title: 'Uji Komprehensif' },
-      { id: 'skripsiJudul', title: 'Pengajuan Judul / Tugas Akhir' },
+      { id: 'skripsiJudul', title: 'Pengajuan Judul' },
       { id: 'skripsiSempro', title: 'Sempro' },
       { id: 'sidangAkhir', title: 'Sidang Akhir' },
       { id: 'umum', title: 'Umum' }
@@ -2695,7 +2695,7 @@
 
     const persuratanDocumentCategories = {
       'sk-pembimbing-ppl': 'ppl', 'daftar-hadir-ppl': 'ppl', 'surat-ppl': 'ppl',
-      'sk-pergantian': 'skripsiJudul', 'sk-perpanjangan': 'skripsiJudul',
+      'sk-penetapan-pembimbing': 'skripsiJudul',
       'sk-sempro': 'skripsiSempro', 'sk-semhas': 'skripsiSempro', 'jadwal-sempro': 'skripsiSempro', 'jadwal-semhas': 'skripsiSempro',
       'sk-sidang': 'sidangAkhir', 'jadwal-sidang': 'sidangAkhir',
       'surat-tugas-penguji-1': 'ujikom', 'surat-tugas-penguji-2': 'ujikom',
@@ -2907,6 +2907,131 @@
     ];
 
     function getDefaultPersuratanTemplate(slug) {
+      if (slug === 'sk-penetapan-pembimbing') {
+        return `<style>
+          .skp-document{font-family:"Times New Roman",serif;font-size:12pt;line-height:1.2;color:#111;background:#fff}
+          .skp-page{min-height:257mm}
+          .skp-page+.skp-page{page-break-before:always;break-before:page}
+          .skp-letterhead{display:grid;grid-template-columns:30mm 1fr;align-items:center;gap:4mm;text-align:center;padding-bottom:2mm;border-bottom:3px double #111;margin-bottom:8mm}
+          .skp-logo{width:26mm;height:26mm;object-fit:contain}
+          .skp-letterhead p{margin:0;line-height:1.15}
+          .skp-letterhead .skp-faculty{font-size:14pt;font-weight:bold}
+          .skp-letterhead .skp-campus{font-size:14pt;font-weight:bold}
+          .skp-title{text-align:center;font-weight:bold;line-height:1.2}
+          .skp-title p{margin:0}
+          .skp-title .skp-about{margin-top:5mm;letter-spacing:2px}
+          .skp-legal{margin-top:8mm}
+          .skp-row{display:grid;grid-template-columns:34mm 5mm 1fr;gap:0 2mm;margin:3mm 0;line-height:1.2;text-align:justify}
+          .skp-label{white-space:nowrap}
+          .skp-list{margin:0;padding-left:7mm}
+          .skp-list li{padding-left:1mm;margin-bottom:0}
+          .skp-decided{text-align:center;font-weight:bold;margin:4mm 0}
+          .skp-signature{width:72mm;margin:5mm 0 0 auto;line-height:1.2}
+          .skp-sign-space{height:22mm}
+          .skp-copies{margin-top:4mm;font-size:10pt}
+          .skp-attachment-info{line-height:1.4;margin:5mm 0 12mm}
+          .skp-attachment-title{text-align:center;font-weight:bold;line-height:1.25;margin:0 0 9mm}
+          .skp-table{width:100%;border-collapse:collapse;table-layout:fixed}
+          .skp-table th,.skp-table td{border:1px solid #111;padding:2mm;vertical-align:middle}
+          .skp-table th{text-align:center;font-weight:bold}
+          .skp-thesis{margin-top:8mm}.skp-thesis p:last-child{white-space:pre-line}
+          .skp-annex-signature{width:72mm;margin:40mm 0 0 auto;line-height:1.25}
+          @media screen{.skp-document{max-width:210mm;margin:0 auto;padding:18mm 20mm;background:#fff;box-shadow:0 3px 14px #0002}.skp-page{min-height:257mm}}
+          @media print{.skp-page{min-height:0}}
+        </style>
+        <article class="skp-document">
+          <section class="skp-page">
+            <header class="skp-letterhead">
+              <span class="skp-logo" data-edit-ignore="true">{{logo_fakultas}}</span>
+              <div>
+                <p class="skp-faculty"><span data-edit-label="Kop — Fakultas"><strong>FAKULTAS TARBIYAH</strong></span></p>
+                <p class="skp-campus"><span data-edit-label="Kop — Institusi"><strong>INSTITUT AGAMA ISLAM TASIKMALAYA</strong></span></p>
+                <p><span data-edit-label="Kop — Alamat dan telepon">Jl. Noenoeng Tisnasaputra No.16 Tlp. (0265) 331501 Tasikmalaya</span></p>
+                <p><span data-edit-label="Kop — Email">e-mail: fakultas.tarbiyah@iaitasik.ac.id</span></p>
+              </div>
+            </header>
+            <div class="skp-title">
+              <p><span data-edit-label="Judul keputusan"><strong>KEPUTUSAN</strong></span></p>
+              <p><span data-edit-label="Pejabat penerbit"><strong>DEKAN FAKULTAS TARBIYAH</strong></span></p>
+              <p><span data-edit-label="Nama institusi"><strong>INSTITUT AGAMA ISLAM TASIKMALAYA</strong></span></p>
+              <p><span data-edit-label="Nomor SK"><strong>Nomor : {{nomor_surat}}</strong></span></p>
+              <p class="skp-about"><span data-edit-label="Tentang"><strong>T E N T A N G</strong></span></p>
+              <p><span data-edit-label="Judul penetapan"><strong>PENETAPAN DOSEN PEMBIMBING SKRIPSI DAN TUGAS AKHIR</strong></span></p>
+              <p><span data-edit-label="Fakultas penetapan"><strong>FAKULTAS TARBIYAH</strong></span></p>
+              <p><span data-edit-label="Institusi penetapan"><strong>INSTITUT AGAMA ISLAM TASIKMALAYA</strong></span></p>
+              <p><span data-edit-label="Semester dan tahun akademik"><strong>SEMESTER {{semester_sk}} TAHUN AKADEMIK {{tahun_akademik_sk}}</strong></span></p>
+            </div>
+            <div class="skp-legal">
+              <div class="skp-row"><div class="skp-label"><span data-edit-label="Label Menimbang">Menimbang</span></div><div>:</div><div><span data-edit-label="Isi Menimbang">Bahwa dalam rangka pelaksanaan bimbingan dan kegiatan akademik lainnya, dipandang perlu menerbitkan keputusan Dekan Fakultas Tarbiyah IAI Tasikmalaya tentang Pembimbing Skripsi dan Tugas Akhir mahasiswa program sarjana (S1) Semester {{semester_sk}} Tahun Akademik {{tahun_akademik_sk}}.</span></div></div>
+              <div class="skp-row"><div class="skp-label"><span data-edit-label="Label Mengingat">Mengingat</span></div><div>:</div><ol class="skp-list">
+                <li><span data-edit-label="Mengingat — butir 1">Undang-Undang Nomor 12 Tahun 2012 tentang Pendidikan Tinggi;</span></li>
+                <li><span data-edit-label="Mengingat — butir 2">Peraturan Pemerintah Nomor 4 tahun 2014 tentang Penyelenggaraan Pendidikan Tinggi dan Pengelolaan Perguruan Tinggi;</span></li>
+                <li><span data-edit-label="Mengingat — butir 3">Peraturan Menteri Pendidikan dan Kebudayaan Nomor 03 Tahun 2020 tentang Standar Nasional Pendidikan Tinggi;</span></li>
+                <li><span data-edit-label="Mengingat — butir 4">Peraturan Menteri Pendidikan dan Kebudayaan Nomor 07 Tahun 2020 tentang Pendirian, Perubahan, Pembubaran Perguruan Tinggi Negeri dan Pendirian, Perubahan, Pencabutan Izin Perguruan Tinggi Swasta;</span></li>
+                <li><span data-edit-label="Mengingat — butir 5">Peraturan Menteri Riset, Teknologi dan Pendidikan Tinggi Nomor 62 Tahun 2016 tentang Sistem Penjaminan Mutu Pendidikan Tinggi;</span></li>
+                <li><span data-edit-label="Mengingat — butir 6">Keputusan Menteri Agama Republik Indonesia Nomor 1207 Tahun 2021 Tentang Izin Perubahan Bentuk Sekolah Tinggi Agama Islam Tasikmalaya Menjadi Institut Agama Islam Tasikmalaya (IAIT);</span></li>
+                <li><span data-edit-label="Mengingat — butir 7">Surat Keputusan Yayasan Pendidikan Islam Tasikmalaya Nomor 02/A.1/III/2022 tentang STATUTA IAIT;</span></li>
+                <li><span data-edit-label="Mengingat — butir 8">Surat Keputusan Yayasan Nomor X/B/YAPITA/I/2022 tentang Pengangkatan Rektor Institut Agama Islam Tasikmalaya Masa Kerja 2022-2026;</span></li>
+                <li><span data-edit-label="Mengingat — butir 9">Peraturan Rektor Institut Agama Islam Tasikmalaya (IAIT) Nomor 01 Tahun 2022 Tentang Organisasi dan Tata Kerja Institut Agama Islam Tasikmalaya Institut Agama Islam Tasikmalaya;</span></li>
+                <li><span data-edit-label="Mengingat — butir 10">Pedoman Penyelenggaran Pendidikan Fakultas Tarbiyah IAI Tasikmalaya</span></li>
+              </ol></div>
+              <div class="skp-row"><div class="skp-label"><span data-edit-label="Label Memperhatikan">Memperhatikan</span></div><div>:</div><div><span data-edit-label="Isi Memperhatikan">Surat permohonan dari para Ketua Program Studi Fakultas Tarbiyah IAI Tasikmalaya tentang pengangkatan pembimbing skripsi.</span></div></div>
+              <p class="skp-decided"><span data-edit-label="Judul keputusan rapat"><strong>MEMUTUSKAN</strong></span></p>
+              <div class="skp-row"><div class="skp-label"><strong><span data-edit-label="Label Menetapkan">Menetapkan</span></strong></div><div></div><div></div></div>
+              <div class="skp-row"><div class="skp-label"><span data-edit-label="Label Pertama">Pertama</span></div><div>:</div><div><span data-edit-label="Diktum Pertama">Mengangkat dan menetapkan Daftar Nama Dosen Pembimbing Skripsi dan Tugas Akhir mahasiswa program sarjana (S1) Fakultas Tarbiyah IAI Tasikmalaya Semester {{semester_sk}} Tahun Akademik {{tahun_akademik_sk}} sebagaimana tercantum pada lampiran surat keputusan ini;</span></div></div>
+              <div class="skp-row"><div class="skp-label"><span data-edit-label="Label Kedua">Kedua</span></div><div>:</div><div><span data-edit-label="Diktum Kedua">Kepadanya diberikan honorarium sesuai dengan ketentuan yang berlaku di IAI Tasikmalaya;</span></div></div>
+              <div class="skp-row"><div class="skp-label"><span data-edit-label="Label Ketiga">Ketiga</span></div><div>:</div><div><span data-edit-label="Diktum Ketiga">Keputusan ini berlaku sejak ditandatanganinya Surat Keputusan ini sampai berakhirnya semester ini dan apabila terdapat kekeliruan dengan dikeluarkan Surat Keputusan ini akan dilakukan perbaikan sebagaimana mestinya.</span></div></div>
+            </div>
+            <div class="skp-signature">
+              <div><span data-edit-label="Kota penetapan">Ditetapkan di&nbsp;&nbsp;&nbsp;: Tasikmalaya</span></div>
+              <div><span data-edit-label="Tanggal penetapan">Pada Tanggal&nbsp;&nbsp;&nbsp;: {{tanggal_surat_penetapan}}</span></div>
+              <div><span data-edit-label="Jabatan penandatangan">Dekan Fakultas Tarbiyah,</span></div>
+              <div class="skp-sign-space" data-edit-ignore="true">{{tanda_tangan_dekan}}</div>
+              <div><strong><span data-edit-label="Nama Dekan">{{nama_dekan}}</span></strong></div>
+              <div><span data-edit-label="NUPTK Dekan">NUPTK. {{nuptk_dekan}}</span></div>
+            </div>
+            <div class="skp-copies"><strong><span data-edit-label="Label Tembusan">Tembusan Yth:</span></strong><ol>
+              <li><span data-edit-label="Tembusan — butir 1">Rektor IAI Tasikmalaya;</span></li>
+              <li><span data-edit-label="Tembusan — butir 2">Wakil Rektor I dan II IAI Tasikmalaya;</span></li>
+              <li><span data-edit-label="Tembusan — butir 3">Para Ketua Program Studi ybs. di Fakultas Tarbiyah;</span></li>
+              <li><span data-edit-label="Tembusan — butir 4">Ka Biro Administrasi Akademik dan Ka Biro Keuangan;</span></li>
+              <li><span data-edit-label="Tembusan — butir 5">Yang bersangkutan untuk diketahui dan dilaksanakan.</span></li>
+            </ol></div>
+          </section>
+          <section class="skp-page">
+            <header class="skp-letterhead">
+              <span class="skp-logo" data-edit-ignore="true">{{logo_fakultas}}</span>
+              <div>
+                <p class="skp-faculty"><span data-edit-label="Lampiran — kop Fakultas"><strong>FAKULTAS TARBIYAH</strong></span></p>
+                <p class="skp-campus"><span data-edit-label="Lampiran — kop Institusi"><strong>INSTITUT AGAMA ISLAM TASIKMALAYA</strong></span></p>
+                <p><span data-edit-label="Lampiran — kop alamat dan telepon">Jl. Noenoeng Tisnasaputra No.16 Tlp. (0265) 331501 Tasikmalaya</span></p>
+                <p><span data-edit-label="Lampiran — kop email">e-mail: fakultas.tarbiyah@iaitasik.ac.id</span></p>
+              </div>
+            </header>
+            <div class="skp-attachment-info">
+              <div><span data-edit-label="Lampiran — keterangan">Lampiran&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: Surat Keputusan Dekan Fakultas Tarbiyah IAI Tasikmalaya</span></div>
+              <div><span data-edit-label="Lampiran — nomor">Nomor&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{nomor_surat}}</span></div>
+            </div>
+            <h2 class="skp-attachment-title"><span data-edit-label="Judul lampiran 1"><strong>Daftar Mahasiswa dan Pembimbing Skripsi dan Tugas Akhir</strong></span><br><span data-edit-label="Judul lampiran 2"><strong>Fakultas Tarbiyah IAI Tasikmalaya</strong></span></h2>
+            <table class="skp-table">
+              <thead><tr>
+                <th style="width:7%"><span data-edit-label="Kolom nomor">NO.</span></th>
+                <th style="width:35%"><span data-edit-label="Kolom dosen"><strong>NAMA PEMBIMBING</strong></span></th>
+                <th style="width:32%"><span data-edit-label="Kolom mahasiswa"><strong>NAMA MAHASISWA/NIM</strong></span></th>
+                <th style="width:26%"><span data-edit-label="Kolom program studi"><strong>PROGRAM STUDI</strong></span></th>
+              </tr></thead>
+              <tbody data-edit-ignore="true">{{sk_pembimbing_rows}}</tbody>
+            </table>
+            <div class="skp-thesis"><p><strong><span data-edit-label="Label Judul skripsi">Judul skripsi:</span></strong></p><p><span data-edit-label="Isi Judul skripsi">{{judul_lampiran_skripsi}}</span></p></div>
+            <div class="skp-annex-signature">
+              <div><span data-edit-label="Lampiran — jabatan penandatangan">Dekan Fakultas Tarbiyah,</span></div>
+              <div class="skp-sign-space" data-edit-ignore="true">{{tanda_tangan_dekan}}</div>
+              <div><strong><span data-edit-label="Lampiran — nama Dekan">{{nama_dekan}}</span></strong></div>
+              <div><span data-edit-label="Lampiran — NUPTK Dekan">NUPTK. {{nuptk_dekan}}</span></div>
+            </div>
+          </section>
+        </article>`;
+      }
       if (slug === 'formulir-ijazah') {
         return `<h2 style="text-align:center;margin:0 0 14px;font-size:14pt"><strong>FORMULIR PERMOHONAN IJAZAH</strong></h2><h3 style="margin:10px 0 4px;font-size:11pt"><strong>A. IDENTITAS MAHASISWA</strong></h3><table class="doc-table" style="font-size:10pt"><tbody><tr><td style="width:28%">Nama Lengkap (Sesuai Ijazah Terakhir)</td><td>{{nama_ijazah}}</td></tr><tr><td>NIM</td><td>{{nim}}</td></tr><tr><td style="width:28%;text-align:left;vertical-align:top;padding:2.5mm">Tempat / Tanggal Lahir</td><td style="text-align:left;vertical-align:top;padding:2.5mm">{{tempat_tanggal_lahir}}</td></tr><tr><td>Program Studi</td><td>{{nama_prodi}}</td></tr><tr><td>Fakultas</td><td>{{nama_fakultas}}</td></tr><tr><td>Nomor HP / WA</td><td>{{no_hp}}</td></tr><tr><td>Nomor Induk Kependudukan</td><td>{{nik}}</td></tr><tr><td>Nama Ibu Kandung</td><td>{{nama_ibu}}</td></tr><tr><td>Alamat Sesuai KTP</td><td>{{alamat_ktp}}</td></tr><tr><td>Alamat Domisili</td><td>{{alamat_domisili}}</td></tr><tr><td>Tanggal Yudisium</td><td>{{tanggal_yudisium}}</td></tr><tr><td>IPK</td><td>{{ipk}}</td></tr><tr><td>Predikat Kelulusan</td><td>{{predikat_kelulusan}}</td></tr><tr><td>Judul Skripsi/Tesis/Disertasi</td><td>{{judul_tugas_akhir}}</td></tr></tbody></table><h3 style="margin:10px 0 4px;font-size:11pt"><strong>B. PERSYARATAN YANG DISERAHKAN</strong></h3><table class="doc-table" style="font-size:9pt"><thead><tr><th style="width:8%;text-align:center"><strong>No.</strong></th><th style="text-align:center"><strong>Jenis Persyaratan</strong></th><th style="width:22%;text-align:center"><strong>Keterangan</strong></th></tr></thead><tbody><tr><td style="text-align:center">1</td><td>Scan Ijazah SMA Sederajat.</td><td style="text-align:center">{{persyaratan_ijazah_sma}}</td></tr><tr><td style="text-align:center">2</td><td>Pas Foto 3x4 latar biru.</td><td style="text-align:center">{{persyaratan_pas_foto}}</td></tr><tr><td style="text-align:center">3</td><td>Scan KTP / Scan KK</td><td style="text-align:center">{{persyaratan_ktp_kk}}</td></tr><tr><td style="text-align:center">4</td><td>Scan Akta Kelahiran.</td><td style="text-align:center">{{persyaratan_akta}}</td></tr><tr><td style="text-align:center">5</td><td>Transkrip Nilai Asli</td><td style="text-align:center">{{persyaratan_transkrip}}</td></tr><tr><td style="text-align:center">6</td><td>Bukti Lunas Biaya Administrasi</td><td style="text-align:center">{{persyaratan_lunas}}</td></tr><tr><td style="text-align:center">7</td><td>Bebas Perpustakaan / Repository</td><td style="text-align:center">{{persyaratan_perpus_repository}}</td></tr><tr><td style="text-align:center">8</td><td>Bukti Melakukan Penginputan Daftar Tugas Akhir</td><td style="text-align:center">{{persyaratan_tugas_akhir}}</td></tr></tbody></table><div style="break-before:page;page-break-before:always"></div><h3 style="margin:10px 0 4px;font-size:11pt"><strong>C. PERNYATAAN</strong></h3><p style="font-size:10pt;text-align:justify;line-height:1.35">Saya yang bertanda tangan di bawah ini menyatakan bahwa seluruh data dan dokumen yang saya isi dan serahkan adalah benar dan dapat dipertanggungjawabkan. Apabila dikemudian hari terdapat ketidaksesuaian, saya bersedia mempertanggungjawabkan sesuai ketentuan yang berlaku.</p><p style="font-size:10pt;text-align:center;margin:18px 0 8px">{{kota_tanggal_pernyataan}}</p><table class="signature-table" style="width:100%;margin-top:8px;table-layout:fixed;border-collapse:collapse;border:0;outline:0;font-size:10pt"><tr><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Mengetahui,<br><span>Kaprodi {{nama_prodi}}</span><div style="height:29mm;display:flex;align-items:flex-end;justify-content:center">{{tanda_tangan_kaprodi}}</div><strong style="display:block;line-height:1.2">{{nama_kaprodi}}</strong><span style="display:block;line-height:1.2">NIDN. {{nidn_kaprodi}}</span></td><td style="width:50%;height:38mm;text-align:center;vertical-align:top;padding:0 8mm;border:0">Pemohon,<div style="height:29mm;display:flex;align-items:flex-end;justify-content:center">{{tanda_tangan_mahasiswa}}</div><strong style="display:block;line-height:1.2">{{nama_ijazah}}</strong><span style="display:block;line-height:1.2">NIM. {{nim}}</span></td></tr></table>`;
       }
@@ -3477,7 +3602,16 @@
         nama_kaprodi: prodiIdentity.namaKaprodi || kaprodi?.name || activeProfile?.name || 'Kaprodi',
         nidn_kaprodi: (prodiIdentity.nidnKaprodi || kaprodi?.nidn || '').trim(),
         nuptk_kaprodi: prodiIdentity.nuptkKaprodi || kaprodi?.nuptk || '',
-        tanda_tangan_kaprodi: prodiIdentity.tandaTanganKaprodi || '', kota_tanggal_pernyataan: statementDate, tanggal_titik_titik: statementDateValue ? formatTanggalIndonesia(statementDateValue) : '............................'
+        tanda_tangan_kaprodi: prodiIdentity.tandaTanganKaprodi || '', kota_tanggal_pernyataan: statementDate, tanggal_titik_titik: statementDateValue ? formatTanggalIndonesia(statementDateValue) : '............................',
+        nama_dekan: prodiIdentity.namaDekan || 'Asep Wildan, M.Pd.',
+        nuptk_dekan: prodiIdentity.nuptkDekan || '8161754655137053',
+        tanda_tangan_dekan: prodiIdentity.tandaTanganDekan || '',
+        logo_fakultas: kopSettings.logo || prodiIdentity.logoUrl || '',
+        semester_sk: String(activeAcademicYear?.semester || 'Genap').toLocaleUpperCase('id-ID'),
+        tahun_akademik_sk: String(activeAcademicYear?.id || '2025/2026').replace(/^TA\s*/i, ''),
+        tanggal_surat_penetapan: new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()),
+        sk_pembimbing_rows: slug === 'sk-penetapan-pembimbing' ? renderSkPenetapanPembimbingRows(record) : '',
+        judul_lampiran_skripsi: slug === 'sk-penetapan-pembimbing' ? getSkPenetapanPembimbingTitles(record) : ''
       };
     }
 
@@ -3498,7 +3632,13 @@
         if (!/^data:image\/png;base64,/i.test(signature)) return '';
         return `<img src="${htmlEscape(signature)}" alt="Tanda tangan mahasiswa" style="display:block;width:auto;height:auto;max-width:240px;max-height:105px;margin:0 auto 2mm;object-fit:contain;background:#ffffff">`;
       });
+      resolved = resolved.replace(/{{\s*logo_fakultas\s*}}/gi, () => {
+        const logo = String(values.logo_fakultas || '').trim();
+        if (!/^(?:https?:|data:image\/(?:png|jpe?g|webp|svg\+xml);base64,)/i.test(logo)) return '';
+        return `<img class="skp-logo" src="${htmlEscape(logo)}" alt="Logo Fakultas Tarbiyah">`;
+      });
       resolved = resolved.replace(/{{\s*daftar_mahasiswa_nim\s*}}/gi, () => String(values.daftar_mahasiswa_nim || '').trim());
+      resolved = resolved.replace(/{{\s*sk_pembimbing_rows\s*}}/gi, () => String(values.sk_pembimbing_rows || '').trim());
       return resolved.replace(/{{\s*([a-z0-9_]+)\s*}}/gi, (token, key) => htmlEscape(values[key] ?? token));
     }
 
@@ -3522,13 +3662,120 @@
       preview.innerHTML = resolvePersuratanTemplate(template, values);
     }
 
+    function getPersuratanTemplateTextNodes(root) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      let node = walker.nextNode();
+      while (node) {
+        const ignored = node.parentElement?.closest('style,script,[data-edit-ignore="true"]');
+        if (!ignored && node.textContent.trim()) nodes.push(node);
+        node = walker.nextNode();
+      }
+      return nodes;
+    }
+
+    function getPersuratanTemplateFields(template) {
+      const root = document.createElement('template');
+      root.innerHTML = String(template || '');
+      return getPersuratanTemplateTextNodes(root.content).map((node, index) => {
+        const text = node.textContent;
+        const customLabel = node.parentElement?.closest('[data-edit-label]')?.getAttribute('data-edit-label');
+        const placeholder = text.trim().match(/^{{\s*([a-z0-9_]+)\s*}}$/i);
+        const label = customLabel || (placeholder
+          ? placeholder[1].replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toLocaleUpperCase('id-ID'))
+          : `Isi surat — ${index + 1}`);
+        return { index, label, value: text };
+      });
+    }
+
+    function getPersuratanTemplateFromFields() {
+      const root = document.createElement('template');
+      root.innerHTML = persuratanEditorSource;
+      const nodes = getPersuratanTemplateTextNodes(root.content);
+      const fields = [...document.querySelectorAll('[data-persuratan-template-field]')];
+      if (nodes.length !== fields.length) {
+        showToast('Field surat berubah dan tidak dapat disimpan. Muat ulang halaman lalu coba kembali.', 'error');
+        return '';
+      }
+      nodes.forEach((node, index) => { node.textContent = fields[index].value; });
+      return root.innerHTML;
+    }
+
+    function getPersuratanTemplatePreviewValues(slug) {
+      const sampleValues = slug === 'formulir-ijazah'
+        ? getPersuratanPlaceholderValues(slug, {
+            nama: 'ANNIDA OKTAVIYANTI RAMADANI', namaLengkap: 'ANNIDA OKTAVIYANTI RAMADANI', nim: '23101029', nomor: getNextPersuratanNumber(slug),
+            tanggalPernyataan: new Date().toISOString().slice(0, 10)
+          })
+        : getPersuratanPlaceholderValues(slug, { nama: 'Nama Mahasiswa', nim: 'NIM', nomor: getNextPersuratanNumber(slug) });
+      if (isUjikomSuratTugasSlug(slug)) {
+        Object.assign(sampleValues, {
+          penguji_name: 'Nama Penguji', penguji_nuptk: '0000000000',
+          hari_tanggal_pelaksanaan: new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+          tempat_pelaksanaan: 'Gedung Fakultas Tarbiyah',
+          daftar_mahasiswa_nim: '<tr><td style="width:12mm;border:1px solid #111;padding:1.5mm;text-align:center">1</td><td style="width:48%;border:1px solid #111;padding:1.5mm">Nama Mahasiswa</td><td style="width:38%;border:1px solid #111;padding:1.5mm;text-align:center">0000000000</td></tr>',
+          nama_dekan: prodiIdentity.namaDekan || 'Dekan Fakultas Tarbiyah',
+          nuptk_dekan: prodiIdentity.nuptkDekan || '-',
+          tanda_tangan_dekan: prodiIdentity.tandaTanganDekan || '',
+          tanggal_surat: `Tasikmalaya, ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`
+        });
+      }
+      if (slug === 'sk-penetapan-pembimbing') {
+        const academicYear = String(activeAcademicYear?.id || '2025/2026').replace(/^TA\s*/i, '');
+        sampleValues.semester_sk = activeAcademicYear?.semester || 'GENAP';
+        sampleValues.tahun_akademik_sk = academicYear;
+        sampleValues.logo_fakultas = kopSettings.logo || prodiIdentity.logoUrl || '';
+        sampleValues.nama_dekan = prodiIdentity.namaDekan || 'Asep Wildan, M.Pd.';
+        sampleValues.nuptk_dekan = prodiIdentity.nuptkDekan || '8161754655137053';
+        sampleValues.sk_pembimbing_rows = renderSkPenetapanPembimbingRows({ studentIds: [] }, true);
+        sampleValues.judul_lampiran_skripsi = 'Efektivitas Metode Diskusi Dalam Pembelajaran Kitab Kuning Untuk Meningkatkan Kemampuan Analisis Santri Di Pondok Pesantren Sabilul Huda Tasikmalaya';
+      }
+      return sampleValues;
+    }
+
+    renderPersuratanTemplateEditor = function renderPersuratanTemplateFieldsEditor(slug) {
+      const template = getPersuratanTemplate(slug);
+      persuratanEditorSource = template;
+      const fields = getPersuratanTemplateFields(template);
+      const values = getPersuratanTemplatePreviewValues(slug);
+      const preview = resolvePersuratanTemplate(template, values);
+      return `<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+        <div class="border-b border-slate-100 px-4 py-3.5 sm:px-5">
+          <h3 class="text-sm font-bold text-slate-900">Edit${slug === 'formulir-ijazah' ? ' · Formulir Permohonan Ijazah' : ''}</h3>
+          <p class="mt-1 text-xs text-slate-500">Ubah field sesuai urutan isi surat. Semua teks naskah ditampilkan di bawah tanpa editor dokumen.</p>
+        </div>
+        <div class="space-y-5 p-4 sm:p-5">
+          <div class="space-y-3">${fields.map(field => `<label class="block text-xs font-semibold text-slate-700"><span>${htmlEscape(field.label)}</span><textarea data-persuratan-template-field="${field.index}" rows="${Math.max(2, Math.min(7, Math.ceil(field.value.length / 90)))}" oninput="updatePersuratanTemplatePreview()" class="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal leading-relaxed text-slate-800 focus:border-emerald-500 focus:outline-none">${htmlEscape(field.value)}</textarea></label>`).join('')}</div>
+          <div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+            <button type="button" onclick="resetPersuratanTemplate('${htmlEscape(slug)}')" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Reset ke Default</button>
+            <button type="button" onclick="savePersuratanTemplate('${htmlEscape(slug)}')" class="btn-press inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white"><i data-lucide="save" class="h-4 w-4"></i>Simpan</button>
+          </div>
+          <section class="border-t border-slate-100 pt-4">
+            <h4 class="text-xs font-bold text-slate-800">Pratinjau Surat</h4>
+            <div id="persuratan-template-preview" class="mt-2 overflow-auto rounded-lg border border-slate-200 bg-slate-100 p-3">${preview}</div>
+          </section>
+        </div>
+      </section>`;
+    };
+
+    updatePersuratanTemplatePreview = function updatePersuratanFieldsPreview() {
+      const preview = document.getElementById('persuratan-template-preview');
+      if (!preview || !currentPersuratanSlug) return;
+      const template = getPersuratanTemplateFromFields();
+      if (!template) return;
+      let normalized = template;
+      if (currentPersuratanSlug === 'formulir-ijazah') normalized = ensureCompletePersuratanIjazahTemplate(normalized);
+      if (isUjikomSuratTugasSlug(currentPersuratanSlug)) normalized = normalizeUjikomSuratTugasTemplate(normalized);
+      preview.innerHTML = resolvePersuratanTemplate(normalized, getPersuratanTemplatePreviewValues(currentPersuratanSlug));
+    };
+
     async function savePersuratanTemplate(slug) {
-      const editorElement = document.getElementById('persuratan-template-editor');
-      const editor = getPersuratanTinyMceEditor();
-      if (!editorElement) return;
-      updatePersuratanPageCanvas(slug);
+      if (!document.querySelector('[data-persuratan-template-field]')) return;
       const yearKey = String(activeAcademicYear?.id || 'TA');
-      persuratanTemplates[slug] = editor ? editor.getContent({ format: 'raw' }) : editorElement.innerHTML;
+      const template = getPersuratanTemplateFromFields();
+      if (!template) return;
+      persuratanTemplates[slug] = template;
+      persuratanEditorSource = template;
       const templatePayload = { __years: { [yearKey]: persuratanTemplates } };
       const yearSettings = Object.fromEntries(Object.entries(persuratanFormatSettings).filter(([key]) => key.startsWith(`${yearKey}::`)));
       const settingsPayload = { __years: { [yearKey]: yearSettings } };
@@ -3557,11 +3804,8 @@
       if (!window.confirm('Reset format surat ini ke template default?')) return;
       persuratanTemplates[slug] = getDefaultPersuratanTemplate(slug);
       persuratanFormatSettings[getPersuratanFormatKey(slug)] = getDefaultPersuratanFormatSettings();
-      const editor = getPersuratanTinyMceEditor();
-      const editorElement = document.getElementById('persuratan-template-editor');
-      if (editor) editor.setContent(persuratanTemplates[slug], { format: 'raw' });
-      else if (editorElement) editorElement.innerHTML = persuratanTemplates[slug];
-      updatePersuratanTemplatePreview();
+      persuratanEditorSource = persuratanTemplates[slug];
+      renderCurrentView(false);
       await savePersuratanTemplate(slug);
     }
 
@@ -3569,6 +3813,10 @@
       const record = suratMonitoring.find(item => String(item.id) === String(recordId));
       if (!record) return;
       const values = getPersuratanPlaceholderValues(slug, record);
+      if (slug === 'sk-penetapan-pembimbing' && !getSkPenetapanPembimbingSelectedStudents(record).length) {
+        showToast('Data mahasiswa atau dosen pembimbing untuk SK ini tidak lagi tersedia.', 'error');
+        return;
+      }
       const formatSettings = getActivePersuratanFormatSettings(slug);
       const pageMargin = `${formatSettings.margins.top}mm ${formatSettings.margins.right}mm ${formatSettings.margins.bottom}mm ${formatSettings.margins.left}mm`;
       const pageSize = `A4 ${formatSettings.orientation === 'landscape' ? 'landscape' : 'portrait'}`;
@@ -3577,7 +3825,9 @@
         : (persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug)), values);
       const kopBleedCss = `#pundak-print-container .document-page>.document-kop.document-kop-image{display:block!important;width:calc(100% + var(--kop-left) + var(--kop-right))!important;max-width:none!important;min-height:0!important;margin:calc(-1 * var(--kop-top)) calc(-1 * var(--kop-right)) 0 calc(-1 * var(--kop-left))!important;padding:0!important;line-height:0!important}#pundak-print-container .document-page>.document-kop.document-kop-image>img[alt="Kop surat"]{display:block!important;width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;margin:0!important;padding:0!important;object-fit:cover!important}`;
       const kopPageVariables = `--kop-top:${formatSettings.margins.top}mm;--kop-right:${formatSettings.margins.right}mm;--kop-bottom:${formatSettings.margins.bottom}mm;--kop-left:${formatSettings.margins.left}mm`;
-      const content = slug === 'formulir-ijazah'
+      const content = slug === 'sk-penetapan-pembimbing'
+        ? `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug].title)}</title><style>@page{size:A4 portrait;margin:20mm 20mm 20mm 25mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}body{font-family:"Times New Roman",serif;color:#111;font-size:12pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}.skp-document{max-width:none!important;margin:0!important;padding:0!important;box-shadow:none!important}.skp-page{min-height:0}</style></head><body>${body}</body></html>`
+        : slug === 'formulir-ijazah'
         ? `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Formulir Ijazah')}</title><style>@page{size:${pageSize};margin:${pageMargin}}body{font-family:'${formatSettings.fontFamily}',serif;color:#111;font-size:${formatSettings.fontSize}pt;line-height:1.25;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:190mm;margin:0 auto;${kopPageVariables}}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;margin-bottom:4mm;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:170mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.doc-table{width:100%;border-collapse:collapse}.doc-table th,.doc-table td{border:1px solid #111;padding:2.5mm;vertical-align:top}h1,h2,h3,p{margin-top:0}${kopBleedCss}</style></head><body><main>${renderKopHtml()}${body}</main></body></html>`
         : `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEscape(persuratanSlugs[slug]?.title || 'Surat')}</title><style>@page{size:${pageSize};margin:${pageMargin}}body{font-family:'${formatSettings.fontFamily}',serif;color:#111;font-size:${formatSettings.fontSize}pt;line-height:1.6;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:190mm;margin:0 auto;${kopPageVariables}}.document-kop{display:grid;grid-template-columns:80px 1fr;align-items:center;min-height:80px;text-align:center;break-inside:avoid;page-break-inside:avoid}.document-kop>img:not([alt="Kop surat"]),.kop-logo{display:block;width:80px!important;max-width:80px!important;height:80px!important;max-height:80px!important;margin:0 auto;object-fit:contain}.document-kop>img[alt="Kop surat"]{grid-column:1/-1;width:auto!important;max-width:170mm!important;height:auto!important;max-height:24mm!important;margin:0 auto;object-fit:contain}.kop-lines{min-width:0}.kop-lines p{margin:0 0 2px}.kop-rule{border-top:3px double #111;margin:7px 0 18px}.kop{text-align:center}.body{margin-top:28px}.signature{text-align:center;margin:48px auto 0;break-inside:avoid}${kopBleedCss}</style></head><body><main>${renderKopHtml()}<div class="body">${body}</div><div class="signature">${htmlEscape(values.tanggal_surat)}<br><br><br><strong>${htmlEscape(values.nama_penandatangan)}</strong></div></main></body></html>`;
       if (format === 'word') {
@@ -3587,6 +3837,14 @@
         link.download = `${normalizePortalSlug(persuratanSlugs[slug]?.title || 'surat')}_${String(record.nomor || '').replace(/[^a-z0-9-]/gi, '_')}.doc`;
         document.body.append(link); link.click(); link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
+      if (slug === 'sk-penetapan-pembimbing') {
+        const printWindow = window.open('', '_blank', 'width=1000,height=800');
+        if (!printWindow) { showToast('Izinkan popup untuk mencetak SK.', 'warning'); return; }
+        printWindow.document.write(content);
+        printWindow.document.close();
+        printWindow.onload = () => printWindow.print();
         return;
       }
       printInPlace(persuratanSlugs[slug]?.title || 'Dokumen Persuratan', content.replace(/^<!doctype[^>]*>|<html[^>]*>|<\/html>|<head>.*?<\/head>|<body>|<\/body>/gis, ''), false);
@@ -3751,7 +4009,7 @@
     }
 
     function renderPersuratanCategoryView() {
-      const preferredOrder = ['sk-pembimbing-ppl', 'daftar-hadir-ppl', 'surat-ppl', 'surat-tugas-penguji-1', 'surat-tugas-penguji-2', 'sk-pergantian', 'sk-perpanjangan', 'sk-sempro', 'jadwal-sempro', 'sk-semhas', 'jadwal-semhas', 'sk-sidang', 'jadwal-sidang', 'surat-aktif', 'formulir-ijazah'];
+      const preferredOrder = ['sk-pembimbing-ppl', 'sk-penetapan-pembimbing', 'daftar-hadir-ppl', 'surat-ppl', 'surat-tugas-penguji-1', 'surat-tugas-penguji-2', 'sk-sempro', 'jadwal-sempro', 'sk-semhas', 'jadwal-semhas', 'sk-sidang', 'jadwal-sidang', 'surat-aktif', 'formulir-ijazah'];
       const documents = Object.entries(persuratanSlugs).sort(([slugA], [slugB]) => preferredOrder.indexOf(slugA) - preferredOrder.indexOf(slugB));
       const documentsByCategory = new Map(persuratanCategoryOrder.map(category => [category.id, documents.filter(([slug]) => (persuratanDocumentCategories[slug] || 'umum') === category.id)]));
       const totalCount = documents.length;
@@ -3760,7 +4018,7 @@
         const selected = persuratanActiveCategory === tab.id;
         return `<button type="button" role="tab" aria-selected="${selected}" onclick="setPersuratanCategory('${htmlEscape(tab.id)}')" class="btn-press inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors ${selected ? 'bg-emerald-800 text-white shadow-sm' : 'border border-emerald-100 bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-900'}"><span>${htmlEscape(tab.title)}</span><span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${selected ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-800'}">${count}</span></button>`;
       }).join('');
-      const renderCards = entries => `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">${entries.map(([slug, item]) => `<article class="flex min-w-0 flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><div class="flex items-start gap-3"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-800"><i data-lucide="${htmlEscape(item.icon || 'file-text')}" class="h-5 w-5"></i></span><div class="min-w-0"><h3 class="break-words text-sm font-bold text-slate-900">${htmlEscape(item.title)}</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">${htmlEscape(item.description)}</p><p class="mt-2 font-mono text-[11px] text-slate-500">Agenda berikutnya: ${htmlEscape(item.nomor)}</p></div></div><div class="mt-auto grid grid-cols-1 gap-2 sm:grid-cols-2"><button type="button" onclick="openPersuratanSlug('${htmlEscape(slug)}')" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3 py-2.5 text-xs font-semibold text-white"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Buat &amp; Monitoring</button><button type="button" onclick="openPersuratanEditor('${htmlEscape(slug)}')" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-pen-line" class="h-4 w-4"></i>Edit Format</button></div></article>`).join('')}</div>`;
+      const renderCards = entries => `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">${entries.map(([slug, item]) => `<article class="flex min-w-0 flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><div class="flex items-start gap-3"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-800"><i data-lucide="${htmlEscape(item.icon || 'file-text')}" class="h-5 w-5"></i></span><div class="min-w-0"><h3 class="break-words text-sm font-bold text-slate-900">${htmlEscape(item.title)}</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">${htmlEscape(item.description)}</p><p class="mt-2 font-mono text-[11px] text-slate-500">Agenda berikutnya: ${htmlEscape(item.nomor)}</p></div></div><div class="mt-auto grid grid-cols-1 gap-2 sm:grid-cols-2"><button type="button" onclick="openPersuratanSlug('${htmlEscape(slug)}')" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3 py-2.5 text-xs font-semibold text-white"><i data-lucide="file-plus-2" class="h-4 w-4"></i>Buat &amp; Monitoring</button><button type="button" onclick="openPersuratanEditor('${htmlEscape(slug)}')" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="file-pen-line" class="h-4 w-4"></i>Edit</button></div></article>`).join('')}</div>`;
       const content = persuratanActiveCategory === 'all'
         ? persuratanCategoryOrder.map(category => {
           const entries = documentsByCategory.get(category.id) || [];
@@ -3803,17 +4061,63 @@
       return `${String(next).padStart(3, '0')}${base.replace(/^\d+/, '')}`;
     }
 
+    function getSkPenetapanPembimbingCandidates() {
+      return (appData.skripsiJudul || []).flatMap(item => {
+        const proposalIndex = getSkripsiJudulStatuses(item).findIndex(status => status === 'DISETUJUI');
+        const pembimbing = getSemproPembimbingValues(item.nim, item);
+        const pembimbing1 = normalizeJudulPembimbing(pembimbing.pembimbing1);
+        const pembimbing2 = normalizeJudulPembimbing(pembimbing.pembimbing2);
+        if (proposalIndex < 0 || !pembimbing1 || !pembimbing2 || areSameLecturers(pembimbing1, pembimbing2)) return [];
+        const student = (appData.mahasiswaAktif || []).find(candidate => normalizeStudentNim(candidate.nim) === normalizeStudentNim(item.nim)) || {};
+        const proposals = getSkripsiJudulProposalDetails(item);
+        return [{
+          id: String(item.id || item.nim),
+          nim: String(item.nim || ''),
+          nama: String(item.nama || student.nama || student.name || ''),
+          judul: String(proposals[proposalIndex]?.judul || item.judul || ''),
+          programStudi: String(item.programStudi || item.namaProdi || item.prodi || student.programStudi || student.namaProdi || student.prodi || prodiIdentity.name || 'Pendidikan Agama Islam'),
+          pembimbing1,
+          pembimbing2
+        }];
+      }).filter(item => item.id && item.nim && item.nama);
+    }
+
+    function getSkPenetapanPembimbingSelectedStudents(record = {}) {
+      const selectedIds = new Set((record.studentIds || []).map(String));
+      return getSkPenetapanPembimbingCandidates().filter(item => selectedIds.has(item.id));
+    }
+
+    function renderSkPenetapanPembimbingRows(record = {}, useSample = false) {
+      const students = getSkPenetapanPembimbingSelectedStudents(record);
+      if (students.length) {
+        return students.map((student, index) => `<tr><td rowspan="2" style="text-align:center">${index + 1}.</td><td>${htmlEscape(student.pembimbing1)}</td><td rowspan="2" style="text-align:center"><strong>${htmlEscape(student.nama)}<br>${htmlEscape(student.nim)}</strong></td><td rowspan="2" style="text-align:center">${htmlEscape(student.programStudi)}</td></tr><tr><td>${htmlEscape(student.pembimbing2)}</td></tr>`).join('');
+      }
+      if (!useSample) return '';
+      return '<tr><td rowspan="2" style="text-align:center">1.</td><td>Dr. Ade Zaenul Mutaqin, M.Ag</td><td rowspan="2" style="text-align:center"><strong>Utika Futami<br>22101077</strong></td><td rowspan="2" style="text-align:center">Pendidikan Agama Islam</td></tr><tr><td>Jani Sanjari, T., M.Pd.</td></tr>';
+    }
+
+    function getSkPenetapanPembimbingTitles(record = {}) {
+      return getSkPenetapanPembimbingSelectedStudents(record)
+        .map(student => `${student.nama} (${student.nim}): ${student.judul}`)
+        .join('\n');
+    }
+
     function renderPersuratanDetailView(slug) {
       const config = persuratanSlugs[slug];
       if (!config) return '<p class="text-sm text-slate-500">Jenis persuratan tidak ditemukan.</p>';
       const records = suratMonitoring.filter(item => item.slug === slug);
       const isPplSk = slug === 'sk-pembimbing-ppl';
       const isAttendance = slug === 'daftar-hadir-ppl';
+      const isSkripsiSupervisorSk = slug === 'sk-penetapan-pembimbing';
       const pplOptions = (appData.ppl || []).map(item => `<option value="${htmlEscape(item.id)}">${htmlEscape(item.nama || '-')} (${htmlEscape(item.nim || '-')})</option>`).join('');
+      const supervisorCandidates = getSkPenetapanPembimbingCandidates();
+      const supervisorOptions = supervisorCandidates.map(student => `<label class="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3"><input type="checkbox" name="sk-pembimbing-student" value="${htmlEscape(student.id)}" checked class="mt-0.5 accent-emerald-700"><span class="min-w-0"><span class="block text-xs font-semibold text-slate-800">${htmlEscape(student.nama)} <span class="font-mono font-normal text-slate-500">(${htmlEscape(student.nim)})</span></span><span class="mt-1 block text-[11px] text-slate-600">${htmlEscape(student.pembimbing1)} • ${htmlEscape(student.pembimbing2)}</span><span class="mt-1 block text-[11px] text-slate-500">${htmlEscape(student.judul)}</span></span></label>`).join('');
       const actionMarkup = isPplSk
         ? `<form onsubmit="issuePplAppointmentSk(event)" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Mahasiswa PPL<select id="persuratan-ppl-record" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Pilih mahasiswa PPL</option>${pplOptions}</select></label><button type="submit" class="btn-press inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="stamp" class="h-4 w-4"></i>Buat &amp; Monitoring</button></form>`
         : isAttendance
           ? `<section class="rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><h3 class="text-sm font-bold text-slate-900">Daftar Hadir Pembekalan PPL</h3><p class="mt-1 text-xs leading-relaxed text-slate-600">Dokumen dibuat dari data mahasiswa PPL dan template kop/tanda tangan terpusat.</p><div class="mt-4 flex flex-wrap gap-2"><button type="button" onclick="downloadPplDocument('attendance','word')" class="btn-press inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white"><i data-lucide="file-text" class="h-4 w-4"></i>Unduh Word</button><button type="button" onclick="downloadPplDocument('attendance','pdf')" class="btn-press inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-emerald-800"><i data-lucide="printer" class="h-4 w-4"></i>Cetak / PDF</button></div></section>`
+          : isSkripsiSupervisorSk
+            ? `<form onsubmit="createSkPenetapanPembimbing(event)" class="space-y-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div><h3 class="text-sm font-bold text-slate-900">Pilih Mahasiswa dan Dosen Pembimbing</h3><p class="mt-1 text-xs leading-relaxed text-slate-600">Daftar hanya memuat pengajuan judul yang telah disetujui dan memiliki dua dosen pembimbing. Pilih mahasiswa yang dimasukkan ke dalam SK.</p></div><div class="max-h-80 space-y-2 overflow-y-auto">${supervisorOptions || '<p class="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">Belum ada pengajuan judul disetujui dengan dua dosen pembimbing.</p>'}</div><button type="submit" ${supervisorCandidates.length ? '' : 'disabled'} class="btn-press inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><i data-lucide="stamp" class="h-4 w-4"></i>Buat &amp; Monitoring SK</button></form>`
           : `<form onsubmit="createPersuratanMonitoring(event,'${htmlEscape(slug)}')" class="grid grid-cols-1 gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label class="text-xs font-semibold text-slate-600">Nama / NIM mahasiswa<input id="persuratan-student-identity" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" placeholder="Nama atau NIM"></label><button type="submit" class="btn-press rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">Buat &amp; Monitoring</button></form>`;
       const activeRecords = getActivePersuratanRecords(slug);
       const allVisibleSelected = activeRecords.length > 0 && activeRecords.every(record => selectedSuratMonitoringIds.has(String(record.id)));
@@ -3830,6 +4134,36 @@
       suratMonitoring.unshift(record);
       try { await saveSuratMonitoring(); renderCurrentView(false); showToast('Dokumen ditambahkan ke monitoring.', 'success'); }
       catch (error) { suratMonitoring = suratMonitoring.filter(item => item !== record); showToast(error.message, 'error'); }
+    }
+
+    async function createSkPenetapanPembimbing(event) {
+      event.preventDefault();
+      const selectedIds = new Set([...document.querySelectorAll('input[name="sk-pembimbing-student"]:checked')].map(input => input.value));
+      const students = getSkPenetapanPembimbingCandidates().filter(student => selectedIds.has(student.id));
+      if (!students.length) {
+        showToast('Pilih setidaknya satu mahasiswa dengan judul disetujui dan dua dosen pembimbing.', 'warning');
+        return;
+      }
+      const slug = 'sk-penetapan-pembimbing';
+      const record = {
+        id: `SURAT-SKP-${Date.now()}`,
+        slug,
+        academicYearId: activeAcademicYear?.id || '',
+        studentIds: students.map(student => student.id),
+        nama: `SK Dosen Pembimbing Skripsi (${students.length} mahasiswa)`,
+        nomor: getNextPersuratanNumber(slug),
+        status: 'Diterbitkan',
+        createdAt: new Date().toISOString()
+      };
+      suratMonitoring.unshift(record);
+      try {
+        await saveSuratMonitoring();
+        renderCurrentView(false);
+        showToast('SK Penetapan Dosen Pembimbing ditambahkan ke monitoring.', 'success');
+      } catch (error) {
+        suratMonitoring = suratMonitoring.filter(item => item !== record);
+        showToast(error.message, 'error');
+      }
     }
 
     function previewFormulirIjazahPersuratan() {
@@ -4134,8 +4468,12 @@
         return markup;
       }
       const records = suratMonitoring.filter(item => item.slug === slug);
+      const supervisorCandidates = slug === 'sk-penetapan-pembimbing' ? getSkPenetapanPembimbingCandidates() : [];
+      const supervisorOptions = supervisorCandidates.map(student => `<label class="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3"><input type="checkbox" name="sk-pembimbing-student" value="${htmlEscape(student.id)}" checked class="mt-0.5 accent-emerald-700"><span class="min-w-0"><span class="block text-xs font-semibold text-slate-800">${htmlEscape(student.nama)} <span class="font-mono font-normal text-slate-500">(${htmlEscape(student.nim)})</span></span><span class="mt-1 block text-[11px] text-slate-600">${htmlEscape(student.pembimbing1)} • ${htmlEscape(student.pembimbing2)}</span><span class="mt-1 block text-[11px] text-slate-500">${htmlEscape(student.judul)}</span></span></label>`).join('');
       const action = slug === 'sk-pembimbing-ppl'
         ? `<form onsubmit="issuePplAppointmentSk(event)" class="flex flex-col gap-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs leading-relaxed text-slate-600">Keputusan memakai data PPL aktif dan melampirkan daftar mahasiswa yang dikelompokkan menurut DPL.</p><button type="submit" class="btn-press inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white"><i data-lucide="stamp" class="h-4 w-4"></i>Buat &amp; Monitoring</button></form>`
+        : slug === 'sk-penetapan-pembimbing'
+          ? `<form onsubmit="createSkPenetapanPembimbing(event)" class="space-y-3 rounded-xl border border-emerald-100 bg-[#f7fcf9] p-4"><div><h3 class="text-sm font-bold text-slate-900">Pilih Mahasiswa dan Dosen Pembimbing</h3><p class="mt-1 text-xs leading-relaxed text-slate-600">Daftar hanya memuat pengajuan judul yang telah disetujui dan memiliki dua dosen pembimbing. Pilih mahasiswa yang dimasukkan ke dalam SK.</p></div><div class="max-h-80 space-y-2 overflow-y-auto">${supervisorOptions || '<p class="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">Belum ada pengajuan judul disetujui dengan dua dosen pembimbing.</p>'}</div><button type="submit" ${supervisorCandidates.length ? '' : 'disabled'} class="btn-press inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><i data-lucide="stamp" class="h-4 w-4"></i>Buat &amp; Monitoring SK</button></form>`
         : slug === 'formulir-ijazah'
           ? (() => {
               const records = getFormulirIjazahRecords();
