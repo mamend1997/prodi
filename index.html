@@ -3128,18 +3128,32 @@
     function ensureSkPenetapanPembimbingAnnexTemplate(template) {
       const parsed = document.createElement('template');
       parsed.innerHTML = String(template || '');
-      const annex = parsed.content.querySelector('[data-skp-annex-template]')
-        || [...parsed.content.querySelectorAll('.skp-page')].find((page, index) => index > 0 && page.querySelector('.skp-table'));
+      const annex = [...parsed.content.querySelectorAll('[data-skp-annex-template]')].find(page => page.querySelector('.skp-table'))
+        || [...parsed.content.querySelectorAll('.skp-page')].find((page, index) => index > 0 && page.querySelector('.skp-table'))
+        || parsed.content.querySelector('.skp-table')?.closest('.skp-page')
+        || parsed.content.querySelector('.skp-table')?.parentElement;
       if (!annex) return parsed.innerHTML;
       annex.setAttribute('data-skp-annex-template', '');
       const title = annex.querySelector('.skp-attachment-title');
-      if (title && !annex.querySelector('.skp-attachment-info')) {
+      let infoBlock = annex.querySelector('.skp-attachment-info');
+      const hasRequiredInfoFields = infoBlock?.querySelector('[data-edit-label="Lampiran — label"]')
+        && infoBlock.querySelector('[data-edit-label="Lampiran — nomor surat"]');
+      if (infoBlock && !hasRequiredInfoFields) {
+        infoBlock.remove();
+        infoBlock = null;
+      }
+      if (title && !infoBlock) {
         const info = document.createElement('template');
         info.innerHTML = getSkPenetapanPembimbingAttachmentInfoHtml();
         title.before(info.content);
       }
       const table = annex.querySelector('.skp-table');
-      if (table && !annex.querySelector('.skp-thesis')) {
+      let thesisBlock = annex.querySelector('.skp-thesis');
+      if (thesisBlock && !thesisBlock.querySelector('[data-edit-label="Isi Judul skripsi"]')) {
+        thesisBlock.remove();
+        thesisBlock = null;
+      }
+      if (table && !thesisBlock) {
         const thesis = document.createElement('template');
         thesis.innerHTML = getSkPenetapanPembimbingThesisHtml();
         table.after(thesis.content);
@@ -3150,7 +3164,10 @@
     function getPersuratanTemplate(slug) {
       let template = String(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug));
       if (isUjikomSuratTugasSlug(slug) && (!template.includes('surat-tugas-default') || !template.includes('{{kop_surat}}') || template.includes('>Prodi</th>') || template.includes('surat-tugas-signature" style="width:78mm;') && template.includes('text-align:right'))) template = getDefaultPersuratanTemplate(slug);
-      if (slug === 'sk-penetapan-pembimbing') template = ensureSkPenetapanPembimbingAnnexTemplate(template);
+      if (slug === 'sk-penetapan-pembimbing') {
+        template = ensureSkPenetapanPembimbingAnnexTemplate(template);
+        persuratanTemplates[slug] = template;
+      }
       if (isUjikomSuratTugasSlug(slug)) {
         template = normalizeUjikomSuratTugasTemplate(template);
       }
