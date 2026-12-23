@@ -2929,12 +2929,10 @@
           .skp-signature{width:72mm;margin:5mm 0 0 auto;line-height:1.2}
           .skp-sign-space{height:22mm}
           .skp-copies{margin-top:4mm;font-size:10pt}
-          .skp-attachment-info{line-height:1.4;margin:5mm 0 12mm}
-          .skp-attachment-title{text-align:center;font-weight:bold;line-height:1.25;margin:0 0 9mm}
+          .skp-attachment-title{text-align:center;font-size:12pt;font-weight:bold;line-height:1.25;margin:0 0 9mm}
           .skp-table{width:100%;border-collapse:collapse;table-layout:fixed}
           .skp-table th,.skp-table td{border:1px solid #111;padding:2mm;vertical-align:middle}
           .skp-table th{text-align:center;font-weight:bold}
-          .skp-thesis{margin-top:8mm}.skp-thesis p:last-child{white-space:pre-line}
           .skp-annex-signature{width:72mm;margin:40mm 0 0 auto;line-height:1.25}
           @media screen{.skp-document{max-width:210mm;margin:0 auto;padding:18mm 20mm;background:#fff;box-shadow:0 3px 14px #0002}.skp-page{min-height:257mm}}
           @media print{.skp-page{min-height:0}}
@@ -3008,10 +3006,6 @@
                 <p><span data-edit-label="Lampiran — kop email">e-mail: fakultas.tarbiyah@iaitasik.ac.id</span></p>
               </div>
             </header>
-            <div class="skp-attachment-info">
-              <div><span data-edit-label="Lampiran — keterangan">Lampiran&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: Surat Keputusan Dekan Fakultas Tarbiyah IAI Tasikmalaya</span></div>
-              <div><span data-edit-label="Lampiran — nomor">Nomor&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{nomor_surat}}</span></div>
-            </div>
             <h2 class="skp-attachment-title"><span data-edit-label="Judul lampiran 1"><strong>Daftar Mahasiswa dan Pembimbing Skripsi dan Tugas Akhir</strong></span><br><span data-edit-label="Judul lampiran 2"><strong>Fakultas Tarbiyah IAI Tasikmalaya</strong></span></h2>
             <table class="skp-table">
               <thead><tr>
@@ -3022,7 +3016,6 @@
               </tr></thead>
               <tbody data-edit-ignore="true">{{sk_pembimbing_rows}}</tbody>
             </table>
-            <div class="skp-thesis"><p><strong><span data-edit-label="Label Judul skripsi">Judul skripsi:</span></strong></p><p><span data-edit-label="Isi Judul skripsi">{{judul_lampiran_skripsi}}</span></p></div>
             <div class="skp-annex-signature">
               <div><span data-edit-label="Lampiran — jabatan penandatangan">Dekan Fakultas Tarbiyah,</span></div>
               <div class="skp-sign-space" data-edit-ignore="true">{{tanda_tangan_dekan}}</div>
@@ -3119,6 +3112,7 @@
     function ensureSkPenetapanPembimbingAnnexTemplate(template) {
       const parsed = document.createElement('template');
       parsed.innerHTML = String(template || '');
+      parsed.content.querySelectorAll('.skp-attachment-info, .skp-thesis').forEach(element => element.remove());
       if (parsed.content.querySelector('[data-skp-annex-template]')) return parsed.innerHTML;
       const annex = [...parsed.content.querySelectorAll('.skp-page')].find((page, index) => index > 0 && page.querySelector('.skp-table'));
       if (annex) annex.setAttribute('data-skp-annex-template', '');
@@ -3622,7 +3616,7 @@
         tanggal_surat_penetapan: new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()),
         sk_pembimbing_students: slug === 'sk-penetapan-pembimbing' ? getSkPenetapanPembimbingSelectedStudents(record) : [],
         sk_pembimbing_rows: slug === 'sk-penetapan-pembimbing' ? renderSkPenetapanPembimbingRows(record) : '',
-        judul_lampiran_skripsi: slug === 'sk-penetapan-pembimbing' ? getSkPenetapanPembimbingTitles(record) : ''
+        judul_lampiran_skripsi: ''
       };
     }
 
@@ -3672,7 +3666,7 @@
         return `<img class="skp-logo" src="${htmlEscape(logo)}" alt="Logo Fakultas Tarbiyah">`;
       });
       resolved = resolved.replace(/{{\s*daftar_mahasiswa_nim\s*}}/gi, () => String(values.daftar_mahasiswa_nim || '').trim());
-      resolved = resolved.replace(/{{\s*sk_pembimbing_rows\s*}}/gi, () => String(values.sk_pembimbing_rows || '').trim());
+      resolved = resolved.replace(/{{\s*sk_pembimbing_rows\s*}}/gi, '');
       return resolved.replace(/{{\s*([a-z0-9_]+)\s*}}/gi, (token, key) => htmlEscape(values[key] ?? token));
     }
 
@@ -3770,7 +3764,6 @@
           judul: 'Efektivitas Metode Diskusi Dalam Pembelajaran Kitab Kuning Untuk Meningkatkan Kemampuan Analisis Santri Di Pondok Pesantren Sabilul Huda Tasikmalaya'
         }];
         sampleValues.sk_pembimbing_rows = renderSkPenetapanPembimbingRows({ studentIds: [] }, true);
-        sampleValues.judul_lampiran_skripsi = 'Efektivitas Metode Diskusi Dalam Pembelajaran Kitab Kuning Untuk Meningkatkan Kemampuan Analisis Santri Di Pondok Pesantren Sabilul Huda Tasikmalaya';
       }
       return sampleValues;
     }
@@ -4140,13 +4133,13 @@
       return getSkPenetapanPembimbingCandidates().filter(item => selectedIds.has(item.id));
     }
 
-    function renderSkPenetapanPembimbingStudentRow(student, index = 1) {
-      return `<tr><td rowspan="2" style="text-align:center">${index}.</td><td>${htmlEscape(student.pembimbing1)}</td><td rowspan="2" style="text-align:center"><strong>${htmlEscape(student.nama)}<br>${htmlEscape(student.nim)}</strong></td><td rowspan="2" style="text-align:center">${htmlEscape(student.programStudi)}</td></tr><tr><td>${htmlEscape(student.pembimbing2)}</td></tr>`;
+    function renderSkPenetapanPembimbingStudentRow(student) {
+      return `<tr><td style="text-align:center">1.</td><td>${htmlEscape(student.pembimbing1)}</td><td style="text-align:center"><strong>${htmlEscape(student.nama)}<br>${htmlEscape(student.nim)}</strong></td><td style="text-align:center">${htmlEscape(student.programStudi)}</td></tr><tr><td style="text-align:center">2.</td><td>${htmlEscape(student.pembimbing2)}</td><td></td><td></td></tr>`;
     }
 
     function renderSkPenetapanPembimbingRows(record = {}, useSample = false) {
       const students = getSkPenetapanPembimbingSelectedStudents(record);
-      if (students.length) return students.map((student, index) => renderSkPenetapanPembimbingStudentRow(student, index + 1)).join('');
+      if (students.length) return students.map(renderSkPenetapanPembimbingStudentRow).join('');
       if (!useSample) return '';
       return renderSkPenetapanPembimbingStudentRow({
         pembimbing1: 'Dr. Ade Zaenul Mutaqin, M.Ag',
@@ -4155,12 +4148,6 @@
         nim: '22101077',
         programStudi: 'Pendidikan Agama Islam'
       });
-    }
-
-    function getSkPenetapanPembimbingTitles(record = {}) {
-      return getSkPenetapanPembimbingSelectedStudents(record)
-        .map(student => `${student.nama} (${student.nim}): ${student.judul}`)
-        .join('\n');
     }
 
     function renderPersuratanDetailView(slug) {
