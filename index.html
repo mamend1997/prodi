@@ -2998,7 +2998,7 @@
               <li><span data-edit-label="Tembusan — butir 5">Yang bersangkutan untuk diketahui dan dilaksanakan.</span></li>
             </ol></div>
           </section>
-          <section class="skp-page">
+          <section class="skp-page" data-skp-annex-template>
             <header class="skp-letterhead">
               <span class="skp-logo" data-edit-ignore="true">{{logo_fakultas}}</span>
               <div>
@@ -3116,9 +3116,19 @@
       return normalized;
     }
 
+    function ensureSkPenetapanPembimbingAnnexTemplate(template) {
+      const parsed = document.createElement('template');
+      parsed.innerHTML = String(template || '');
+      if (parsed.content.querySelector('[data-skp-annex-template]')) return parsed.innerHTML;
+      const annex = [...parsed.content.querySelectorAll('.skp-page')].find((page, index) => index > 0 && page.querySelector('.skp-table'));
+      if (annex) annex.setAttribute('data-skp-annex-template', '');
+      return parsed.innerHTML;
+    }
+
     function getPersuratanTemplate(slug) {
       let template = String(persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug));
       if (isUjikomSuratTugasSlug(slug) && (!template.includes('surat-tugas-default') || !template.includes('{{kop_surat}}') || template.includes('>Prodi</th>') || template.includes('surat-tugas-signature" style="width:78mm;') && template.includes('text-align:right'))) template = getDefaultPersuratanTemplate(slug);
+      if (slug === 'sk-penetapan-pembimbing') template = ensureSkPenetapanPembimbingAnnexTemplate(template);
       if (isUjikomSuratTugasSlug(slug)) {
         template = normalizeUjikomSuratTugasTemplate(template);
       }
@@ -3610,6 +3620,7 @@
         semester_sk: String(activeAcademicYear?.semester || 'Genap').toLocaleUpperCase('id-ID'),
         tahun_akademik_sk: String(activeAcademicYear?.id || '2025/2026').replace(/^TA\s*/i, ''),
         tanggal_surat_penetapan: new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()),
+        sk_pembimbing_students: slug === 'sk-penetapan-pembimbing' ? getSkPenetapanPembimbingSelectedStudents(record) : [],
         sk_pembimbing_rows: slug === 'sk-penetapan-pembimbing' ? renderSkPenetapanPembimbingRows(record) : '',
         judul_lampiran_skripsi: slug === 'sk-penetapan-pembimbing' ? getSkPenetapanPembimbingTitles(record) : ''
       };
@@ -3617,6 +3628,26 @@
 
     function resolvePersuratanTemplate(template, values) {
       let resolved = String(template || '').replace(/{{\s*kop_surat\s*}}/gi, () => renderKopHtml());
+      if (resolved.includes('data-skp-annex-template')) {
+        const parsed = document.createElement('template');
+        parsed.innerHTML = resolved;
+        const annexTemplate = parsed.content.querySelector('[data-skp-annex-template]');
+        if (annexTemplate) {
+          const students = Array.isArray(values.skp_pembimbing_students) ? values.skp_pembimbing_students : [];
+          const annexes = document.createDocumentFragment();
+          students.forEach((student, index) => {
+            const annex = annexTemplate.cloneNode(true);
+            annex.removeAttribute('data-skp-annex-template');
+            const rows = annex.querySelector('tbody[data-edit-ignore="true"]');
+            if (rows) rows.innerHTML = renderSkPenetapanPembimbingStudentRow(student, index + 1);
+            const title = annex.querySelector('[data-edit-label="Isi Judul skripsi"]');
+            if (title) title.textContent = student.judul || '';
+            annexes.appendChild(annex);
+          });
+          annexTemplate.replaceWith(annexes);
+          resolved = parsed.innerHTML;
+        }
+      }
       resolved = resolved.replace(/{{\s*tanda_tangan_dekan\s*}}/gi, () => {
         const signature = String(values.tanda_tangan_dekan || '').trim();
         if (!/^data:image\/\w+;base64,/i.test(signature)) return '';
@@ -3727,6 +3758,14 @@
         sampleValues.logo_fakultas = kopSettings.logo || prodiIdentity.logoUrl || '';
         sampleValues.nama_dekan = prodiIdentity.namaDekan || 'Asep Wildan, M.Pd.';
         sampleValues.nuptk_dekan = prodiIdentity.nuptkDekan || '8161754655137053';
+        sampleValues.sk_pembimbing_students = [{
+          pembimbing1: 'Dr. Ade Zaenul Mutaqin, M.Ag',
+          pembimbing2: 'Jani Sanjari, T., M.Pd.',
+          nama: 'Utika Futami',
+          nim: '22101077',
+          programStudi: 'Pendidikan Agama Islam',
+          judul: 'Efektivitas Metode Diskusi Dalam Pembelajaran Kitab Kuning Untuk Meningkatkan Kemampuan Analisis Santri Di Pondok Pesantren Sabilul Huda Tasikmalaya'
+        }];
         sampleValues.sk_pembimbing_rows = renderSkPenetapanPembimbingRows({ studentIds: [] }, true);
         sampleValues.judul_lampiran_skripsi = 'Efektivitas Metode Diskusi Dalam Pembelajaran Kitab Kuning Untuk Meningkatkan Kemampuan Analisis Santri Di Pondok Pesantren Sabilul Huda Tasikmalaya';
       }
@@ -3822,7 +3861,7 @@
       const pageSize = `A4 ${formatSettings.orientation === 'landscape' ? 'landscape' : 'portrait'}`;
       const body = resolvePersuratanTemplate(slug === 'formulir-ijazah'
         ? ensureCompletePersuratanIjazahTemplate(getPersuratanTemplate('formulir-ijazah'))
-        : (persuratanTemplates[slug] || getDefaultPersuratanTemplate(slug)), values);
+        : getPersuratanTemplate(slug), values);
       const kopBleedCss = `#pundak-print-container .document-page>.document-kop.document-kop-image{display:block!important;width:calc(100% + var(--kop-left) + var(--kop-right))!important;max-width:none!important;min-height:0!important;margin:calc(-1 * var(--kop-top)) calc(-1 * var(--kop-right)) 0 calc(-1 * var(--kop-left))!important;padding:0!important;line-height:0!important}#pundak-print-container .document-page>.document-kop.document-kop-image>img[alt="Kop surat"]{display:block!important;width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;margin:0!important;padding:0!important;object-fit:cover!important}`;
       const kopPageVariables = `--kop-top:${formatSettings.margins.top}mm;--kop-right:${formatSettings.margins.right}mm;--kop-bottom:${formatSettings.margins.bottom}mm;--kop-left:${formatSettings.margins.left}mm`;
       const content = slug === 'sk-penetapan-pembimbing'
@@ -4087,13 +4126,21 @@
       return getSkPenetapanPembimbingCandidates().filter(item => selectedIds.has(item.id));
     }
 
+    function renderSkPenetapanPembimbingStudentRow(student, index = 1) {
+      return `<tr><td rowspan="2" style="text-align:center">${index}.</td><td>${htmlEscape(student.pembimbing1)}</td><td rowspan="2" style="text-align:center"><strong>${htmlEscape(student.nama)}<br>${htmlEscape(student.nim)}</strong></td><td rowspan="2" style="text-align:center">${htmlEscape(student.programStudi)}</td></tr><tr><td>${htmlEscape(student.pembimbing2)}</td></tr>`;
+    }
+
     function renderSkPenetapanPembimbingRows(record = {}, useSample = false) {
       const students = getSkPenetapanPembimbingSelectedStudents(record);
-      if (students.length) {
-        return students.map((student, index) => `<tr><td rowspan="2" style="text-align:center">${index + 1}.</td><td>${htmlEscape(student.pembimbing1)}</td><td rowspan="2" style="text-align:center"><strong>${htmlEscape(student.nama)}<br>${htmlEscape(student.nim)}</strong></td><td rowspan="2" style="text-align:center">${htmlEscape(student.programStudi)}</td></tr><tr><td>${htmlEscape(student.pembimbing2)}</td></tr>`).join('');
-      }
+      if (students.length) return students.map((student, index) => renderSkPenetapanPembimbingStudentRow(student, index + 1)).join('');
       if (!useSample) return '';
-      return '<tr><td rowspan="2" style="text-align:center">1.</td><td>Dr. Ade Zaenul Mutaqin, M.Ag</td><td rowspan="2" style="text-align:center"><strong>Utika Futami<br>22101077</strong></td><td rowspan="2" style="text-align:center">Pendidikan Agama Islam</td></tr><tr><td>Jani Sanjari, T., M.Pd.</td></tr>';
+      return renderSkPenetapanPembimbingStudentRow({
+        pembimbing1: 'Dr. Ade Zaenul Mutaqin, M.Ag',
+        pembimbing2: 'Jani Sanjari, T., M.Pd.',
+        nama: 'Utika Futami',
+        nim: '22101077',
+        programStudi: 'Pendidikan Agama Islam'
+      });
     }
 
     function getSkPenetapanPembimbingTitles(record = {}) {
