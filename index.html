@@ -3628,12 +3628,15 @@
 
     function resolvePersuratanTemplate(template, values) {
       let resolved = String(template || '').replace(/{{\s*kop_surat\s*}}/gi, () => renderKopHtml());
+      if (Array.isArray(values.sk_pembimbing_students) && values.sk_pembimbing_students.length && !resolved.includes('data-skp-annex-template')) {
+        resolved = ensureSkPenetapanPembimbingAnnexTemplate(resolved);
+      }
       if (resolved.includes('data-skp-annex-template')) {
         const parsed = document.createElement('template');
         parsed.innerHTML = resolved;
         const annexTemplate = parsed.content.querySelector('[data-skp-annex-template]');
         if (annexTemplate) {
-          const students = Array.isArray(values.skp_pembimbing_students) ? values.skp_pembimbing_students : [];
+          const students = Array.isArray(values.sk_pembimbing_students) ? values.sk_pembimbing_students : [];
           const annexes = document.createDocumentFragment();
           students.forEach((student, index) => {
             const annex = annexTemplate.cloneNode(true);
@@ -4122,6 +4125,17 @@
     }
 
     function getSkPenetapanPembimbingSelectedStudents(record = {}) {
+      if (Array.isArray(record.studentSnapshots) && record.studentSnapshots.length) {
+        return record.studentSnapshots.map(student => ({
+          id: String(student.id || student.nim || ''),
+          nim: String(student.nim || ''),
+          nama: String(student.nama || ''),
+          judul: String(student.judul || ''),
+          programStudi: String(student.programStudi || ''),
+          pembimbing1: String(student.pembimbing1 || ''),
+          pembimbing2: String(student.pembimbing2 || '')
+        })).filter(student => student.id && student.nim && student.nama);
+      }
       const selectedIds = new Set((record.studentIds || []).map(String));
       return getSkPenetapanPembimbingCandidates().filter(item => selectedIds.has(item.id));
     }
@@ -4197,6 +4211,15 @@
         slug,
         academicYearId: activeAcademicYear?.id || '',
         studentIds: students.map(student => student.id),
+        studentSnapshots: students.map(student => ({
+          id: student.id,
+          nim: student.nim,
+          nama: student.nama,
+          judul: student.judul,
+          programStudi: student.programStudi,
+          pembimbing1: student.pembimbing1,
+          pembimbing2: student.pembimbing2
+        })),
         nama: `SK Dosen Pembimbing Skripsi (${students.length} mahasiswa)`,
         nomor: getNextPersuratanNumber(slug),
         status: 'Diterbitkan',
