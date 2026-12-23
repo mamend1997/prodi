@@ -3650,7 +3650,7 @@
 
     function resolvePersuratanTemplate(template, values) {
       let resolved = String(template || '').replace(/{{\s*kop_surat\s*}}/gi, () => renderKopHtml());
-      if (Array.isArray(values.sk_pembimbing_students) && values.sk_pembimbing_students.length && !resolved.includes('data-skp-annex-template')) {
+      if (Array.isArray(values.sk_pembimbing_students) && values.sk_pembimbing_students.length) {
         resolved = ensureSkPenetapanPembimbingAnnexTemplate(resolved);
       }
       if (resolved.includes('data-skp-annex-template')) {
